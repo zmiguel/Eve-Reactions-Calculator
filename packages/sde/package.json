@@ -10,7 +10,7 @@
 		"check": "tsc --noEmit -p tsconfig.json"
 	},
 	"dependencies": {
-		"fflate": "^0.8.3",
+		"fflate": "^0.8.4",
 		"@reactions/engine": "*"
 	}
 }
