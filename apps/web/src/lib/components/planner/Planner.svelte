@@ -376,14 +376,18 @@
 				type="button"
 				class="flex-1 px-2 py-1 {segment(mode === 'targets')}"
 				aria-pressed={mode === 'targets'}
-				onclick={() => (setup.mode = 'targets')}>Plan targets</button
+				onclick={() => (setup.mode = 'targets')}
 			>
+				Plan targets
+			</button>
 			<button
 				type="button"
 				class="flex-1 border-l border-gray-200 px-2 py-1 dark:border-gray-600 {segment(mode === 'stock')}"
 				aria-pressed={mode === 'stock'}
-				onclick={() => (setup.mode = 'stock')}>Use what I have</button
+				onclick={() => (setup.mode = 'stock')}
 			>
+				Use what I have
+			</button>
 		</span>
 		<div class="grid grid-cols-2 gap-3">
 			<div>
@@ -453,8 +457,10 @@
 				type="button"
 				class="inline-flex items-center rounded-md border border-gray-200 bg-white px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
 				title="Use as total slots"
-				onclick={() => (setup.slots = Math.min(MAX_SLOTS, helperSlots))}>Use {helperSlots}</button
+				onclick={() => (setup.slots = Math.min(MAX_SLOTS, helperSlots))}
 			>
+				Use {helperSlots}
+			</button>
 		</fieldset>
 
 		{#if mode === 'stock'}
@@ -465,16 +471,20 @@
 						<span class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
 							<output
 								for="planner-stock-cycles"
-								class="font-medium text-gray-900 tabular-nums dark:text-gray-100">{stockCyclesShown}</output
+								class="font-medium text-gray-900 tabular-nums dark:text-gray-100"
 							>
+								{stockCyclesShown}
+							</output>
 							{#if setup.stockCycles === undefined}
 								<span>(default)</span>
 							{:else}
 								<button
 									type="button"
 									class="text-primary-700 dark:text-primary-400 hover:underline"
-									onclick={() => (setup.stockCycles = undefined)}>Use default</button
+									onclick={() => (setup.stockCycles = undefined)}
 								>
+									Use default
+								</button>
 							{/if}
 						</span>
 					</div>
@@ -499,8 +509,9 @@
 						<output
 							for="planner-stock-search"
 							class="text-xs font-medium text-gray-900 tabular-nums dark:text-gray-100"
-							>{stockSearchSeconds} s</output
 						>
+							{stockSearchSeconds} s
+						</output>
 					</div>
 					<input
 						id="planner-stock-search"
@@ -548,8 +559,10 @@
 									slotSharing === option.id
 								)}"
 								aria-pressed={slotSharing === option.id}
-								onclick={() => (setup.slotSharing = option.id)}>{option.label}</button
+								onclick={() => (setup.slotSharing = option.id)}
 							>
+								{option.label}
+							</button>
 						{/each}
 					</span>
 				</div>
@@ -612,15 +625,19 @@
 										class="px-2 py-0.5 {segment(!item.buy)}"
 										aria-pressed={!item.buy}
 										aria-label="Build {item.name}"
-										onclick={() => toggleBuy(item.typeId, false)}>Build</button
+										onclick={() => toggleBuy(item.typeId, false)}
 									>
+										Build
+									</button>
 									<button
 										type="button"
 										class="border-l border-gray-200 px-2 py-0.5 dark:border-gray-600 {segment(item.buy)}"
 										aria-pressed={item.buy}
 										aria-label="Buy {item.name}"
-										onclick={() => toggleBuy(item.typeId, true)}>Buy</button
+										onclick={() => toggleBuy(item.typeId, true)}
 									>
+										Buy
+									</button>
 								</span>
 							</li>
 						{/each}
@@ -642,16 +659,20 @@
 							type="button"
 							class="px-2 py-0.5 {segment(stockSource === 'account')}"
 							aria-pressed={stockSource === 'account'}
-							onclick={() => (setup.stockSource = 'account')}>My inventory</button
+							onclick={() => (setup.stockSource = 'account')}
 						>
+							My inventory
+						</button>
 						<button
 							type="button"
 							class="border-l border-gray-200 px-2 py-0.5 dark:border-gray-600 {segment(
 								stockSource === 'paste'
 							)}"
 							aria-pressed={stockSource === 'paste'}
-							onclick={() => (setup.stockSource = 'paste')}>Pasted lists</button
+							onclick={() => (setup.stockSource = 'paste')}
 						>
+							Pasted lists
+						</button>
 					</span>
 				</div>
 			{/if}
@@ -703,8 +724,10 @@
 				{#if data.inputsDaysAgo > 0}
 					<a
 						href={fromShare && share ? `/planner?s=${share}` : '/planner'}
-						class="text-primary-700 dark:text-primary-400 hover:underline">Now</a
+						class="text-primary-700 dark:text-primary-400 hover:underline"
 					>
+						Now
+					</a>
 				{/if}
 			</div>
 			<p class="text-xs text-gray-500 dark:text-gray-400" data-inputs-as-of>
@@ -736,8 +759,10 @@
 						stockSource: setup.stockSource,
 						mode: setup.mode,
 						slotSharing: setup.slotSharing
-					})}>Clear</button
+					})}
 			>
+				Clear
+			</button>
 
 			<span class="text-xs text-gray-500 dark:text-gray-400" role="status">
 				{#if shareInvalid}
@@ -763,9 +788,9 @@
 			<InfoNote name="shared-settings">
 				This plan uses the settings it was shared with, which differ from yours.
 				<a href={ownSettingsHref} class="font-medium underline">Use my settings</a> ·
-				<a href="/settings?import={data.sharedSettings.importCode}" class="font-medium underline"
-					>Review these settings</a
-				>
+				<a href="/settings?import={data.sharedSettings.importCode}" class="font-medium underline">
+					Review these settings
+				</a>
 			</InfoNote>
 		{/if}
 		{#if fromShare && replacesSaved}
@@ -786,9 +811,9 @@
 				warnings={(mode === 'stock' ? stockJobs : plan.reactions.length > 0) ? [] : data.profileWarnings}
 			/>
 		{:else}
-			<a href="/settings" class="text-primary-700 dark:text-primary-400 text-sm hover:underline"
-				>Per-reactor settings in use · Edit settings</a
-			>
+			<a href="/settings" class="text-primary-700 dark:text-primary-400 text-sm hover:underline">
+				Per-reactor settings in use · Edit settings
+			</a>
 		{/if}
 		{#if mode === 'stock'}
 			<p

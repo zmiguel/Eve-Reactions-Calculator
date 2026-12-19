@@ -25,7 +25,7 @@
 </script>
 
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { FEATURE_LABELS, permissionsSaveAction } from '#lib/account/features.js';
 	import { formatUtc } from '#lib/format.js';
 	import { TOKEN_ERROR_REVOKED, userFacingError } from '@reactions/eve/errors';
@@ -79,9 +79,9 @@
 			<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
 				<span class="font-semibold whitespace-nowrap text-gray-900 dark:text-gray-100">{character.name}</span>
 				{#if character.isLogin}
-					<span class="{badge} bg-primary-100 text-primary-800 dark:bg-primary-900 dark:text-primary-300"
-						>Logged in</span
-					>
+					<span class="{badge} bg-primary-100 text-primary-800 dark:bg-primary-900 dark:text-primary-300">
+						Logged in
+					</span>
 				{/if}
 			</div>
 		</div>
@@ -102,9 +102,9 @@
 	<td class="px-3 py-2 text-xs" data-token={token}>
 		<span class="{badge} {TOKEN_BADGE[token].tone}">{TOKEN_BADGE[token].label}</span>
 		{#if character.lastRefreshedAt}
-			<span class="mt-0.5 block whitespace-nowrap text-gray-500 dark:text-gray-400" data-last-refresh
-				>Refreshed {formatUtc(character.lastRefreshedAt)}</span
-			>
+			<span class="mt-0.5 block whitespace-nowrap text-gray-500 dark:text-gray-400" data-last-refresh>
+				Refreshed {formatUtc(character.lastRefreshedAt)}
+			</span>
 		{/if}
 		{#if attention}
 			<div class="mt-0.5 text-red-600 dark:text-red-400" data-token-attention>
@@ -138,18 +138,18 @@
 					<form
 						method="POST"
 						action="?/remove"
-						use:enhance
+						{@attach enhance()}
 						class="ms-auto mt-1 w-56 rounded-lg border border-gray-200 bg-white p-2 text-left text-xs dark:border-gray-600 dark:bg-gray-700"
 					>
 						<p class="mb-2">This is your only character: removing it deletes your account.</p>
 						<input type="hidden" name="characterId" value={character.characterId} />
-						<button type="submit" class="{button} text-red-600 dark:text-red-400"
-							>Remove and delete account</button
-						>
+						<button type="submit" class="{button} text-red-600 dark:text-red-400">
+							Remove and delete account
+						</button>
 					</form>
 				</details>
 			{:else}
-				<form method="POST" action="?/remove" use:enhance>
+				<form method="POST" action="?/remove" {@attach enhance()}>
 					<input type="hidden" name="characterId" value={character.characterId} />
 					<button
 						type="submit"

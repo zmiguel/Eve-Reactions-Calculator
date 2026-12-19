@@ -48,8 +48,10 @@
 			<NavLi
 				href={link.href}
 				class="px-3 py-2 md:p-0"
-				aria-current={link.href === activeHref ? 'page' : undefined}>{link.label}</NavLi
+				aria-current={link.href === activeHref ? 'page' : undefined}
 			>
+				{link.label}
+			</NavLi>
 		{/each}
 	</NavUl>
 	<div class="flex shrink-0 items-center gap-2">

@@ -41,8 +41,10 @@
 							class="hover:text-gray-900 hover:underline dark:hover:text-white"
 							href={link.href}
 							target={link.external ? '_blank' : undefined}
-							rel={link.external ? 'noopener' : undefined}>{link.label}</a
+							rel={link.external ? 'noopener' : undefined}
 						>
+							{link.label}
+						</a>
 					</li>
 				{/each}
 			</ul>
@@ -53,8 +55,10 @@
 					class="font-medium text-primary-700 hover:underline dark:text-primary-400"
 					href="https://store.eveonline.com/"
 					target="_blank"
-					rel="noopener">EVE Online Store</a
+					rel="noopener"
 				>
+					EVE Online Store
+				</a>
 			</p>
 			<p class="text-xs text-gray-600 dark:text-gray-400" data-testid="other-tools">
 				More EVE tools:
@@ -64,8 +68,10 @@
 						class="font-medium text-primary-700 hover:underline dark:text-primary-400"
 						href={service.href}
 						target="_blank"
-						rel="noopener">{service.name}</a
+						rel="noopener"
 					>
+						{service.name}
+					</a>
 					<span>({service.blurb})</span>
 				{/each}
 			</p>

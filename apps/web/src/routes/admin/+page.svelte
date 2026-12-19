@@ -36,9 +36,9 @@
 				Updater jobs, data freshness and manual triggers.
 			</p>
 		</div>
-		<a href="/admin/hubs" class="text-sm text-primary-700 hover:underline dark:text-primary-400"
-			>Market hubs</a
-		>
+		<a href="/admin/hubs" class="text-sm text-primary-700 hover:underline dark:text-primary-400">
+			Market hubs
+		</a>
 	</header>
 
 	{#if form?.notice}
@@ -57,9 +57,9 @@
 		<div class="mb-3 flex items-baseline gap-2">
 			<h2 class="text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200">Jobs</h2>
 			{#if anyRunning}
-				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh
-					>Updating every {REFRESH_SECONDS} s</span
-				>
+				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh>
+					Updating every {REFRESH_SECONDS} s
+				</span>
 			{/if}
 		</div>
 		<JobsTable jobs={data.jobs} now={data.now} />
@@ -77,9 +77,9 @@
 				</div>
 				<div class={row}>
 					<span class={label}>Imported</span>
-					<span class={value} title={formatUtc(data.sde.importedAt)}
-						>{formatRelative(data.sde.importedAt, data.now)}</span
-					>
+					<span class={value} title={formatUtc(data.sde.importedAt)}>
+						{formatRelative(data.sde.importedAt, data.now)}
+					</span>
 				</div>
 			{:else}
 				<p class="text-gray-500 dark:text-gray-400">No SDE imported yet.</p>
@@ -108,9 +108,9 @@
 				<div class="py-1">
 					<span class="font-semibold text-gray-800 dark:text-gray-200">{hub.name}</span>
 					<span class="block text-xs text-red-600 dark:text-red-400">{hub.lastError}</span>
-					<span class="block text-xs text-gray-500 dark:text-gray-400"
-						>Last success: {hub.lastSuccessAt ? formatUtc(hub.lastSuccessAt) : 'never'}</span
-					>
+					<span class="block text-xs text-gray-500 dark:text-gray-400">
+						Last success: {hub.lastSuccessAt ? formatUtc(hub.lastSuccessAt) : 'never'}
+					</span>
 				</div>
 			{:else}
 				<p class="text-gray-500 dark:text-gray-400">None.</p>

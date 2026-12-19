@@ -44,9 +44,9 @@
 					class="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 bg-gray-50 text-primary-600 focus:ring-primary-500 dark:border-gray-500 dark:bg-gray-800"
 				/>
 				<div>
-					<label for="{idPrefix}-{feature}" class="font-medium text-gray-900 dark:text-gray-100"
-						>{FEATURE_LABELS[feature]}</label
-					>
+					<label for="{idPrefix}-{feature}" class="font-medium text-gray-900 dark:text-gray-100">
+						{FEATURE_LABELS[feature]}
+					</label>
 					<p id="{idPrefix}-{feature}-description" class="text-xs text-gray-600 dark:text-gray-400">
 						{FEATURE_DESCRIPTIONS[feature]}
 						{#if FEATURE_ROLES[feature]}
@@ -68,8 +68,10 @@
 				href="https://developers.eveonline.com/authorized-apps"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="text-primary-700 hover:underline dark:text-primary-400">third-party applications page</a
-			>.
+				class="text-primary-700 hover:underline dark:text-primary-400"
+			>
+				third-party applications page
+			</a>.
 		</p>
 	</div>
 	<div class="flex flex-wrap justify-end gap-2">

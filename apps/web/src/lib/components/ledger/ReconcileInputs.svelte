@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import Isk from '#lib/components/profits/Isk.svelte';
 	import PagedTable from '#lib/components/profits/PagedTable.svelte';
@@ -57,7 +57,7 @@
 	{/snippet}
 	{#snippet row(r: ReconcileInputRow)}
 		{#if r.first}
-			{@const key = `type:${r.item.typeId}`}
+			{const key = $derived(`type:${r.item.typeId}`)}
 			<tr
 				class="border-t border-gray-300 bg-gray-50 dark:border-gray-600 dark:bg-gray-800/60"
 				data-item-heading={r.item.typeId}
@@ -78,22 +78,22 @@
 								class="h-6 w-6 shrink-0 rounded"
 							/>
 							{r.item.name}
-							<span class={muted}
-								>{formatNumber(r.itemRows)}
-								{r.itemRows === 1 ? 'job' : 'jobs'}, {formatNumber(r.itemQuantity)} units</span
-							>
+							<span class={muted}>
+								{formatNumber(r.itemRows)}
+								{r.itemRows === 1 ? 'job' : 'jobs'}, {formatNumber(r.itemQuantity)} units
+							</span>
 						</a>
 						{#if r.itemConfirmable > 0}
 							<form
 								method="POST"
 								action={actionHref(page.url, 'confirmAll')}
-								use:enhance={submit(key)}
+								{@attach enhance(submit(key))}
 								data-confirm-all={r.item.typeId}
 							>
 								<input type="hidden" name="typeId" value={r.item.typeId} />
-								<button type="submit" class={button} disabled={busy === key}
-									>Use buy value for all ({formatNumber(r.itemConfirmable)})</button
-								>
+								<button type="submit" class={button} disabled={busy === key}>
+									Use buy value for all ({formatNumber(r.itemConfirmable)})
+								</button>
 							</form>
 						{/if}
 					</div>
@@ -120,22 +120,22 @@
 							class="h-4 w-4 rounded"
 						/>
 					{/if}
-					{r.formula?.name ?? 'Unknown formula'}</a
-				>
+					{r.formula?.name ?? 'Unknown formula'}
+				</a>
 				<span class="block {muted}">Started {formatUtc(r.startedAt)}</span>
 			</td>
 			<td class={num}>{formatNumber(r.quantity)}</td>
 			<td class={num}>
 				<Isk value={r.estimate} missing="No buy value was known when the job started." />
 			</td>
-			<td class="{cell} max-w-xs text-xs text-gray-600 dark:text-gray-400" data-estimate-text
-				>{r.estimateText}</td
-			>
+			<td class="{cell} max-w-xs text-xs text-gray-600 dark:text-gray-400" data-estimate-text>
+				{r.estimateText}
+			</td>
 			<td class={cell}>
 				{#if r.saved}
-					<span class="text-xs text-gray-700 dark:text-gray-300" data-saved
-						>Saved, recalculating: {formatIsk(r.saved.unitPrice)} ISK</span
-					>
+					<span class="text-xs text-gray-700 dark:text-gray-300" data-saved>
+						Saved, recalculating: {formatIsk(r.saved.unitPrice)} ISK
+					</span>
 				{:else}
 					<div class="flex flex-col items-start gap-1">
 						<UnitPriceForm kind="job_input" ref={r.ref} {form} />
@@ -143,7 +143,7 @@
 							<form
 								method="POST"
 								action={actionHref(page.url, 'confirm')}
-								use:enhance={submit(r.ref)}
+								{@attach enhance(submit(r.ref))}
 								data-confirm={r.ref}
 							>
 								<input type="hidden" name="ref" value={r.ref} />

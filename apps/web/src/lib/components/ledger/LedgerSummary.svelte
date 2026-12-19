@@ -61,8 +61,10 @@
 			<span
 				class={feesSplit.length ? 'cursor-help' : ''}
 				title={feesSplit.length ? feesSplit.join('\n') : formatIskFull(summary.fees.total)}
-				data-value={summary.fees.total}>{formatIsk(summary.fees.total)}</span
-			>{#if summary.fees.estimated}<Estimated
+				data-value={summary.fees.total}
+			>
+				{formatIsk(summary.fees.total)}
+			</span>{#if summary.fees.estimated}<Estimated
 					reason="Some broker fees or sales tax are estimated from your settings: the wallet journal had no matching row."
 				/>{/if}
 		</p>
@@ -94,8 +96,10 @@
 				<a
 					href={reviewHref(true)}
 					class="mt-2 inline-flex items-center rounded-md bg-amber-500 px-3 py-1 text-xs font-medium text-white hover:bg-amber-600 dark:bg-amber-600 dark:hover:bg-amber-500"
-					data-review-link>Show them</a
+					data-review-link
 				>
+					Show them
+				</a>
 			{:else}
 				Nothing to check
 			{/if}

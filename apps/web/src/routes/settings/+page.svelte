@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button } from 'flowbite-svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import SettingsForm from '#lib/components/settings/SettingsForm.svelte';
 	import ShareLink from '#lib/components/settings/ShareLink.svelte';
@@ -46,8 +46,9 @@
 		</div>
 		<p class="text-xs text-gray-600 sm:text-sm dark:text-gray-400" data-sync-status>
 			{#if data.account}
-				<span class="font-semibold text-gray-800 dark:text-gray-200">Synced to your account</span
-				>{#if updatedAt}
+				<span class="font-semibold text-gray-800 dark:text-gray-200">
+					Synced to your account
+				</span>{#if updatedAt}
 					· last saved {updatedAt}{/if}
 			{:else}
 				<span class="font-semibold text-gray-800 dark:text-gray-200">Saved in this browser (cookie)</span>
@@ -55,8 +56,10 @@
 				<a
 					href="/auth/login?purpose=login&returnTo=%2Fsettings"
 					data-sveltekit-reload
-					class="text-primary-700 hover:underline dark:text-primary-400">log in with EVE Online</a
-				> to sync them across devices
+					class="text-primary-700 hover:underline dark:text-primary-400"
+				>
+					log in with EVE Online
+				</a> to sync them across devices
 			{/if}
 		</p>
 	</header>
@@ -79,7 +82,7 @@
 	{/if}
 
 	{#if data.importPreview}
-		{@const preview = data.importPreview}
+		{const preview = $derived(data.importPreview)}
 		<section
 			class="{card} border-2 border-primary-500 dark:border-primary-400"
 			aria-labelledby="import-heading"
@@ -114,8 +117,9 @@
 									<td class="px-3 py-2 text-gray-600 tabular-nums dark:text-gray-400">{change.from}</td>
 									<td
 										class="bg-primary-50 px-3 py-2 font-semibold text-primary-800 tabular-nums dark:bg-primary-900/40 dark:text-primary-300"
-										>{change.to}</td
 									>
+										{change.to}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -133,14 +137,22 @@
 					</ul>
 				</div>
 			{/if}
-			<form method="POST" action="?/import" use:enhance class="mt-3 flex flex-wrap items-center gap-3">
+			<form
+				method="POST"
+				action="?/import"
+				{@attach enhance()}
+				class="mt-3 flex flex-wrap items-center gap-3"
+			>
 				<input type="hidden" name="code" value={preview.code} />
 				{#if preview.problems.length === 0}
 					<Button type="submit" color="primary" size="sm" class="cursor-pointer">Apply these settings</Button>
 				{/if}
-				<a href="/settings" class="text-sm font-medium text-primary-700 hover:underline dark:text-primary-400"
-					>Keep my settings</a
+				<a
+					href="/settings"
+					class="text-sm font-medium text-primary-700 hover:underline dark:text-primary-400"
 				>
+					Keep my settings
+				</a>
 			</form>
 		</section>
 	{/if}

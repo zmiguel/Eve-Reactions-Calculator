@@ -146,13 +146,13 @@
 			data-preview
 		>
 			Effective modifiers ({preview.band}):
-			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-me
-				>ME ×{preview.me.toFixed(4)}</strong
-			>
+			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-me>
+				ME ×{preview.me.toFixed(4)}
+			</strong>
 			({formatPct((1 - preview.me) * 100, 2)} fewer materials) ·
-			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-te
-				>TE ×{preview.te === null ? 'n/a' : preview.te.toFixed(4)}</strong
-			>
+			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-te>
+				TE ×{preview.te === null ? 'n/a' : preview.te.toFixed(4)}
+			</strong>
 			{#if preview.te !== null}({formatPct((1 - preview.te) * 100, 1)} faster){/if}
 		</p>
 	</section>
@@ -161,7 +161,7 @@
 		<h3 class={heading}>Market</h3>
 		<div class="grid grid-cols-2 gap-3">
 			{#each ['input', 'output'] as const as side (side)}
-				{@const method = side === 'input' ? profile.market.inputMethod : profile.market.outputMethod}
+				{const method = $derived(side === 'input' ? profile.market.inputMethod : profile.market.outputMethod)}
 				<div class="group/side space-y-3" data-side={side}>
 					{#if side === 'input'}
 						<SelectField
@@ -273,7 +273,7 @@
 		<h3 class={heading}>Shipping</h3>
 		<div class="space-y-4">
 			{#each ['input', 'output'] as const as side (side)}
-				{@const shipping = profile.shipping[side]}
+				{const shipping = $derived(profile.shipping[side])}
 				<fieldset class="space-y-3" data-shipping={side}>
 					<legend class="sr-only">{side === 'input' ? 'Input' : 'Output'} shipping</legend>
 					<Checkbox

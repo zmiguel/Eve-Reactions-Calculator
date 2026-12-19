@@ -23,8 +23,9 @@
 		<ol class="divide-y divide-gray-200 dark:divide-gray-600">
 			{#each items as item, index (item.key)}
 				<li class="flex items-center gap-3 py-1.5">
-					<span class="w-5 text-right text-xs text-gray-500 tabular-nums dark:text-gray-300">{index + 1}</span
-					>
+					<span class="w-5 text-right text-xs text-gray-500 tabular-nums dark:text-gray-300">
+						{index + 1}
+					</span>
 					<img
 						src={typeIconUrl(item.productTypeId)}
 						width="32"
@@ -38,8 +39,9 @@
 							<a
 								href={item.href}
 								class="block truncate font-medium text-gray-900 hover:text-primary-700 hover:underline dark:text-white dark:hover:text-primary-300"
-								>{item.name}</a
 							>
+								{item.name}
+							</a>
 						{:else}
 							<span class="block truncate font-medium text-gray-900 dark:text-white">{item.name}</span>
 						{/if}
@@ -53,8 +55,10 @@
 							'font-semibold whitespace-nowrap tabular-nums',
 							item.sign && item.sign > 0 && 'text-green-600 dark:text-green-400',
 							item.sign && item.sign < 0 && 'text-red-600 dark:text-red-300'
-						]}>{item.value}</span
+						]}
 					>
+						{item.value}
+					</span>
 				</li>
 			{/each}
 		</ol>

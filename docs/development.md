@@ -7,7 +7,7 @@
 - For end-to-end tests and Lighthouse: Playwright's Chromium (`npx playwright install chromium`, run in `apps/web`).
 - Optional, for real EVE SSO logins: an EVE developer application (see below).
 
-No Cloudflare account is needed locally: `wrangler` and the SvelteKit dev server emulate D1, KV, R2, Workflows and the service binding.
+No Cloudflare account is needed locally: `wrangler` (the updater) and the SvelteKit dev server (the web app, configured by `apps/web/cloudflare.config.ts`) emulate D1, KV, R2, Workflows and the service binding.
 
 ```bash
 npm ci
@@ -24,7 +24,7 @@ cp apps/web/.dev.vars.example apps/web/.dev.vars
 cp apps/updater/.dev.vars.example apps/updater/.dev.vars
 ```
 
-`apps/web/.dev.vars`:
+`apps/web/.dev.vars` (locally the web app takes all of these from it, never the deployed values of `cloudflare.config.ts`; a missing one is `undefined` with a warning at start):
 
 | Name                    | Value                                                                                            |
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
@@ -35,7 +35,7 @@ cp apps/updater/.dev.vars.example apps/updater/.dev.vars
 | `TOKEN_ENCRYPTION_KEY`  | base64 of exactly 32 bytes; keep the example's dev key so the seed accounts' token decrypts      |
 | `ADMIN_CHARACTER_IDS`   | `90000001` (the seed's "Seed Pilot")                                                             |
 | `DEV_LOGIN`             | `1` (enables `/auth/dev-login`)                                                                  |
-| `USER_AGENT_URL`        | Optional: URL sent in the outgoing User-Agent (overrides the empty `wrangler.jsonc` var)         |
+| `USER_AGENT_URL`        | Optional: URL sent in the outgoing User-Agent                                                    |
 | `USER_AGENT_CONTACT`    | Optional: your contact for the User-Agent, e.g. `mail:you@example.com; discord:name`             |
 
 `apps/updater/.dev.vars`: `EVE_SSO_CLIENT_ID`, `EVE_SSO_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY`, with the same values as the web app (needed to refresh structure-market tokens). `EVE_SSO_CLIENT_ID` there overrides the empty var in `apps/updater/wrangler.jsonc`; the optional `USER_AGENT_URL` and `USER_AGENT_CONTACT` work the same way. With both empty, outgoing requests send just `EVE-Reactions-Calculator/<version>`.
@@ -46,7 +46,7 @@ Generate a `SESSION_SECRET`:
 node -e "console.log(crypto.randomBytes(32).toString('base64'))"
 ```
 
-Never commit `.dev.vars`.
+`vite dev` and `vite preview` with `--mode <mode>` read `apps/web/.dev.vars.<mode>` instead when it exists (the e2e server writes `.dev.vars.e2e`). Never commit `.dev.vars` or `.dev.vars.*`.
 
 ### EVE SSO application for local login (optional)
 
@@ -78,8 +78,8 @@ Without one, use `/auth/dev-login` (below) and leave the SSO values empty; `/aut
 Both workers and the SvelteKit dev server share one local state directory, `.wrangler/state` at the repo root:
 
 - `wrangler` commands use `--persist-to ../../.wrangler/state` (wrangler appends `v3`).
-- `vite dev` reads `../../.wrangler/state/v3` through the adapter's `platformProxy` in `apps/web/vite.config.ts`; `WRANGLER_PERSIST=<path>/v3` points it at another state, for example a copy of `.wrangler/state` to experiment without touching yours.
-- `npm run e2e:server` (and `npm run test:e2e`) builds with a generated `apps/web/wrangler.e2e.jsonc` (`WRANGLER_CONFIG`): output in `.svelte-kit/cloudflare-e2e`, so a running `npm run dev` cannot block the build, and the `UPDATER` binding pointing at `reactions-updater-e2e`, so e2e admin actions never reach your local updater. To try admin jobs on the e2e state, start an updater under that name: `cd apps/updater && npx wrangler dev --name reactions-updater-e2e --port 8791 --persist-to ../../.wrangler/e2e`.
+- `vite dev` and `vite preview` use `../../.wrangler/state` through the adapter's `persistState` in `apps/web/vite.config.ts`; `CLOUDFLARE_PERSIST=<path>` points them at another state, for example a copy of `.wrangler/state` to experiment without touching yours.
+- `npm run e2e:server` (and `npm run test:e2e`) builds and serves in the `e2e` mode of `apps/web/cloudflare.config.ts`, whose `UPDATER` binding points at `reactions-updater-e2e`, so e2e admin actions never reach your local updater. To try admin jobs on the e2e state, start an updater under that name: `cd apps/updater && npx wrangler dev --name reactions-updater-e2e --port 8791 --persist-to ../../.wrangler/e2e`.
 
 This directory holds your local D1 databases, KV and R2 data, including whatever live data the local updater fetched. Treat it as yours: nothing in the test suite touches it (end-to-end tests use `.wrangler/e2e`).
 
@@ -96,7 +96,7 @@ npm run seed:local                       # writes .wrangler/seeded
 npm run dev:seeded -- --port 5180        # web dev server on the seeded state
 ```
 
-The seed never touches `.wrangler/state`, which holds your real local data (live ESI, SDE and market history fetched by the local updater); `seedLocal` refuses that folder. It writes `.wrangler/seeded`: it applies the migrations, then replaces there KV `dataset:v1` and `market:v1`; the reference tables (`types`, `regions`, `systems`, reactions); latest prices, adjusted prices, cost indices and market stats; every history table (synthetic market from `mulberry32(42)`: 10 days of snapshots and daily prices, 400 days of ESI history); all `job_runs`; the seed accounts and structure hubs without links; NPC hubs return to their migration state. `npm run dev:seeded` starts `vite dev` with `WRANGLER_PERSIST` pointing at it and a generated `apps/web/wrangler.seeded.jsonc` whose `UPDATER` binding is `reactions-updater-seeded`, so its actions never reach your own updater (extra arguments go to `vite dev`). An updater on the seeded state, from `apps/updater`: `npx wrangler dev --name reactions-updater-seeded --test-scheduled --port 8792 --persist-to ../../.wrangler/seeded`. The e2e server seeds its own `.wrangler/e2e`.
+The seed never touches `.wrangler/state`, which holds your real local data (live ESI, SDE and market history fetched by the local updater); `seedLocal` refuses that folder. It writes `.wrangler/seeded`: it applies the migrations, then replaces there KV `dataset:v1` and `market:v1`; the reference tables (`types`, `regions`, `systems`, reactions); latest prices, adjusted prices, cost indices and market stats; every history table (synthetic market from `mulberry32(42)`: 10 days of snapshots and daily prices, 400 days of ESI history); all `job_runs`; the seed accounts and structure hubs without links; NPC hubs return to their migration state. `npm run dev:seeded` starts `vite dev --mode seeded` with `CLOUDFLARE_PERSIST` pointing at it; in that mode of `apps/web/cloudflare.config.ts` the `UPDATER` binding is `reactions-updater-seeded`, so its actions never reach your own updater (extra arguments go to `vite dev`). An updater on the seeded state, from `apps/updater`: `npx wrangler dev --name reactions-updater-seeded --test-scheduled --port 8792 --persist-to ../../.wrangler/seeded`. The e2e server seeds its own `.wrangler/e2e`.
 
 The seed contains the SDE fixture (`packages/sde/test/fixtures/sde-mini.zip`, 119 reactions) and two accounts. The fixture is built from an unpacked SDE in `references/sde/` (with `dogmaEffects.jsonl`) and the Hoboleaks fixtures in `packages/sde/test/fixtures/hoboleaks/`; rebuild it with `node scripts/make-sde-fixture.ts [sdeDir] [outFile]` (defaults: `references/sde/` and `packages/sde/test/fixtures/sde-mini.zip`).
 
@@ -135,7 +135,7 @@ The updater fetches live ESI, Fuzzwork, SDE and market.coalition.space data into
 
 The admin buttons and hub changes call the updater through the `UPDATER` service binding; without a running updater `/admin` shows "the updater worker did not answer".
 
-Production build served by `wrangler dev` on <http://localhost:8788> (same `.wrangler/state`):
+Production build served by `vite preview` (in workerd) on <http://localhost:8788> (same `.wrangler/state`):
 
 ```bash
 npm run build -w apps/web
@@ -155,7 +155,7 @@ Optional parameters: `purpose=add_character` (attach to the current account) and
 ### Profit tracking locally
 
 1. The dev SSO application needs the profit tracking scopes (listed above); grant Profit tracking (or Corporation profit tracking) to a character on `/account`. A character granted it before the blueprint scopes existed must grant it again (the feature needs every scope).
-2. Turn tracking on for its connection. Until the switch on `/account/connections` ships (B25), set it in SQL, from `apps/web`:
+2. Turn tracking on for its connection. Until the switch on `/account/connections` ships (B25), set it in SQL, from `apps/updater`:
 
    ```bash
    npx wrangler d1 execute DB --local --persist-to ../../.wrangler/state --command "UPDATE inventory_sources SET tracking_enabled = 1 WHERE source_id = <id>"
@@ -175,20 +175,21 @@ Optional parameters: `purpose=add_character` (attach to the current account) and
 
 ## Common commands
 
-| Command                                         | Purpose                                                                      |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `npm run lint`                                  | ESLint and `prettier --check .`                                              |
-| `npm run format`                                | `prettier --write .`                                                         |
-| `npm run check`                                 | Type checks of every workspace (svelte-check for the web app) and `scripts/` |
-| `npm test`                                      | All vitest projects                                                          |
-| `npx vitest run --project <name>`               | One project                                                                  |
-| `npm run build -w apps/web`                     | Production build of the web app                                              |
-| `npx wrangler deploy --dry-run` (in an app dir) | Validates a worker's bundle and bindings                                     |
-| `npm run db:generate`                           | Generates migrations from the Drizzle schemas                                |
-| `npm run types -w apps/web` / `-w apps/updater` | Regenerates `src/worker-configuration.d.ts` from `wrangler.jsonc`            |
-| `npm run check:legacy -- <baseUrl>`             | Requests every v2 URL of every reaction on a deployed site (see deploy.md)   |
+| Command                                                                                         | Purpose                                                                                       |
+| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `npm run lint`                                                                                  | ESLint and `prettier --check .`                                                               |
+| `npm run format`                                                                                | `prettier --write .`                                                                          |
+| `npm run check`                                                                                 | Type checks of every workspace (svelte-check for the web app) and `scripts/`                  |
+| `npm test`                                                                                      | All vitest projects                                                                           |
+| `npx vitest run --project <name>`                                                               | One project                                                                                   |
+| `npm run build -w apps/web`                                                                     | Production build of the web app                                                               |
+| `npx wrangler deploy --dry-run` (in `apps/updater`) / `npx cf deploy --dry-run` (in `apps/web`) | Validates a worker's bundle and bindings                                                      |
+| `npm run db:generate`                                                                           | Generates migrations from the Drizzle schemas                                                 |
+| `npm run types -w apps/web`                                                                     | Regenerates `.cloudflare/types/index.d.ts` from `cloudflare.config.ts` (also done by `check`) |
+| `npm run types -w apps/updater`                                                                 | Regenerates `src/worker-configuration.d.ts` from `wrangler.jsonc`                             |
+| `npm run check:legacy -- <baseUrl>`                                                             | Requests every v2 URL of every reaction on a deployed site (see deploy.md)                    |
 
-Regenerate `worker-configuration.d.ts` without a `.dev.vars` file present and without build output, otherwise local values and build artefacts leak into the types. The updater's `types` script passes `--strict-vars=false`, so vars are typed `string` (`.dev.vars` can override any of them). For `apps/web`, then delete the generated `interface GlobalProps { mainModule: typeof import("../.svelte-kit/cloudflare/_worker") }` block: it pulls the build output into `svelte-check`, which then fails. `wrangler types --check` therefore reports the web file as out of date; nothing runs it.
+Regenerate the updater's `worker-configuration.d.ts` without a `.dev.vars` file present, otherwise local values leak into the types. Its `types` script passes `--strict-vars=false`, so vars are typed `string` (`.dev.vars` can override any of them). The web types are gitignored and typed from `cloudflare.config.ts` in the `development` mode (`npm run types -w apps/web`; `vite dev` and `vite build` rewrite them in their own mode): vars are `string`.
 
 ## Tests
 
@@ -205,7 +206,7 @@ Regenerate `worker-configuration.d.ts` without a `.dev.vars` file present and wi
 | `web-components` | `apps/web/src/**/*.svelte.test.ts` | jsdom                                         |
 | `scripts`        | `scripts/test`                     | Node                                          |
 
-Tests never call live ESI, Fuzzwork or the SDE; they use injected fakes and fixtures. `npm test` runs `svelte-kit sync` first (`pretest`). The `sde` project has an optional full-SDE test: set `SDE_DIR` to an unpacked SDE directory. The `scripts` project also checks both `wrangler.jsonc` files (`scripts/test/wrangler-config.test.ts`); `CHECK_PROD_IDS=1` adds the production checks used before deploying (see [deploy.md](deploy.md)).
+Tests never call live ESI, Fuzzwork or the SDE; they use injected fakes and fixtures. `npm test` runs `svelte-kit sync` first (`pretest`). The `sde` project has an optional full-SDE test: set `SDE_DIR` to an unpacked SDE directory. The `scripts` project also checks `apps/updater/wrangler.jsonc` and `apps/web/cloudflare.config.ts` (`scripts/test/wrangler-config.test.ts`); `CHECK_PROD_IDS=1` adds the production checks used before deploying (see [deploy.md](deploy.md)).
 
 ### End-to-end (Playwright)
 
@@ -213,7 +214,7 @@ Tests never call live ESI, Fuzzwork or the SDE; they use injected fakes and fixt
 npm run test:e2e
 ```
 
-Playwright starts `npm run e2e:server` (`scripts/e2e-server.ts`): it deletes and seeds `.wrangler/e2e`, builds the web app and serves it with `wrangler dev` on port 8790 with test-only vars (`DEV_LOGIN=1`, admin 90000001, the dev token key). Your `.wrangler/state` is never touched. Port 8790 must be free. `E2E_REUSE=1` reuses a server already running on that port.
+Playwright starts `npm run e2e:server` (`scripts/e2e-server.ts`): it deletes and seeds `.wrangler/e2e`, writes the test-only vars to `apps/web/.dev.vars.e2e` (`DEV_LOGIN=1`, admin 90000001, the dev token key), builds the web app in the `e2e` mode and serves it with `vite preview` on port 8790. It replaces the build output in `apps/web/.cloudflare/output`. Your `.wrangler/state` is never touched. Port 8790 must be free. `E2E_REUSE=1` reuses a server already running on that port.
 
 Specs tagged `@smoke` are read-only and can run against a deployed site:
 
@@ -236,6 +237,5 @@ Audits `/` and `/composite` (mobile, 3 runs each) on the e2e server; assertions:
 
 ## Windows notes
 
-- A stale `apps/web/.svelte-kit/cloudflare` can make `vite build` fail with `EPERM`. Delete the folder and build again (the e2e server does this itself). A running `npm run dev` may hold the folder open; stop it first.
 - PowerShell treats a leading `@` as splatting: quote it, as in `--grep "@smoke"`.
 - Setting an environment variable for one command differs from bash. PowerShell: `$env:BASE_URL = 'https://...'; npx playwright test --grep "@smoke"`, then `Remove-Item Env:BASE_URL`.

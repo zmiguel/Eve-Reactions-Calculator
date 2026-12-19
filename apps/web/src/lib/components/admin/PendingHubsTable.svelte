@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import type { AdminHub } from './HubsAdminTable.svelte';
 
 	interface Props {
@@ -30,20 +30,20 @@
 					<tr class="border-t border-gray-200 align-middle dark:border-gray-700" data-pending={hub.hubId}>
 						<td class="px-3 py-2">
 							<span class="block font-semibold text-gray-900 dark:text-gray-100">{hub.name}</span>
-							<span class="block text-xs text-gray-500 dark:text-gray-400"
-								>{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}</span
-							>
+							<span class="block text-xs text-gray-500 dark:text-gray-400">
+								{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}
+							</span>
 						</td>
 						<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">
 							{hub.contributors.length ? hub.contributors.join(', ') : 'none'}
 						</td>
 						<td class="px-3 py-2">
 							<div class="flex justify-end gap-1">
-								<form method="POST" action="?/approve" use:enhance>
+								<form method="POST" action="?/approve" {@attach enhance()}>
 									<input type="hidden" name="hubId" value={hub.hubId} />
 									<button type="submit" class="{button} text-green-700 dark:text-green-400">Approve</button>
 								</form>
-								<form method="POST" action="?/reject" use:enhance>
+								<form method="POST" action="?/reject" {@attach enhance()}>
 									<input type="hidden" name="hubId" value={hub.hubId} />
 									<button type="submit" class="{button} text-red-600 dark:text-red-400">Reject</button>
 								</form>

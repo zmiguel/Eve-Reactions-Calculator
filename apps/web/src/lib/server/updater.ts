@@ -131,7 +131,7 @@ async function callUpdater(
  * instead of a 500.
  */
 export async function triggerUpdater(env: Env, action: UpdaterAction, today: string): Promise<UpdaterNotice> {
-	// `wrangler types` declares the binding as an untyped `Service`; its RPC surface is `UpdaterApi`.
+	// The generated types declare the binding by the updater's name only (untyped); its RPC surface is `UpdaterApi`.
 	const updater = env.UPDATER as unknown as UpdaterApi | undefined;
 	const name = NOTICE_NAMES[action];
 	if (!updater) return { ok: false, text: `${name} not started: the UPDATER binding is missing.` };

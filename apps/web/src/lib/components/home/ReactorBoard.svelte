@@ -87,23 +87,31 @@
 							<th
 								scope="col"
 								class="px-2 py-1 text-right font-medium whitespace-nowrap"
-								title={`Average profit per slot per day over the last ${days} days`}>Avg / day</th
+								title={`Average profit per slot per day over the last ${days} days`}
 							>
+								Avg / day
+							</th>
 							<th
 								scope="col"
 								class="px-2 py-1 text-right font-medium"
-								title="Days with a profit out of the days with complete prices">Days</th
+								title="Days with a profit out of the days with complete prices"
 							>
+								Days
+							</th>
 							<th
 								scope="col"
 								class="px-2 py-1 text-right font-medium"
-								title={`Slots the region's daily trade absorbs at ${maxSharePct}% of its volume`}>Market</th
+								title={`Slots the region's daily trade absorbs at ${maxSharePct}% of its volume`}
 							>
+								Market
+							</th>
 							<th
 								scope="col"
 								class="hidden py-1 pl-2 text-right font-medium sm:table-cell"
-								title="Profit per slot per day at the current prices">Now</th
+								title="Profit per slot per day at the current prices"
 							>
+								Now
+							</th>
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-gray-200 text-gray-700 dark:divide-gray-600 dark:text-gray-300">
@@ -123,8 +131,9 @@
 											<a
 												href={href(item)}
 												class="block truncate font-medium text-gray-900 hover:text-primary-700 hover:underline dark:text-white dark:hover:text-primary-300"
-												>{item.name}</a
 											>
+												{item.name}
+											</a>
 											{#if item.variant !== view}
 												<span class="block text-xs text-gray-500 dark:text-gray-300">
 													{VIEW_LABEL[item.variant]}
@@ -135,8 +144,10 @@
 								</td>
 								<td
 									class="px-2 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums text-green-600 dark:text-green-400"
-									title={formatIskFull(item.average)}>{formatIsk(item.average)}</td
+									title={formatIskFull(item.average)}
 								>
+									{formatIsk(item.average)}
+								</td>
 								<td class="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
 									{item.profitableDays}/{item.days}
 								</td>
@@ -150,8 +161,10 @@
 										'hidden py-1.5 pl-2 text-right whitespace-nowrap tabular-nums sm:table-cell',
 										tone(item.now)
 									]}
-									title={formatIskFull(item.now)}>{formatIsk(item.now)}</td
+									title={formatIskFull(item.now)}
 								>
+									{formatIsk(item.now)}
+								</td>
 							</tr>
 						{/each}
 					</tbody>

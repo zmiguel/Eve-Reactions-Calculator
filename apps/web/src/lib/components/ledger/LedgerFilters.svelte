@@ -132,14 +132,17 @@
 		<button
 			type="submit"
 			class="inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
-			>Apply</button
 		>
+			Apply
+		</button>
 	{/if}
 	{#if filtered}
 		<a
 			href="/profits/ledger"
 			class="self-center pt-4 text-sm text-primary-700 hover:underline dark:text-primary-400"
-			data-clear>Clear filters</a
+			data-clear
 		>
+			Clear filters
+		</a>
 	{/if}
 </form>

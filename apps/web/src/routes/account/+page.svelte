@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import CharacterRow from '#lib/components/account/CharacterRow.svelte';
 	import { formatUtc } from '#lib/format.js';
 	import Seo from '#lib/seo/Seo.svelte';
@@ -50,9 +50,9 @@
 			<h2 class="text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200">
 				Characters <span class="text-gray-500 dark:text-gray-400">({data.characters.length})</span>
 			</h2>
-			<a href="/auth/login?purpose=add_character&returnTo=%2Faccount" data-sveltekit-reload class={button}
-				>Add character</a
-			>
+			<a href="/auth/login?purpose=add_character&returnTo=%2Faccount" data-sveltekit-reload class={button}>
+				Add character
+			</a>
 		</div>
 		<div class="relative overflow-x-auto">
 			<table
@@ -97,18 +97,19 @@
 				Deletes your account, its characters and its synced settings. Settings saved in this browser stay.
 			</p>
 			<details class="mt-3">
-				<summary class="{button} list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden"
-					>Delete account…</summary
-				>
-				<form method="POST" action="?/deleteAccount" use:enhance class="mt-2 space-y-2">
+				<summary class="{button} list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden">
+					Delete account…
+				</summary>
+				<form method="POST" action="?/deleteAccount" {@attach enhance()} class="mt-2 space-y-2">
 					<p class="text-xs font-semibold text-red-700 dark:text-red-400">
 						This cannot be undone. Delete the account now?
 					</p>
 					<button
 						type="submit"
 						class="cursor-pointer rounded-md bg-red-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-700"
-						>Yes, delete my account</button
 					>
+						Yes, delete my account
+					</button>
 				</form>
 			</details>
 		</section>

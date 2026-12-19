@@ -132,9 +132,9 @@
 							: ''}"
 					>
 						{text}
-						<span class="text-xs tabular-nums opacity-75" data-count
-							>{formatNumber(counts[(value || 'all') as keyof JobStatusCounts])}</span
-						>
+						<span class="text-xs tabular-nums opacity-75" data-count>
+							{formatNumber(counts[(value || 'all') as keyof JobStatusCounts])}
+						</span>
 					</span>
 				</label>
 			{/each}
@@ -153,9 +153,9 @@
 		<select name="reaction" class="{field} max-w-60">
 			<option value="">All reactions</option>
 			{#each formulas as f (f.blueprintTypeId)}
-				<option value={String(f.blueprintTypeId)} selected={filters.formula === f.blueprintTypeId}
-					>{f.name ?? 'Unknown formula'}</option
-				>
+				<option value={String(f.blueprintTypeId)} selected={filters.formula === f.blueprintTypeId}>
+					{f.name ?? 'Unknown formula'}
+				</option>
 			{/each}
 		</select>
 	</label>
@@ -182,8 +182,10 @@
 		<button
 			type="submit"
 			class="inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
-			data-filter-submit>Filter</button
+			data-filter-submit
 		>
+			Filter
+		</button>
 	{/if}
 	{#if filtered}<a href="/profits/jobs" class="self-center text-sm {link}" data-clear>Clear filters</a>{/if}
 </form>

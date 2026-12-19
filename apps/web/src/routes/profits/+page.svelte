@@ -25,7 +25,7 @@
 />
 
 {#if data.overview}
-	{@const o = data.overview}
+	{const o = $derived(data.overview)}
 	<div class="space-y-6 pb-6">
 		<header
 			class="flex flex-wrap items-end justify-between gap-3 border-b-2 border-gray-300 pb-3 dark:border-gray-600"
@@ -36,9 +36,9 @@
 					{#if o.dirty || o.rebuiltAt === null}
 						Waiting to be recalculated
 					{:else}
-						Results recalculated <span title={formatUtc(o.rebuiltAt)}
-							>{formatRelative(o.rebuiltAt, o.now)}</span
-						>
+						Results recalculated <span title={formatUtc(o.rebuiltAt)}>
+							{formatRelative(o.rebuiltAt, o.now)}
+						</span>
 					{/if}
 				</p>
 			</div>
@@ -83,18 +83,18 @@
 		</section>
 
 		<details class="rounded-lg bg-white p-4 text-sm text-gray-700 dark:bg-gray-700 dark:text-gray-300">
-			<summary class="cursor-pointer font-semibold text-gray-800 dark:text-gray-200"
-				>How these numbers work</summary
-			>
+			<summary class="cursor-pointer font-semibold text-gray-800 dark:text-gray-200">
+				How these numbers work
+			</summary>
 			<ul class="mt-2 list-disc space-y-1 pl-5">
 				<li>
 					<strong>Realized profit</strong> counts what your jobs made and you sold: the sale price after tax
 					and broker fees minus what those units cost you, on the day of the sale. Output your manufacturing
 					jobs used counts on the day the manufacturing job started, at its buy value or at what it cost you
 					(your choice in
-					<a href="/account/tracking" class="text-primary-700 hover:underline dark:text-primary-400"
-						>Profit tracking settings</a
-					>). A cancelled job counts as a loss of its inputs and job cost on the day it ended.
+					<a href="/account/tracking" class="text-primary-700 hover:underline dark:text-primary-400">
+						Profit tracking settings
+					</a>). A cancelled job counts as a loss of its inputs and job cost on the day it ended.
 				</li>
 				<li>
 					<strong>Expected profit</strong> adds the output you still hold, valued at today's market price with your
@@ -111,8 +111,10 @@
 				<li>
 					You can correct any price on the <a
 						href="/profits/ledger"
-						class="text-primary-700 hover:underline dark:text-primary-400">Ledger tab</a
-					>; the results are recalculated afterwards.
+						class="text-primary-700 hover:underline dark:text-primary-400"
+					>
+						Ledger tab
+					</a>; the results are recalculated afterwards.
 				</li>
 			</ul>
 		</details>

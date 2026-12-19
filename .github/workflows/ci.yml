@@ -20,7 +20,7 @@ jobs:
       - run: npm test
       - run: npm run build -w apps/web
       - name: Dry-run deploy web
-        run: npx wrangler deploy --dry-run
+        run: npx cf deploy --dry-run --prebuilt
         working-directory: apps/web
       - name: Dry-run deploy updater
         run: npx wrangler deploy --dry-run

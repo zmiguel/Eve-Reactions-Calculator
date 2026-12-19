@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import { formatIskFull } from '#lib/format.js';
 	import { actionHref } from '#lib/ledger/forms.js';
@@ -50,7 +50,7 @@
 				method="POST"
 				action={actionHref(page.url, 'correct')}
 				class="mt-1 flex w-48 flex-col gap-1"
-				use:enhance={submit}
+				{@attach enhance(submit)}
 			>
 				<input type="hidden" name="kind" value={kind} />
 				<input type="hidden" name="ref" value={ref} />
@@ -84,11 +84,11 @@
 	{/if}
 	{#if correction || undo}
 		{#if correction}
-			<span class={muted} data-correction
-				>Your price: {formatIskFull(correction.unitPrice)}{#if correction.note}, "{correction.note}"{/if}</span
-			>
+			<span class={muted} data-correction>
+				Your price: {formatIskFull(correction.unitPrice)}{#if correction.note}, "{correction.note}"{/if}
+			</span>
 		{/if}
-		<form method="POST" action={actionHref(page.url, 'undo')} use:enhance={submit} data-undo={ref}>
+		<form method="POST" action={actionHref(page.url, 'undo')} {@attach enhance(submit)} data-undo={ref}>
 			<input type="hidden" name="kind" value={kind} />
 			<input type="hidden" name="ref" value={ref} />
 			<button type="submit" class={button} disabled={saving}>Undo correction</button>

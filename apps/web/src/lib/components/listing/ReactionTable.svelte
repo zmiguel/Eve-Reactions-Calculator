@@ -158,8 +158,8 @@
 		</thead>
 		<tbody class="text-gray-700 dark:text-gray-300">
 			{#each sorted as item (item.row.blueprintTypeId)}
-				{@const v = item.values}
-				{@const rank = ranks.get(item.row.blueprintTypeId)}
+				{const v = $derived(item.values)}
+				{const rank = $derived(ranks.get(item.row.blueprintTypeId))}
 				<tr
 					data-testid="reaction-row"
 					class="border-t border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700"
@@ -181,16 +181,18 @@
 								<span>{item.row.name}</span>
 							</a>
 							{#if rank}
-								<Badge color="green" class="px-1.5 text-[11px] font-semibold" aria-label={`Rank ${rank}`}
-									>#{rank}</Badge
-								>
+								<Badge color="green" class="px-1.5 text-[11px] font-semibold" aria-label={`Rank ${rank}`}>
+									#{rank}
+								</Badge>
 							{/if}
 							{#if v.unrefined}
 								<span
 									class="rounded border border-emerald-500/60 px-1 text-[10px] leading-4 text-emerald-700 dark:text-emerald-400"
 									title="Unrefined reactions, reprocessed, build {v.unrefined.join(', ')}"
-									data-unrefined>unrefined</span
+									data-unrefined
 								>
+									unrefined
+								</span>
 							{/if}
 						</div>
 					</td>
@@ -221,8 +223,10 @@
 										.map((r) => `${r.name} ${formatSlotRuns(r.runsPerSlot)} runs`)
 										.join(', ')}`
 								: 'One reaction in one slot'}
-							data-field="slots">{v.slots ? v.slots.levels.join('+') : '1'}</td
+							data-field="slots"
 						>
+							{v.slots ? v.slots.levels.join('+') : '1'}
+						</td>
 					{/if}
 				</tr>
 			{/each}

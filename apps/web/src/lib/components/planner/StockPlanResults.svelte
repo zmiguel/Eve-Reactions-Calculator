@@ -224,8 +224,9 @@
 					<span
 						class="text-xs font-normal text-gray-600 tabular-nums dark:text-gray-300"
 						data-field="slotsUsed"
-						>{cycle.slotsUsed} / {totalSlots} slots · job costs {formatIsk(cycle.jobCost)}</span
 					>
+						{cycle.slotsUsed} / {totalSlots} slots · job costs {formatIsk(cycle.jobCost)}
+					</span>
 				</h4>
 				<div class="overflow-x-auto">
 					<table class={table}>
@@ -255,9 +256,9 @@
 										</span>
 									</td>
 									<td class={td} data-field="slots">{job.slots}</td>
-									<td class={td} title={runsPerSlotTitle(job.runsPerSlot)} data-field="runs"
-										>{formatRunsPerSlot(job.runsPerSlot)}</td
-									>
+									<td class={td} title={runsPerSlotTitle(job.runsPerSlot)} data-field="runs">
+										{formatRunsPerSlot(job.runsPerSlot)}
+									</td>
 									<td class={td}>{formatNumber(job.runs)}</td>
 									<td class={td} title={formatIskFull(job.jobCost)}>{formatIsk(job.jobCost)}</td>
 								</tr>
@@ -310,7 +311,7 @@
 					</thead>
 					<tbody>
 						{#each plan.formulasToBuy as f (f.blueprintTypeId)}
-							{@const total = f.unitPrice === null ? null : f.unitPrice * f.count}
+							{const total = $derived(f.unitPrice === null ? null : f.unitPrice * f.count)}
 							<tr class={row} data-formula={f.blueprintTypeId}>
 								<td class="px-3 py-1">
 									<span class="flex items-center gap-2 whitespace-nowrap">

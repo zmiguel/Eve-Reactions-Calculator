@@ -269,9 +269,9 @@
 								style="background: {INPUT_SOURCE[slice.kind].color}"
 							></span>
 							<span class="flex-1">{INPUT_SOURCE[slice.kind].label}</span>
-							<span class="tabular-nums whitespace-nowrap" title={formatIskFull(slice.cost)}
-								>{formatIsk(slice.cost)} ({formatPct((slice.cost / inputTotal) * 100, 0)})</span
-							>
+							<span class="tabular-nums whitespace-nowrap" title={formatIskFull(slice.cost)}>
+								{formatIsk(slice.cost)} ({formatPct((slice.cost / inputTotal) * 100, 0)})
+							</span>
 						</li>
 					{/each}
 				</ul>

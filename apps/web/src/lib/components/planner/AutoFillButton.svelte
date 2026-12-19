@@ -117,9 +117,9 @@
 					class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
 					onclick={() => choose(id)}
 				>
-					<span class="w-3 text-primary-600 dark:text-primary-400" aria-hidden="true"
-						>{id === scope ? '✓' : ''}</span
-					>
+					<span class="w-3 text-primary-600 dark:text-primary-400" aria-hidden="true">
+						{id === scope ? '✓' : ''}
+					</span>
 					{FILL_SCOPES[id].label}
 				</button>
 			{/each}

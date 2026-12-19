@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import StructureRow from '#lib/components/account/StructureRow.svelte';
 	import Seo from '#lib/seo/Seo.svelte';
 
@@ -91,8 +91,10 @@
 						<a
 							href="/auth/login?purpose=feature&feature=structures&characterId={character.characterId}&returnTo=%2Faccount%2Fstructures"
 							data-sveltekit-reload
-							class="{small} text-primary-700 dark:text-primary-400">Enable structure markets</a
+							class="{small} text-primary-700 dark:text-primary-400"
 						>
+							Enable structure markets
+						</a>
 					</li>
 				{/each}
 			</ul>
@@ -105,13 +107,13 @@
 				method="POST"
 				action="?/search"
 				class="flex flex-wrap items-end gap-2"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					searching = true;
 					return async ({ update }) => {
 						await update({ reset: false });
 						searching = false;
 					};
-				}}
+				})}
 			>
 				<label class="flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400">
 					Character
@@ -119,8 +121,10 @@
 						{#each ready as character (character.characterId)}
 							<option
 								value={character.characterId}
-								selected={form?.search?.characterId === character.characterId}>{character.name}</option
+								selected={form?.search?.characterId === character.characterId}
 							>
+								{character.name}
+							</option>
 						{/each}
 					</select>
 				</label>
@@ -166,12 +170,12 @@
 												{#if result.linked}
 													<span class="text-xs text-gray-500 dark:text-gray-400">Added</span>
 												{:else}
-													<form method="POST" action="?/add" use:enhance>
+													<form method="POST" action="?/add" {@attach enhance()}>
 														<input type="hidden" name="structureId" value={result.structureId} />
 														<input type="hidden" name="characterId" value={form.search.characterId} />
-														<button type="submit" class="{small} text-primary-700 dark:text-primary-400"
-															>Add</button
-														>
+														<button type="submit" class="{small} text-primary-700 dark:text-primary-400">
+															Add
+														</button>
 													</form>
 												{/if}
 											</td>

@@ -73,8 +73,10 @@
 	aria-haspopup="dialog"
 	aria-label="Edit permissions of {character.name}"
 	title="Edit permissions"
-	onclick={show}>{@render children()}</a
+	onclick={show}
 >
+	{@render children()}
+</a>
 
 <dialog
 	bind:this={dialog}

@@ -389,11 +389,13 @@
 					class="text-lg font-bold {plan.slotsUsed > totalSlots
 						? 'text-red-600 dark:text-red-300'
 						: 'text-gray-900 dark:text-white'}"
-					data-field="slotsUsed">{plan.slotsUsed} / {totalSlots}</span
+					data-field="slotsUsed"
 				>
-				<span class="text-xs text-gray-600 dark:text-gray-300" data-field="slotsRemaining"
-					>{plan.slotsRemaining} remaining</span
-				>
+					{plan.slotsUsed} / {totalSlots}
+				</span>
+				<span class="text-xs text-gray-600 dark:text-gray-300" data-field="slotsRemaining">
+					{plan.slotsRemaining} remaining
+				</span>
 			</dd>
 			<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-600" aria-hidden="true">
 				<div
@@ -454,8 +456,10 @@
 						<th
 							scope="col"
 							class="px-3 py-1.5 whitespace-nowrap"
-							title="Slot-days per cycle: your targets{hasAuto ? ' · auto-fill' : ''} · idle">Slot time</th
+							title="Slot-days per cycle: your targets{hasAuto ? ' · auto-fill' : ''} · idle"
 						>
+							Slot time
+						</th>
 					</tr>
 				</thead>
 				{#each reactionGroups as group (group.key)}
@@ -467,14 +471,15 @@
 								class="px-3 py-1 text-left text-xs font-semibold text-gray-700 uppercase dark:text-gray-200"
 							>
 								{group.label}
-								<span class="ms-1 font-normal text-gray-600 normal-case dark:text-gray-300"
-									>· {group.slots} {group.slots === 1 ? 'slot' : 'slots'}</span
-								>
+								<span class="ms-1 font-normal text-gray-600 normal-case dark:text-gray-300">
+									· {group.slots}
+									{group.slots === 1 ? 'slot' : 'slots'}
+								</span>
 							</th>
 						</tr>
 						{#each group.reactions as r (r.blueprintTypeId)}
-							{@const st = slotTimes.get(r.blueprintTypeId)!}
-							{@const occupied = st.yours + st.auto + st.idle}
+							{const st = $derived(slotTimes.get(r.blueprintTypeId)!)}
+							{const occupied = $derived(st.yours + st.auto + st.idle)}
 							<tr
 								class={row}
 								data-plan-reaction={r.blueprintTypeId}
@@ -489,8 +494,9 @@
 										? ''
 										: `; the job of ${runs(r.sharedRuns)} shares a slot with another reaction`}"
 									data-field="runs"
-									>{formatRunsPerSlot(r.runsPerSlot)}{r.sharedRuns === undefined ? '' : ' (shared)'}</td
 								>
+									{formatRunsPerSlot(r.runsPerSlot)}{r.sharedRuns === undefined ? '' : ' (shared)'}
+								</td>
 								<td
 									class={td}
 									title="{formatNumber(Math.max(...r.runsPerSlot))} runs × {formatDuration(r.runTimeSeconds)}"
@@ -515,8 +521,10 @@
 										</span>
 										<span
 											class="text-xs text-gray-600 tabular-nums dark:text-gray-300"
-											data-field="slotTimeText">{slotTimeText(st)}</span
+											data-field="slotTimeText"
 										>
+											{slotTimeText(st)}
+										</span>
 									</span>
 								</td>
 							</tr>
@@ -530,20 +538,19 @@
 			data-slot-legend
 		>
 			<span>Slot time per cycle, in slot-days:</span>
-			<span class="inline-flex items-center gap-1"
-				><span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.yours}" aria-hidden="true"></span>your
-				targets</span
-			>
+			<span class="inline-flex items-center gap-1">
+				<span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.yours}" aria-hidden="true"></span>your
+				targets
+			</span>
 			{#if hasAuto}
-				<span class="inline-flex items-center gap-1"
-					><span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.auto}" aria-hidden="true"
-					></span>auto-fill</span
-				>
+				<span class="inline-flex items-center gap-1">
+					<span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.auto}" aria-hidden="true"
+					></span>auto-fill
+				</span>
 			{/if}
-			<span class="inline-flex items-center gap-1"
-				><span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.idle}" aria-hidden="true"
-				></span>idle</span
-			>
+			<span class="inline-flex items-center gap-1">
+				<span class="inline-block h-2.5 w-4 rounded-sm {SLOT_SEGMENT.idle}" aria-hidden="true"></span>idle
+			</span>
 		</p>
 
 		{#if unrefinedRoutes.length > 0}
@@ -574,11 +581,11 @@
 					data-phase={phase.label}
 					title={phase.blueprintTypeIds.map((id) => reactionNames.get(id)).join(', ')}
 				>
-					<span class="text-gray-600 dark:text-gray-300"
-						>{phase.label === 'step_0'
+					<span class="text-gray-600 dark:text-gray-300">
+						{phase.label === 'step_0'
 							? 'Step 0'
-							: `Cycle ${phase.cycle}${phase.label === 'steady' ? '+' : ''}`}</span
-					>
+							: `Cycle ${phase.cycle}${phase.label === 'steady' ? '+' : ''}`}
+					</span>
 					<span class="h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-600" aria-hidden="true">
 						<span
 							class="block h-full rounded-full {phase.label === 'steady' ? 'bg-primary-500' : 'bg-amber-500'}"
@@ -588,9 +595,9 @@
 					<span class="whitespace-nowrap tabular-nums">
 						<span class="font-medium text-gray-900 dark:text-gray-100">{phase.slots}</span>
 						{phase.slots === 1 ? 'slot' : 'slots'} ·
-						<span class="text-gray-600 dark:text-gray-300"
-							>{phase.label === 'steady' ? 'steady' : phase.label === 'step_0' ? 'once' : 'build-up'}</span
-						>
+						<span class="text-gray-600 dark:text-gray-300">
+							{phase.label === 'steady' ? 'steady' : phase.label === 'step_0' ? 'once' : 'build-up'}
+						</span>
 					</span>
 				</li>
 			{/each}
@@ -645,9 +652,9 @@
 						>
 							{#each sharedSteps(slot) as step, s (s)}
 								{#if s > 0}
-									<span class="text-primary-600 dark:text-primary-400 font-semibold" aria-hidden="true"
-										>→</span
-									><span class="sr-only">then</span>
+									<span class="text-primary-600 dark:text-primary-400 font-semibold" aria-hidden="true">
+										→
+									</span><span class="sr-only">then</span>
 								{/if}
 								<span class="whitespace-nowrap">{step}</span>
 							{/each}
@@ -750,20 +757,24 @@
 			sources={false}
 		/>
 		<div class="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 text-sm" data-shopping-totals>
-			<span class="text-gray-600 dark:text-gray-300"
-				>Purchases: <strong
+			<span class="text-gray-600 dark:text-gray-300">
+				Purchases: <strong
 					class="text-gray-900 tabular-nums dark:text-white"
 					title={formatIskFull(horizonCost)}
-					data-field="shoppingTotal">{formatIsk(horizonCost)}</strong
-				></span
-			>
-			<span class="text-gray-600 dark:text-gray-300"
-				>Job costs: <strong
+					data-field="shoppingTotal"
+				>
+					{formatIsk(horizonCost)}
+				</strong>
+			</span>
+			<span class="text-gray-600 dark:text-gray-300">
+				Job costs: <strong
 					class="text-gray-900 tabular-nums dark:text-white"
 					title={formatIskFull(horizon.jobCost)}
-					data-field="shoppingJobCost">{formatIsk(horizon.jobCost)}</strong
-				></span
-			>
+					data-field="shoppingJobCost"
+				>
+					{formatIsk(horizon.jobCost)}
+				</strong>
+			</span>
 			<MultibuyButton text={lineItemsMultibuy(horizon.purchases)} />
 		</div>
 	</section>
@@ -787,15 +798,18 @@
 								scope="col"
 								class={th}
 								title="Needed per cycle ÷ units traded in the region over one cycle (30-day average)"
-								>Share of region volume</th
 							>
+								Share of region volume
+							</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each marketRows as p (p.typeId)}
-							{@const market = purchaseVolumes[p.typeId]}
-							{@const listed = p.availableAtInputHub ?? null}
-							{@const high = p.dailyVolumeSharePct !== null && p.dailyVolumeSharePct > VOLUME_WARNING_PCT}
+							{const market = $derived(purchaseVolumes[p.typeId])}
+							{const listed = $derived(p.availableAtInputHub ?? null)}
+							{const high = $derived(
+								p.dailyVolumeSharePct !== null && p.dailyVolumeSharePct > VOLUME_WARNING_PCT
+							)}
 							<tr class={row} data-purchase={p.typeId}>
 								<td class="px-3 py-1">
 									<span class="flex items-center gap-2 whitespace-nowrap">
@@ -815,20 +829,24 @@
 									class="{td} {listed !== null && listed < p.quantity
 										? 'text-amber-700 dark:text-amber-400'
 										: ''}"
-									data-field="listed">{listed === null ? 'n/a' : formatNumber(listed)}</td
+									data-field="listed"
 								>
+									{listed === null ? 'n/a' : formatNumber(listed)}
+								</td>
 								{#if showFallback}
-									<td class={td} data-field="fallback"
-										>{fallbackQty(p) > 0 ? formatNumber(fallbackQty(p)) : 'n/a'}</td
-									>
+									<td class={td} data-field="fallback">
+										{fallbackQty(p) > 0 ? formatNumber(fallbackQty(p)) : 'n/a'}
+									</td>
 								{/if}
 								<td
 									class="{td} {high ? 'font-semibold text-red-600 dark:text-red-300' : ''}"
 									data-field="volumeShare"
 									title={market?.volume
 										? `${formatNumber(market.volume)}/day traded in ${market.regionName}`
-										: 'No volume data for this region'}>{formatPct(p.dailyVolumeSharePct)}</td
+										: 'No volume data for this region'}
 								>
+									{formatPct(p.dailyVolumeSharePct)}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -900,9 +918,11 @@
 				</thead>
 				<tbody>
 					{#each plan.outputsPerCycle as o (o.typeId)}
-						{@const auto = autoFilled.get(o.typeId)}
-						{@const high = o.dailyVolumeSharePct !== null && o.dailyVolumeSharePct > VOLUME_WARNING_PCT}
-						{@const market = volumes[o.typeId]}
+						{const auto = $derived(autoFilled.get(o.typeId))}
+						{const high = $derived(
+							o.dailyVolumeSharePct !== null && o.dailyVolumeSharePct > VOLUME_WARNING_PCT
+						)}
+						{const market = $derived(volumes[o.typeId])}
 						<tr class={row} data-output={o.typeId}>
 							<td class="px-3 py-1">
 								<span class="flex items-center gap-2 whitespace-nowrap">
@@ -923,23 +943,27 @@
 									<span
 										class="block text-xs text-gray-500 dark:text-gray-400"
 										title="Units your Qty / cycle targets asked for; the rest of the last run is sold with them"
-										data-field="requested">asked {formatNumber(o.requested)}</span
+										data-field="requested"
 									>
+										asked {formatNumber(o.requested)}
+									</span>
 								{/if}
 								{#if auto}
 									<span
 										class="block text-xs text-gray-500 dark:text-gray-400"
 										title="Added by auto-fill (idle slots and slot time); net {formatIskFull(auto.value)}"
-										data-field="autoFilled">Auto-fill +{formatNumber(auto.units)}</span
+										data-field="autoFilled"
 									>
+										Auto-fill +{formatNumber(auto.units)}
+									</span>
 								{/if}
 							</td>
 							<td class={td} data-field="perDay">{formatNumber(o.quantity / cycleDays)}</td>
 							<td class={td} data-field="regionVolume">
 								{market?.volume ? formatNumber(market.volume) : 'n/a'}
-								{#if market}<span class="ms-1 text-xs text-gray-500 dark:text-gray-400"
-										>{market.regionName}</span
-									>{/if}
+								{#if market}<span class="ms-1 text-xs text-gray-500 dark:text-gray-400">
+										{market.regionName}
+									</span>{/if}
 							</td>
 							<td
 								class="{td} {high ? 'font-semibold text-red-600 dark:text-red-300' : ''}"

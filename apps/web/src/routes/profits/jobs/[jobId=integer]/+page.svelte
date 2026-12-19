@@ -108,9 +108,9 @@
 		/>
 		<span class="flex flex-col">
 			<span>{l.formula.name ?? 'Unknown formula'}</span>
-			<span class="font-normal tabular-nums {current ? '' : muted}" data-job-link-start={l.startDate}
-				>{`Started ${formatUtc(l.startDate)}${current ? '' : ` · ${formatNumber(l.quantity)} units`}`}</span
-			>
+			<span class="font-normal tabular-nums {current ? '' : muted}" data-job-link-start={l.startDate}>
+				{`Started ${formatUtc(l.startDate)}${current ? '' : ` · ${formatNumber(l.quantity)} units`}`}
+			</span>
 		</span>
 	</a>
 {/snippet}
@@ -127,33 +127,34 @@
 			class={options.strong
 				? 'font-semibold text-gray-900 dark:text-white'
 				: 'text-gray-700 dark:text-gray-300'}
-			>{text}{#if options.note}<span class="block text-xs font-normal {muted}">{options.note}</span
-				>{/if}</span
 		>
+			{text}{#if options.note}<span class="block text-xs font-normal {muted}">{options.note}</span>{/if}
+		</span>
 		<span class="h-2.5 overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800" aria-hidden="true">
 			<span
 				class="block h-full rounded-full {BAR[tone]}"
 				style="width: {value !== null && max > 0 ? Math.max(0, (value / max) * 100) : 0}%"
 			></span>
 		</span>
-		<span class="text-right whitespace-nowrap {options.strong ? 'font-semibold' : ''}"
-			><Isk {value} estimated={options.estimated ?? null} /></span
-		>
+		<span class="text-right whitespace-nowrap {options.strong ? 'font-semibold' : ''}">
+			<Isk {value} estimated={options.estimated ?? null} />
+		</span>
 	</div>
 {/snippet}
 
 {#if data.detail}
-	{@const d = data.detail}
-	{@const job = d.job}
-	{@const parts = breakdown(d)}
-	{@const fuel = d.kind === 'fuel_block'}
-	{@const title = job.formula.name ?? (fuel ? 'Fuel block job' : 'Reaction job')}
-	{@const inputsEstimate = job.marks.includes('market_fallback') ? ESTIMATE.inputs : null}
-	{@const unsoldEstimate = (d.output?.unsoldQty ?? 0) > 0 ? ESTIMATE.unsold : null}
-	{@const runningEstimate =
+	{const d = $derived(data.detail)}
+	{const job = $derived(d.job)}
+	{const parts = $derived(breakdown(d))}
+	{const fuel = $derived(d.kind === 'fuel_block')}
+	{const title = $derived(job.formula.name ?? (fuel ? 'Fuel block job' : 'Reaction job'))}
+	{const inputsEstimate = $derived(job.marks.includes('market_fallback') ? ESTIMATE.inputs : null)}
+	{const unsoldEstimate = $derived((d.output?.unsoldQty ?? 0) > 0 ? ESTIMATE.unsold : null)}
+	{const runningEstimate = $derived(
 		job.runningOutputQty !== null
 			? "An estimate: the output this job will make, at today's market price with your settings, minus its costs."
-			: null}
+			: null
+	)}
 	<Seo
 		{title}
 		description={fuel
@@ -184,14 +185,14 @@
 						{job.runs === 1 ? 'run' : 'runs'} · {job.owner} · {job.facility}
 					</p>
 					<p class="mt-1 flex flex-wrap gap-x-4 text-xs {muted}" data-dates>
-						<span title={formatUtc(job.startDate)}
-							>Started {formatRelative(job.startDate, d.now)} ({formatUtc(job.startDate)})</span
-						>
+						<span title={formatUtc(job.startDate)}>
+							Started {formatRelative(job.startDate, d.now)} ({formatUtc(job.startDate)})
+						</span>
 						{#if job.status !== 'cancelled'}
-							<span title={formatUtc(job.endDate)}
-								>{job.status === 'running' ? 'Ends' : 'Ended'}
-								{formatRelative(job.endDate, d.now)} ({formatUtc(job.endDate)})</span
-							>
+							<span title={formatUtc(job.endDate)}>
+								{job.status === 'running' ? 'Ends' : 'Ended'}
+								{formatRelative(job.endDate, d.now)} ({formatUtc(job.endDate)})
+							</span>
 						{/if}
 					</p>
 				</div>
@@ -340,8 +341,8 @@
 		<section class={card} data-inputs>
 			<h2 class={heading}>Inputs</h2>
 			{#if d.materialBonus}
-				{@const mb = d.materialBonus}
-				{@const bandText = mb.band ? BAND_NAMES[mb.band] : 'highsec values, system unknown'}
+				{const mb = $derived(d.materialBonus)}
+				{const bandText = $derived(mb.band ? BAND_NAMES[mb.band] : 'highsec values, system unknown')}
 				<div class="mb-3 space-y-1" data-material-bonus={mb.source}>
 					<p>
 						<span class="font-semibold text-gray-900 dark:text-gray-100">Material bonus:</span>
@@ -406,10 +407,10 @@
 						<span class="text-right">Cost</span>
 					</div>
 					{#each d.inputs as input (input.typeId)}
-						{@const open = input.lots.some(
-							(l) => l.correctionRef !== null && l.correctionRef === result?.ref
+						{const open = $derived(
+							input.lots.some((l) => l.correctionRef !== null && l.correctionRef === result?.ref)
 						)}
-						{@const estimate = input.lots.some((l) => l.origin === 'market')}
+						{const estimate = $derived(input.lots.some((l) => l.origin === 'market'))}
 						<details class="group" {open} data-input={input.typeId}>
 							<summary
 								class="{inputGrid} cursor-pointer list-none items-start py-2 hover:bg-gray-50 dark:hover:bg-gray-800 [&::-webkit-details-marker]:hidden"
@@ -431,8 +432,10 @@
 										<a
 											href="/profits/ledger/{input.typeId}"
 											class="truncate font-medium {link}"
-											data-item-link>{input.name}</a
+											data-item-link
 										>
+											{input.name}
+										</a>
 									</span>
 									<span class="max-w-full overflow-hidden" data-mix>
 										<Pill tone={estimate ? 'amber' : 'gray'}>{sourceMix(input)}</Pill>
@@ -446,9 +449,10 @@
 									class="col-start-2 text-xs sm:col-start-auto sm:pt-0.5 sm:text-right sm:text-sm {muted}"
 									title="Average unit price"
 									data-average
-									><Isk value={input.quantity ? input.cost / input.quantity : null} />
-									<span class="sm:hidden">each</span></span
 								>
+									<Isk value={input.quantity ? input.cost / input.quantity : null} />
+									<span class="sm:hidden">each</span>
+								</span>
 								<span class="text-right font-medium tabular-nums sm:pt-0.5" title="Cost" data-cost>
 									<Isk value={input.cost} estimated={estimate ? ESTIMATE.inputs : null} />
 								</span>
@@ -471,9 +475,9 @@
 									<tbody>
 										{#each input.lots as lot (lot.lotId)}
 											<tr class="border-t border-gray-200 dark:border-gray-600" data-lot={lot.lotId}>
-												<td class="{cell} whitespace-nowrap {muted}" title={formatUtc(lot.acquiredAt)}
-													>{formatRelative(lot.acquiredAt, d.now)}</td
-												>
+												<td class="{cell} whitespace-nowrap {muted}" title={formatUtc(lot.acquiredAt)}>
+													{formatRelative(lot.acquiredAt, d.now)}
+												</td>
 												<td class="{cell} text-gray-900 dark:text-gray-100" data-origin={lot.origin}>
 													{ORIGIN_TEXT[lot.origin]}
 													{#if lot.madeBy}
@@ -481,8 +485,9 @@
 															href="/profits/jobs/{lot.madeBy.jobId}"
 															class="block text-xs {link}"
 															data-made-by={lot.madeBy.jobId}
-															>{lot.madeBy.formula.name ?? 'Unknown formula'}</a
 														>
+															{lot.madeBy.formula.name ?? 'Unknown formula'}
+														</a>
 													{/if}
 													{#if lot.origin === 'market'}<Estimated reason={ESTIMATE.inputs} />{/if}
 												</td>
@@ -522,15 +527,15 @@
 		<section class={card} data-output>
 			<h2 class={heading}>Output</h2>
 			{#if d.output}
-				{@const output = d.output}
+				{const output = $derived(d.output)}
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<a href="/profits/ledger/{output.typeId}" class="inline-flex items-center gap-2 font-medium {link}">
 						<img src={typeIconUrl(output.typeId)} alt="" width="32" height="32" class="h-8 w-8 rounded" />
 						{output.name}
 					</a>
-					<span class="text-lg font-semibold text-gray-900 tabular-nums dark:text-gray-100"
-						>{formatNumber(output.quantity)} <span class="text-sm font-normal {muted}">made</span></span
-					>
+					<span class="text-lg font-semibold text-gray-900 tabular-nums dark:text-gray-100">
+						{formatNumber(output.quantity)} <span class="text-sm font-normal {muted}">made</span>
+					</span>
 				</div>
 				<div class="mt-2">
 					<JobOutputBar
@@ -561,16 +566,20 @@
 											<tr class="border-t border-gray-200 dark:border-gray-600" data-sale={sale.ref}>
 												<td class="{cell} whitespace-nowrap" title={formatUtc(sale.at)}>
 													{formatRelative(sale.at, d.now)}
-													<span class="block text-xs {muted}"
-														>{sale.kind === 'contract' ? 'Contract' : 'Market'}</span
-													>
+													<span class="block text-xs {muted}">
+														{sale.kind === 'contract' ? 'Contract' : 'Market'}
+													</span>
 												</td>
 												<td class={num}>{formatNumber(sale.quantity)}</td>
 												<td class={num}><Isk value={sale.netUnitValue} /></td>
 												<td class={cell}>
-													<a href="/profits/ledger?type={output.typeId}" class="text-xs {link}" data-sale-link
-														>In the ledger</a
+													<a
+														href="/profits/ledger?type={output.typeId}"
+														class="text-xs {link}"
+														data-sale-link
 													>
+														In the ledger
+													</a>
 												</td>
 											</tr>
 										{/each}
@@ -631,9 +640,9 @@
 																/>
 															{/if}
 															<span>
-																<span class="text-gray-900 dark:text-gray-100"
-																	>{m.product?.name ?? 'Unknown blueprint'}</span
-																>
+																<span class="text-gray-900 dark:text-gray-100">
+																	{m.product?.name ?? 'Unknown blueprint'}
+																</span>
 																<span class="block text-xs {muted}">Manufacturing job</span>
 															</span>
 														</span>
@@ -644,9 +653,9 @@
 													<td class={num}>{formatNumber(m.quantity)}</td>
 													<td class={num}>
 														<Isk value={m.unitValue} />
-														<span class="block text-xs {muted}" data-basis={m.basis}
-															>{BASIS_TEXT[m.basis]}</span
-														>
+														<span class="block text-xs {muted}" data-basis={m.basis}>
+															{BASIS_TEXT[m.basis]}
+														</span>
 													</td>
 												</tr>
 											{/each}
@@ -657,9 +666,9 @@
 						{/if}
 						{#if output.unsoldQty > 0}
 							<p data-unsold>
-								<span class="font-medium text-gray-900 dark:text-gray-100"
-									>{formatNumber(output.unsoldQty)} unsold</span
-								>
+								<span class="font-medium text-gray-900 dark:text-gray-100">
+									{formatNumber(output.unsoldQty)} unsold
+								</span>
 								{#if output.unsoldValueNow === null}
 									<span class={muted}>: no market price today with your settings.</span>
 								{:else}
@@ -687,8 +696,10 @@
 				<div class="flex flex-col gap-3 md:flex-row md:items-center">
 					<div class="flex flex-wrap gap-2" data-chain-from>
 						{#each d.chain.from as prev (prev.jobId)}{@render jobChip(prev)}{:else}<span
-								class="text-xs whitespace-nowrap {muted}">No earlier job</span
-							>{/each}
+								class="text-xs whitespace-nowrap {muted}"
+							>
+								No earlier job
+							</span>{/each}
 					</div>
 					<ArrowRightOutline
 						class="h-4 w-4 shrink-0 rotate-90 text-gray-400 md:rotate-0"
@@ -706,8 +717,10 @@
 					/>
 					<div class="flex flex-wrap gap-2" data-chain-to>
 						{#each d.chain.to as next (next.jobId)}{@render jobChip(next)}{:else}<span
-								class="text-xs whitespace-nowrap {muted}">No later job</span
-							>{/each}
+								class="text-xs whitespace-nowrap {muted}"
+							>
+								No later job
+							</span>{/each}
 					</div>
 				</div>
 				<p class="mt-2 text-xs {muted}">

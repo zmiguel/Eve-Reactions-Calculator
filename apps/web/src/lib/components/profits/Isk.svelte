@@ -30,9 +30,12 @@
 	<span
 		class="text-gray-500 dark:text-gray-400 {missing ? 'cursor-help' : ''}"
 		title={missing ?? undefined}
-		data-isk="none">–</span
+		data-isk="none"
 	>
+		–
+	</span>
 {:else}
-	<span class="tabular-nums {tone}" title={formatIskFull(value)} data-isk={value}>{formatIsk(value)}</span
-	>{#if estimated}<Estimated reason={estimated} />{/if}
+	<span class="tabular-nums {tone}" title={formatIskFull(value)} data-isk={value}>
+		{formatIsk(value)}
+	</span>{#if estimated}<Estimated reason={estimated} />{/if}
 {/if}

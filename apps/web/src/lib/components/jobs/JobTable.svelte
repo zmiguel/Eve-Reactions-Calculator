@@ -93,9 +93,9 @@
 			</td>
 			<td class="{cell} min-w-32" data-output>
 				{#if job.output}
-					<span class="block text-right text-gray-900 tabular-nums dark:text-gray-100"
-						>{formatNumber(job.output.quantity)}</span
-					>
+					<span class="block text-right text-gray-900 tabular-nums dark:text-gray-100">
+						{formatNumber(job.output.quantity)}
+					</span>
 					<JobOutputBar
 						soldQty={job.output.soldQty}
 						usedQty={job.output.usedQty}

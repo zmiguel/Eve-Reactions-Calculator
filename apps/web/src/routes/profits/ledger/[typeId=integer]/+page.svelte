@@ -120,9 +120,9 @@
 		<section class="{card} space-y-2">
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 class={heading}>Purchases and sales</h2>
-				<a href="/profits/ledger?type={data.item.typeId}" class="text-sm {link}" data-ledger-link
-					>Show in the ledger</a
-				>
+				<a href="/profits/ledger?type={data.item.typeId}" class="text-sm {link}" data-ledger-link>
+					Show in the ledger
+				</a>
 			</div>
 			<ItemTrades
 				data={data.trades}

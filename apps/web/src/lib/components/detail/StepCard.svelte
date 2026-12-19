@@ -105,7 +105,7 @@
 			</thead>
 			<tbody>
 				{#each step.jobs as { id, node } (id)}
-					{@const slotRuns = node.runsPerSlot ?? [node.runs]}
+					{const slotRuns = $derived(node.runsPerSlot ?? [node.runs])}
 					<tr
 						class="border-t border-gray-200 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700"
 						data-job={id}
@@ -126,28 +126,32 @@
 						{#if slotted}
 							<td class={td} data-field="slots">{formatNumber(slotRuns.length)}</td>
 						{/if}
-						<td class={td} title={slotted ? runsPerSlotTitle(slotRuns) : undefined} data-field="runs"
-							>{slotted ? formatRunsPerSlot(slotRuns) : formatNumber(node.runs)}</td
-						>
-						<td class={td} title="{formatNumber(node.runTimeSeconds, 1)} s per run" data-field="runTime"
-							>{formatDuration(node.runTimeSeconds)}</td
-						>
+						<td class={td} title={slotted ? runsPerSlotTitle(slotRuns) : undefined} data-field="runs">
+							{slotted ? formatRunsPerSlot(slotRuns) : formatNumber(node.runs)}
+						</td>
+						<td class={td} title="{formatNumber(node.runTimeSeconds, 1)} s per run" data-field="runTime">
+							{formatDuration(node.runTimeSeconds)}
+						</td>
 						<td
 							class={td}
 							title="{formatNumber(Math.max(...slotRuns))} runs × {formatDuration(node.runTimeSeconds)}"
-							data-field="duration">{formatDuration(Math.max(...slotRuns) * node.runTimeSeconds)}</td
+							data-field="duration"
 						>
+							{formatDuration(Math.max(...slotRuns) * node.runTimeSeconds)}
+						</td>
 						<td class={td} data-field="produced">{formatNumber(node.quantityProduced)}</td>
 						<td class={td} data-field="used">{formatNumber(node.quantityUsed)}</td>
 						{#if showSurplus}
 							<td
 								class="{td} {node.surplus > 0 ? 'text-amber-600 dark:text-amber-400' : ''}"
-								data-field="surplus">{node.surplus > 0 ? formatNumber(node.surplus) : ''}</td
+								data-field="surplus"
 							>
+								{node.surplus > 0 ? formatNumber(node.surplus) : ''}
+							</td>
 						{/if}
-						<td class={td} title={formatIskFull(node.jobCost.total)} data-field="jobCost"
-							>{formatIsk(node.jobCost.total)}</td
-						>
+						<td class={td} title={formatIskFull(node.jobCost.total)} data-field="jobCost">
+							{formatIsk(node.jobCost.total)}
+						</td>
 					</tr>
 				{/each}
 			</tbody>
@@ -156,18 +160,19 @@
 
 	{#each step.jobs as { id, node } (id)}
 		{#if node.reprocess}
-			{@const rp = node.reprocess}
+			{const rp = $derived(node.reprocess)}
 			<p class="text-gray-600 dark:text-gray-300" data-reprocess={id}>
 				<span class="font-medium text-gray-800 dark:text-gray-200">{node.name}</span>
 				replaces the {rp.replacesName} reaction: {formatNumber(node.quantityProduced)} units reprocessed at
 				{rp.yieldPct}% yield give
 				{#each rp.outputs.filter((o) => o.quantity > 0) as o, i (o.typeId)}
-					{i > 0 ? ', ' : ''}<span data-reprocess-output={o.typeId}
-						><span class="font-medium text-gray-800 tabular-nums dark:text-gray-200"
-							>{formatNumber(o.quantity)} {o.name}</span
-						>
-						({outputNote(rp, o)})</span
-					>
+					{i > 0 ? ', ' : ''}<span data-reprocess-output={o.typeId}>
+						<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200">
+							{formatNumber(o.quantity)}
+							{o.name}
+						</span>
+						({outputNote(rp, o)})
+					</span>
 				{/each}.
 			</p>
 		{/if}
@@ -177,19 +182,20 @@
 		<p class="text-gray-600 dark:text-gray-300" data-intermediates>
 			Uses
 			{#each step.intermediates as m, i (`${m.byproduct}:${m.typeId}`)}
-				{i > 0 ? ' ' : ''}<span data-intermediate={m.typeId} data-byproduct={m.byproduct ? '' : undefined}
-					><span class="font-medium text-gray-800 tabular-nums dark:text-gray-200"
-						>{formatNumber(m.quantity)} {m.name}</span
-					>
+				{i > 0 ? ' ' : ''}<span data-intermediate={m.typeId} data-byproduct={m.byproduct ? '' : undefined}>
+					<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200">
+						{formatNumber(m.quantity)}
+						{m.name}
+					</span>
 					{m.byproduct
 						? m.step >= step.number
 							? "from the previous cycle's reprocessing in"
 							: 'reprocessed in'
 						: 'from'}
-					<a href="#step-{m.step}" class="text-primary-700 dark:text-primary-400 hover:underline"
-						>step {m.step}</a
-					>{i < step.intermediates.length - 1 ? ',' : '.'}</span
-				>
+					<a href="#step-{m.step}" class="text-primary-700 dark:text-primary-400 hover:underline">
+						step {m.step}
+					</a>{i < step.intermediates.length - 1 ? ',' : '.'}
+				</span>
 			{/each}
 		</p>
 	{/if}
@@ -211,15 +217,15 @@
 	>
 		<p data-step-job-cost>
 			Job cost
-			<strong class="text-gray-800 tabular-nums dark:text-gray-200" title={formatIskFull(step.jobCost.total)}
-				>{formatIsk(step.jobCost.total)}</strong
-			>
+			<strong class="text-gray-800 tabular-nums dark:text-gray-200" title={formatIskFull(step.jobCost.total)}>
+				{formatIsk(step.jobCost.total)}
+			</strong>
 			=
 			{#each jobParts as part, i (part.key)}
-				<span class="tabular-nums" title={formatIskFull(part.value)} data-cost={part.key}
-					>{i > 0 ? ' + ' : ''}{part.label}
-					{formatIsk(part.value)}{part.pct === null ? '' : ` (${formatPct(part.pct, 2)})`}</span
-				>
+				<span class="tabular-nums" title={formatIskFull(part.value)} data-cost={part.key}>
+					{i > 0 ? ' + ' : ''}{part.label}
+					{formatIsk(part.value)}{part.pct === null ? '' : ` (${formatPct(part.pct, 2)})`}
+				</span>
 			{/each}
 		</p>
 		<p>
@@ -229,8 +235,10 @@
 				title="{formatIskFull(
 					step.unpriced ? null : step.subtotal.total
 				)}: purchases, broker fees, shipping and job cost"
-				data-step-subtotal>{formatIsk(step.unpriced ? null : step.subtotal.total)}</strong
+				data-step-subtotal
 			>
+				{formatIsk(step.unpriced ? null : step.subtotal.total)}
+			</strong>
 		</p>
 	</div>
 </article>

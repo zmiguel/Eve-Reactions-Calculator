@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import ItemCombobox from '#lib/components/ledger/ItemCombobox.svelte';
 	import ManualEntriesTable from '#lib/components/ledger/ManualEntriesTable.svelte';
 	import ManualImport from '#lib/components/ledger/ManualImport.svelte';
@@ -68,7 +68,7 @@
 					action="?/add"
 					class="space-y-3"
 					data-add-form
-					use:enhance={({ formElement }) => {
+					{@attach enhance(({ formElement }) => {
 						adding = true;
 						const section = formElement.closest('section');
 						return async ({ update, result: outcome }) => {
@@ -79,7 +79,7 @@
 							if (outcome.type === 'success') noticeEl?.focus();
 							else section?.querySelector<HTMLElement>('[data-add-error]')?.focus();
 						};
-					}}
+					})}
 				>
 					<ItemCombobox choices={data.choices} text={values?.item ?? ''} typeId={values?.typeId ?? ''} />
 					<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">

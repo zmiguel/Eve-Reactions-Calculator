@@ -38,15 +38,18 @@
 	>
 		<ul class="space-y-1">
 			{#each items as item (item.kind)}
-				{@const v = view(item)}
+				{const v = $derived(view(item))}
 				<li
 					class="flex flex-wrap items-baseline gap-x-2 text-amber-900 dark:text-amber-200"
 					data-attention={item.kind}
 				>
 					<span>{v.text}</span>
-					<a href={v.href} class="font-medium text-amber-800 underline hover:no-underline dark:text-amber-300"
-						>{v.action}</a
+					<a
+						href={v.href}
+						class="font-medium text-amber-800 underline hover:no-underline dark:text-amber-300"
 					>
+						{v.action}
+					</a>
 				</li>
 			{/each}
 		</ul>

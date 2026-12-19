@@ -72,17 +72,17 @@
 		</tr>
 	{/snippet}
 	{#snippet row(trade: LedgerItemTrade)}
-		{@const badge = DIRECTION_BADGE[trade.direction]}
-		{@const untracked = trade.sourceKind === UNTRACKED}
+		{const badge = $derived(DIRECTION_BADGE[trade.direction])}
+		{const untracked = $derived(trade.sourceKind === UNTRACKED)}
 		<tr
 			class="border-t border-gray-200 dark:border-gray-600"
 			data-trade={trade.ref}
 			data-untracked={untracked || undefined}
 		>
 			<td class="{cell} whitespace-nowrap">
-				<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(trade.at)}
-					>{formatRelative(trade.at, now)}</span
-				>
+				<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(trade.at)}>
+					{formatRelative(trade.at, now)}
+				</span>
 			</td>
 			<td class={cell}><Pill tone={badge.tone}>{badge.label}</Pill></td>
 			<td class="{cell} text-gray-800 dark:text-gray-200">{KIND[trade.kind]}</td>

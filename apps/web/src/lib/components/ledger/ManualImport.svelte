@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import Isk from '#lib/components/profits/Isk.svelte';
 	import { formatNumber, formatUtc } from '#lib/format.js';
 	import type { ManualActionResult } from '#lib/ledger/types.js';
@@ -36,7 +36,7 @@
 </script>
 
 <div class="space-y-3" data-import>
-	<form method="POST" action="?/check" class="space-y-2" use:enhance={submit(false)}>
+	<form method="POST" action="?/check" class="space-y-2" {@attach enhance(submit(false))}>
 		<label class="flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400">
 			Purchases, one per line
 			<!-- No value until an action answers: hydration then keeps what was typed before JS loaded. -->
@@ -108,11 +108,12 @@
 					</table>
 				</div>
 			{/if}
-			<form method="POST" action="?/import" use:enhance={submit(true)}>
+			<form method="POST" action="?/import" {@attach enhance(submit(true))}>
 				<input type="hidden" name="text" value={mine?.text ?? ''} />
-				<button type="submit" class={button} disabled={busy || count === 0} data-import-submit
-					>Add {formatNumber(count)} {count === 1 ? 'purchase' : 'purchases'}</button
-				>
+				<button type="submit" class={button} disabled={busy || count === 0} data-import-submit>
+					Add {formatNumber(count)}
+					{count === 1 ? 'purchase' : 'purchases'}
+				</button>
 			</form>
 		</section>
 	{/if}

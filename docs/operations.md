@@ -4,7 +4,7 @@ Day-to-day running of the production site. Deployment and rollback are in [deplo
 
 ## Admin access
 
-Admins are the accounts that hold a character listed in `ADMIN_CHARACTER_IDS` (`apps/web/wrangler.jsonc`). Log in with EVE SSO; the account menu then shows **Admin**. Everyone else gets a plain 404 on the admin pages. Both pages are `noindex`.
+Admins are the accounts that hold a character listed in `ADMIN_CHARACTER_IDS` (`apps/web/cloudflare.config.ts`). Log in with EVE SSO; the account menu then shows **Admin**. Everyone else gets a plain 404 on the admin pages. Both pages are `noindex`.
 
 Admin rights are bound to character ids only. Before an admin character is transferred or sold, remove its id from `ADMIN_CHARACTER_IDS` and redeploy the web app; otherwise the new owner becomes an admin at their next login.
 
@@ -119,7 +119,7 @@ The next tick marks a terminated run `failed`. Then use Prices **Refresh now** i
 2. The web service binding targets `reactions-updater` with entrypoint `UpdaterRpc`. If the updater was renamed or redeployed without that export, redeploy the updater, then the web app.
 3. Read the error in `npx wrangler tail reactions-web` and `npx wrangler tail reactions-updater` while pressing the button.
 
-"the UPDATER binding is missing" means the web worker was deployed without the `services` entry in `apps/web/wrangler.jsonc`.
+"the UPDATER binding is missing" means the web worker was deployed without the `UPDATER` binding of `apps/web/cloudflare.config.ts`.
 
 ### Missing data states
 

@@ -122,7 +122,8 @@ test('inventory: unticking a hangar drops its items from the summary', async ({ 
 	await expect(page.locator('[data-group="formulas"]')).toHaveCount(0);
 	expect(await totalValue(page)).toBeLessThan(before);
 
-	await page.reload();
+	// Hydrated before ticking: hydration would reset a box ticked earlier, and Save would store it unticked.
+	await page.reload({ waitUntil: 'networkidle' });
 	await expect(place(personal(page), SEED_MARKET_ID, 'hangar')).not.toBeChecked();
 	await expect(summaryItem(page, 'Silicon Diborite')).toHaveCount(0);
 

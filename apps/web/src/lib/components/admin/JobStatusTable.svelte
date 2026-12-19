@@ -28,9 +28,9 @@
 		<tbody>
 			{#each runs as run (run.runId)}
 				<tr class="border-t border-gray-200 dark:border-gray-700" data-run={run.runId}>
-					<td class="px-3 py-2 font-mono text-xs whitespace-nowrap text-gray-600 dark:text-gray-400"
-						>{run.runId}</td
-					>
+					<td class="px-3 py-2 font-mono text-xs whitespace-nowrap text-gray-600 dark:text-gray-400">
+						{run.runId}
+					</td>
 					<JobRunCells {run} {now} />
 				</tr>
 			{:else}

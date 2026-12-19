@@ -42,8 +42,9 @@
 							scope="colgroup"
 							colspan="2"
 							class="px-3 py-1 text-xs font-semibold tracking-wide text-gray-600 uppercase dark:text-gray-300"
-							>{group.title}</th
 						>
+							{group.title}
+						</th>
 					</tr>
 					{#each group.items as item (item.typeId)}
 						<tr class={row} data-type-id={item.typeId}>
@@ -60,9 +61,9 @@
 									{item.name}
 								</span>
 							</td>
-							<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums"
-								>{formatNumber(item.quantity)}</td
-							>
+							<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums">
+								{formatNumber(item.quantity)}
+							</td>
 						</tr>
 					{/each}
 				</tbody>

@@ -228,7 +228,9 @@ describe('LedgerTable', () => {
 	it('shows a contract as one row with its item count, title and Janice link, items folded below', () => {
 		const container = renderTable([contract()]);
 		const row = container.querySelector('[data-contract="201"]')!;
-		expect(row.querySelector('[data-contract-label]')?.textContent).toBe('Contract · 2 items');
+		expect(row.querySelector('[data-contract-label]')?.textContent?.replace(/\s+/g, ' ')).toBe(
+			'Contract · 2 items'
+		);
 		expect(row.querySelector('[data-title]')?.textContent).toBe('Moon goo');
 		expect(row.querySelector('[data-janice]')?.getAttribute('href')).toBe('https://janice.e-351.com/a/AbC');
 		expect(row.querySelector('[data-source] [data-pill]')?.textContent).toBe('Needs review');

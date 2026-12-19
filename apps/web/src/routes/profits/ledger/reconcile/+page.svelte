@@ -34,9 +34,9 @@
 		<p class="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
 			Every price the ledger had to estimate or could not set. Enter what you paid, or use the buy value at
 			job start to keep the estimate as your price. Each saved price leaves this list once your results are
-			recalculated. If you know where the items came from, <a href="/profits/ledger/add" class={link}
-				>add the purchase</a
-			> instead: jobs started after it use it.
+			recalculated. If you know where the items came from, <a href="/profits/ledger/add" class={link}>
+				add the purchase
+			</a> instead: jobs started after it use it.
 		</p>
 		{#if data.dirty}
 			<p class="mt-1 text-xs {muted}" data-dirty>Waiting to be recalculated</p>

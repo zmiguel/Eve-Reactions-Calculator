@@ -3,7 +3,7 @@
 	import { MAX_PARALLEL_LINES } from '@reactions/engine';
 	import { Button, Radio } from 'flowbite-svelte';
 	import { onMount, untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import {
 		DEFAULT_OUTPUT_OPTIONS,
 		DEFAULT_VIEW_OPTIONS,
@@ -83,7 +83,7 @@
 	const heading = 'mb-3 text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
 </script>
 
-<form method="POST" action="?/save" use:enhance class="space-y-4" data-settings-form>
+<form method="POST" action="?/save" {@attach enhance()} class="space-y-4" data-settings-form>
 	<!-- Which profiles this form shows; the server copies shared → reactors when the mode was just switched. -->
 	<input type="hidden" name="editing" value={draft.mode} />
 
@@ -92,9 +92,9 @@
 		<div class="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]">
 			<div class="space-y-3">
 				<fieldset>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-						>Reactor profiles</legend
-					>
+					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
+						Reactor profiles
+					</legend>
 					<div class="space-y-2">
 						{#each MODE_OPTIONS as option (option.value)}
 							<Radio
@@ -104,8 +104,9 @@
 								onchange={() => setMode(option.value)}
 								class="dark:border-gray-500 dark:bg-gray-800"
 								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-								>{option.name}</Radio
 							>
+								{option.name}
+							</Radio>
 						{/each}
 					</div>
 					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -113,9 +114,9 @@
 					</p>
 				</fieldset>
 				<fieldset data-default-view>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-						>Open reactions on</legend
-					>
+					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
+						Open reactions on
+					</legend>
 					<div class="flex gap-4">
 						{#each DEFAULT_VIEW_OPTIONS as option (option.value)}
 							<Radio
@@ -124,8 +125,9 @@
 								bind:group={draft.defaultView}
 								class="dark:border-gray-500 dark:bg-gray-800"
 								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-								>{option.name}</Radio
 							>
+								{option.name}
+							</Radio>
 						{/each}
 					</div>
 					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -136,9 +138,9 @@
 					{/if}
 				</fieldset>
 				<fieldset data-default-output>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-						>Open reprocessable reactions on</legend
-					>
+					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
+						Open reprocessable reactions on
+					</legend>
 					<div class="flex gap-4">
 						{#each DEFAULT_OUTPUT_OPTIONS as option (option.value)}
 							<Radio
@@ -147,8 +149,9 @@
 								bind:group={draft.defaultOutput}
 								class="dark:border-gray-500 dark:bg-gray-800"
 								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-								>{option.name}</Radio
 							>
+								{option.name}
+							</Radio>
 						{/each}
 					</div>
 					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -195,9 +198,9 @@
 					/>
 				</div>
 				<fieldset data-slot-allocation>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-						>Chain slot allocation</legend
-					>
+					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
+						Chain slot allocation
+					</legend>
 					<div class="space-y-1.5">
 						{#each SLOT_ALLOCATION_OPTIONS as option (option.value)}
 							<Radio
@@ -206,9 +209,10 @@
 								bind:group={draft.slotAllocation}
 								class="dark:border-gray-500 dark:bg-gray-800"
 								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-								>{option.name}
-								<span class="text-xs text-gray-500 dark:text-gray-400">· {option.hint}</span></Radio
 							>
+								{option.name}
+								<span class="text-xs text-gray-500 dark:text-gray-400">· {option.hint}</span>
+							</Radio>
 						{/each}
 					</div>
 					{#if errors.slotAllocation}
@@ -231,9 +235,9 @@
 					</p>
 				</div>
 				<fieldset data-unrefined-in-chains>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white"
-						>Unrefined reactions in chains</legend
-					>
+					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
+						Unrefined reactions in chains
+					</legend>
 					<div class="flex gap-4">
 						{#each UNREFINED_IN_CHAINS_OPTIONS as option (option.value)}
 							<Radio
@@ -242,8 +246,9 @@
 								bind:group={draft.unrefinedInChains}
 								class="dark:border-gray-500 dark:bg-gray-800"
 								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-								>{option.name}</Radio
 							>
+								{option.name}
+							</Radio>
 						{/each}
 					</div>
 					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -279,7 +284,7 @@
 				class="flex flex-wrap border-b border-gray-200 text-sm font-medium dark:border-gray-700"
 			>
 				{#each TABS as r (r)}
-					{@const count = tabErrors(r)}
+					{const count = $derived(tabErrors(r))}
 					<label
 						class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 py-2 leading-tight text-gray-500 hover:border-gray-300 hover:text-gray-700 has-checked:border-primary-600 has-checked:text-primary-600 has-focus-visible:ring-2 has-focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:text-gray-200 dark:has-checked:border-primary-500 dark:has-checked:text-primary-500"
 					>
@@ -288,8 +293,10 @@
 						{#if count > 0}
 							<span
 								class="rounded-sm bg-red-100 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-red-800 dark:bg-red-900 dark:text-red-300"
-								>{count} {count === 1 ? 'error' : 'errors'}</span
 							>
+								{count}
+								{count === 1 ? 'error' : 'errors'}
+							</span>
 						{/if}
 					</label>
 				{/each}

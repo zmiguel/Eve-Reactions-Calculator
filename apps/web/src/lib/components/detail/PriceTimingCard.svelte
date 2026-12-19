@@ -58,9 +58,9 @@
 		</button>
 	</form>
 	<div class="mt-2 flex flex-wrap items-center gap-1 text-xs text-gray-500 dark:text-gray-300">
-		<span
-			>Default {timing.defaultDays} days (chain depth × cycle length). Input prices as of {asOfLabel}.</span
-		>
+		<span>
+			Default {timing.defaultDays} days (chain depth × cycle length). Input prices as of {asOfLabel}.
+		</span>
 		{#if timing.approximate}
 			<Badge color="yellow" data-approximate>Approximate (daily averages)</Badge>
 		{/if}

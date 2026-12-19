@@ -87,7 +87,9 @@ describe('FlowDiagram of a chain', () => {
 		expect(cadmium.querySelector('[data-node-detail]')!.textContent).toBe('500 bought · 100 reused');
 		const back = container.querySelector('[data-flow-back-edge]')!;
 		expect([back.getAttribute('data-from'), back.getAttribute('data-to')]).toEqual(['job:0.1', 'buy:16643']);
-		expect(back.querySelector('[data-edge-label]')!.textContent).toBe('100 Cadmium reused next cycle');
+		expect(back.querySelector('[data-edge-label]')!.textContent!.replace(/\s+/g, ' ')).toBe(
+			'100 Cadmium reused next cycle'
+		);
 		expect(container.querySelector('figcaption')!.textContent).toContain(
 			'Reprocessing byproduct reused next cycle'
 		);
@@ -114,7 +116,9 @@ describe('FlowDiagram of a plan', () => {
 		layout.nodes = layout.nodes.map((n) => (n.id === 'buy:16643' ? { ...n, reused: 300 } : n));
 		const { container } = render(FlowDiagram, { layout, title: 'Material flow of the plan', scope: 'plan' });
 		const back = container.querySelector('[data-flow-back-edge]')!;
-		expect(back.querySelector('[data-edge-label]')!.textContent).toBe('300 Cadmium reused next cycle');
+		expect(back.querySelector('[data-edge-label]')!.textContent!.replace(/\s+/g, ' ')).toBe(
+			'300 Cadmium reused next cycle'
+		);
 		expect(back.querySelector('title')!.textContent).toBe(
 			'300 Cadmium from reprocessing Unrefined Prometium, used next cycle instead of buying it'
 		);

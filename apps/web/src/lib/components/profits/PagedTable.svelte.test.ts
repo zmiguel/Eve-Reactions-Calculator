@@ -38,7 +38,9 @@ describe('PagedTable', () => {
 	it('renders the page with links that keep the other query parameters (works without JS)', () => {
 		const { container } = render(Harness, { data: paginate(items, 2) });
 		expect(ids(container)).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
-		expect(container.querySelector('[data-range]')?.textContent).toBe('11 to 20 of 23 items');
+		expect(container.querySelector('[data-range]')?.textContent?.replace(/\s+/g, ' ')).toBe(
+			'11 to 20 of 23 items'
+		);
 		expect(container.querySelector('a[rel="prev"]')?.getAttribute('href')).toBe('/profits?period=30');
 		expect(container.querySelector('a[rel="next"]')?.getAttribute('href')).toBe('/profits?period=30&p=3');
 	});

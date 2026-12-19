@@ -43,18 +43,18 @@
 				{#if data.dirty}
 					Updating the numbers with your latest changes.
 				{:else if data.rebuiltAt}
-					<span title={formatUtc(data.rebuiltAt)}
-						>Numbers updated {formatRelative(data.rebuiltAt, data.now)}</span
-					>
+					<span title={formatUtc(data.rebuiltAt)}>
+						Numbers updated {formatRelative(data.rebuiltAt, data.now)}
+					</span>
 				{:else}
 					Numbers not worked out yet.
 				{/if}
 			</span>
 			{#if data.reviewCount > 0}
-				<a href="/profits/ledger?review=1" class={link} data-review
-					><span data-review-count>{formatNumber(data.reviewCount)}</span>
-					{data.reviewCount === 1 ? 'price needs' : 'prices need'} your review</a
-				>
+				<a href="/profits/ledger?review=1" class={link} data-review>
+					<span data-review-count>{formatNumber(data.reviewCount)}</span>
+					{data.reviewCount === 1 ? 'price needs' : 'prices need'} your review
+				</a>
 			{/if}
 		</p>
 	</header>
@@ -152,8 +152,10 @@
 							<a
 								href={jobsHref(data.filters, { period: 'all' }, data.defaultPeriod)}
 								class={link}
-								data-show-all>Show jobs of every period</a
+								data-show-all
 							>
+								Show jobs of every period
+							</a>
 						{:else}
 							<p class="text-gray-700 dark:text-gray-300">No jobs match these filters.</p>
 							<a href="/profits/jobs" class={link}>Clear filters</a>

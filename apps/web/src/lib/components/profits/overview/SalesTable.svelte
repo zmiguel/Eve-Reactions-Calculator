@@ -63,9 +63,9 @@
 			<td class={num}>
 				<Isk value={s.profit} profit missing={NO_BATCH} />
 				{#if s.profit !== null && s.untrackedQty > 0}
-					<span class={muted} title={NO_BATCH} data-untracked
-						>for {formatNumber(s.quantity - s.untrackedQty)} of {formatNumber(s.quantity)}</span
-					>
+					<span class={muted} title={NO_BATCH} data-untracked>
+						for {formatNumber(s.quantity - s.untrackedQty)} of {formatNumber(s.quantity)}
+					</span>
 				{/if}
 			</td>
 			<td class={cell}>

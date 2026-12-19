@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Modal } from 'flowbite-svelte';
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import type { UpdaterAction } from '#lib/admin/jobs.js';
 	import JobRunCells from './JobRunCells.svelte';
 	import JobStatusTable from './JobStatusTable.svelte';
@@ -49,7 +49,7 @@
 		</thead>
 		<tbody>
 			{#each jobs as job (job.kind)}
-				{@const latest = job.runs[0]}
+				{const latest = $derived(job.runs[0])}
 				<tr class="border-t border-gray-200 align-top dark:border-gray-700" data-kind={job.kind}>
 					<td class="max-w-xs px-3 py-2">
 						<span class="font-semibold text-gray-900 dark:text-gray-100">{job.label}</span>
@@ -66,20 +66,22 @@
 								<form
 									method="POST"
 									action="?/{action}"
-									use:enhance={() => {
+									{@attach enhance(() => {
 										pending[action] = true;
 										return async ({ update }) => {
 											await update();
 											delete pending[action];
 										};
-									}}
+									})}
 								>
 									<button
 										type="submit"
 										class={button}
 										disabled={pending[action]}
-										onclick={(event) => confirmIfRunning(event, job)}>{label}</button
+										onclick={(event) => confirmIfRunning(event, job)}
 									>
+										{label}
+									</button>
 								</form>
 							{/each}
 							<button
@@ -89,8 +91,10 @@
 								onclick={() => {
 									historyKind = job.kind;
 									historyOpen = true;
-								}}>History</button
+								}}
 							>
+								History
+							</button>
 						</div>
 					</td>
 				</tr>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { refreshAll } from '$app/navigation';
 	import { FEATURE_LABELS } from '#lib/account/features.js';
 	import ConnectionCard from '#lib/components/account/ConnectionCard.svelte';
@@ -59,8 +59,9 @@
 		<p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
 			Characters and corporations this account reads from ESI. Inventory reads their assets (choose the places
 			to use on the
-			<a href="/account/inventory" class="text-primary-700 hover:underline dark:text-primary-400">Inventory</a
-			> page); Profit tracking reads their industry jobs, blueprints, wallet, market orders and contracts.
+			<a href="/account/inventory" class="text-primary-700 hover:underline dark:text-primary-400">
+				Inventory
+			</a> page); Profit tracking reads their industry jobs, blueprints, wallet, market orders and contracts.
 		</p>
 	</header>
 
@@ -91,13 +92,13 @@
 				method="POST"
 				action="?/add"
 				class="flex flex-wrap items-end gap-2"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					adding = true;
 					return async ({ update }) => {
 						await update();
 						adding = false;
 					};
-				}}
+				})}
 			>
 				<label class="flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400">
 					Connection
@@ -138,8 +139,10 @@
 								href={link.href}
 								data-sveltekit-reload
 								aria-label="Allow {FEATURE_LABELS[link.feature]} for {character.name}"
-								class="{small} text-primary-700 dark:text-primary-400">{FEATURE_LABELS[link.feature]}</a
+								class="{small} text-primary-700 dark:text-primary-400"
 							>
+								{FEATURE_LABELS[link.feature]}
+							</a>
 						{/each}
 					</li>
 				{/each}
@@ -150,14 +153,14 @@
 	<section class={card}>
 		<div class="mb-3 flex items-baseline gap-2">
 			<h2 class={heading}>
-				Your connections <span class="text-gray-500 dark:text-gray-400"
-					>({data.sources.length}/{data.limit})</span
-				>
+				Your connections <span class="text-gray-500 dark:text-gray-400">
+					({data.sources.length}/{data.limit})
+				</span>
 			</h2>
 			{#if data.refreshing}
-				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh
-					>Updating every {REFRESH_SECONDS} s</span
-				>
+				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh>
+					Updating every {REFRESH_SECONDS} s
+				</span>
 			{/if}
 		</div>
 		{#if data.sources.length}

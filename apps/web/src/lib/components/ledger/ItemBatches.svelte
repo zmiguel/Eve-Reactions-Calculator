@@ -49,12 +49,12 @@
 		</tr>
 	{/snippet}
 	{#snippet row(lot: LedgerItemLot)}
-		{@const used = lot.quantity - lot.remaining}
+		{const used = $derived(lot.quantity - lot.remaining)}
 		<tr class="border-t border-gray-200 dark:border-gray-600" data-lot={lot.lotId}>
 			<td class="{cell} whitespace-nowrap">
-				<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(lot.acquiredAt)}
-					>{formatRelative(lot.acquiredAt, now)}</span
-				>
+				<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(lot.acquiredAt)}>
+					{formatRelative(lot.acquiredAt, now)}
+				</span>
 			</td>
 			<td
 				class="{cell} whitespace-nowrap text-gray-900 dark:text-gray-100"
@@ -63,13 +63,15 @@
 			>
 				{lot.fuelBlockJob ? 'Built in a fuel block job' : ORIGIN_TEXT[lot.origin]}
 				{#if lot.jobId !== null}
-					<span class="block {muted}"
-						>{lot.origin === 'job' ? '' : 'for '}<a
+					<span class="block {muted}">
+						{lot.origin === 'job' ? '' : 'for '}<a
 							href="/profits/jobs/{lot.jobId}"
 							class={link}
-							data-job-link={lot.jobId}>{lot.jobFormula ?? 'Unknown formula'}</a
-						></span
-					>
+							data-job-link={lot.jobId}
+						>
+							{lot.jobFormula ?? 'Unknown formula'}
+						</a>
+					</span>
 				{/if}
 			</td>
 			<td class="{cell} max-w-xs text-xs text-gray-600 dark:text-gray-400">{lot.priceSource}</td>
@@ -98,9 +100,9 @@
 			<td class={cell}>
 				{#if lot.uses.length}
 					<details data-uses={lot.lotId}>
-						<summary class="cursor-pointer text-xs whitespace-nowrap {link}"
-							>{formatNumber(used)} used or sold</summary
-						>
+						<summary class="cursor-pointer text-xs whitespace-nowrap {link}">
+							{formatNumber(used)} used or sold
+						</summary>
 						<ul class="mt-1 space-y-1 text-xs text-gray-700 dark:text-gray-300">
 							{#each lot.uses as use (use.ref)}
 								<li class="whitespace-nowrap" data-use={use.ref}>
@@ -116,40 +118,38 @@
 													class="h-4 w-4 rounded"
 												/>
 											{/if}
-											{use.formula?.name ?? 'Unknown formula'}</a
-										>
-										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}
-												>started {formatRelative(use.at, now)}</span
-											>{/if}
+											{use.formula?.name ?? 'Unknown formula'}
+										</a>
+										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}>
+												started {formatRelative(use.at, now)}
+											</span>{/if}
 										<span class={muted}>{formatNumber(use.quantity)} units</span>
 									{:else if use.kind === 'manufacturing' && use.jobId !== null}
-										<span data-manufacturing={use.jobId}
-											>{use.product
-												? `Used to manufacture ${use.product.name}`
-												: 'Used in manufacturing'}</span
-										>
-										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}
-												>{formatRelative(use.at, now)}</span
-											>{/if}
+										<span data-manufacturing={use.jobId}>
+											{use.product ? `Used to manufacture ${use.product.name}` : 'Used in manufacturing'}
+										</span>
+										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}>
+												{formatRelative(use.at, now)}
+											</span>{/if}
 										<span class={muted}>{formatNumber(use.quantity)} units</span>
 										{#if use.unitValue !== null}
 											<span class={muted}>counted at <Isk value={use.unitValue} /> each</span>
 										{/if}
 									{:else if use.kind === 'consumed' && use.jobId !== null}
-										<span data-consumed={use.jobId}
-											>{use.product
+										<span data-consumed={use.jobId}>
+											{use.product
 												? `Used in manufacturing: ${use.product.name}`
-												: 'Used in a manufacturing job'}</span
-										>
-										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}
-												>{formatRelative(use.at, now)}</span
-											>{/if}
+												: 'Used in a manufacturing job'}
+										</span>
+										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}>
+												{formatRelative(use.at, now)}
+											</span>{/if}
 										<span class={muted}>{formatNumber(use.quantity)} units</span>
 									{:else}
 										<span>Sold</span>
-										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}
-												>{formatRelative(use.at, now)}</span
-											>{/if}:
+										{#if use.at !== null}<span class={muted} title={formatUtc(use.at)}>
+												{formatRelative(use.at, now)}
+											</span>{/if}:
 										<span>{formatNumber(use.quantity)} units</span>
 										{#if use.saleUnitPrice !== null}
 											<span class={muted}>at <Isk value={use.saleUnitPrice} /> each</span>
