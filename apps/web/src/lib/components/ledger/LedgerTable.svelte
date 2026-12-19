@@ -6,10 +6,10 @@
 	import Pill from '#lib/components/profits/Pill.svelte';
 	import { formatIsk, formatIskFull, formatNumber, formatRelative, formatUtc } from '#lib/format.js';
 	import { DIRECTION_BADGE, UNTRACKED, UNTRACKED_TEXT } from '#lib/ledger/source.js';
+	import type { FeeSource } from '@reactions/engine';
 	import type {
 		LedgerActionResult,
 		LedgerContractRow,
-		LedgerFeeSource,
 		LedgerItemType,
 		LedgerManualRow,
 		LedgerOwnerView,
@@ -35,7 +35,7 @@
 	const now = Date.now();
 	const COLUMNS = 8;
 
-	const FEE_SOURCE: Record<Exclude<LedgerFeeSource, 'none'>, string> = {
+	const FEE_SOURCE: Record<Exclude<FeeSource, 'none'>, string> = {
 		journal: 'from the wallet journal',
 		estimated: 'estimated from your settings'
 	};
@@ -43,7 +43,7 @@
 	/** Broker fee and sales tax of a trade, in words (no sales tax line on purchases). */
 	function feeLines(row: LedgerTradeRow): string[] {
 		if (row.direction === 'transfer') return [];
-		const line = (name: string, amount: number | null, source: LedgerFeeSource | null) =>
+		const line = (name: string, amount: number | null, source: FeeSource | null) =>
 			source === null
 				? []
 				: source === 'none'

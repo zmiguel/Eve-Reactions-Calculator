@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isFuelBlock, sortMaterials } from '../src/constants.ts';
-import { materialModifier, requiredQuantity, runsPerCycle } from '../src/formulas.ts';
+import { materialModifier, requiredQuantity, runsPerCycleDetail } from '../src/formulas.ts';
 import { stockUnitValue } from '../src/inventory.ts';
 import { planFromStock, type StockPlan, type StockPlanInput } from '../src/stockplan.ts';
 import { byId, makeCtx } from './fixtures/context.ts';
@@ -81,7 +81,7 @@ function expectValid(plan: StockPlan, given: StockPlanInput) {
 			expect(job.slots).toBeLessThanOrEqual(owned + (bought.get(job.blueprintTypeId) ?? 0));
 			expect(job.runsPerSlot).toHaveLength(job.slots);
 			expect(job.runsPerSlot.reduce((a, b) => a + b, 0)).toBe(job.runs);
-			const capacity = runsPerCycle(reaction, profile, ctx.settings.cycleDays, dataset.constants);
+			const capacity = runsPerCycleDetail(reaction, profile, ctx.settings.cycleDays, dataset.constants).runs;
 			for (const runs of job.runsPerSlot) expect(runs).toBeLessThanOrEqual(capacity);
 			const mm = materialModifier(profile, dataset.constants);
 			for (const m of reaction.materials) {

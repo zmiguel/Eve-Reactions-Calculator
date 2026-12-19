@@ -6,8 +6,6 @@ const NOW = 1_791_000_000_000;
 const STATE = 'state-abcdefghijklmnop';
 const flow: LoginFlow = {
 	purpose: 'features',
-	feature: null,
-	features: ['structures', 'tracking'],
 	characterId: 90000001,
 	returnTo: '/account'
 };
@@ -51,21 +49,6 @@ describe('safeReturnTo', () => {
 describe('rc_oauth', () => {
 	it('round-trips the flow when signature, expiry and state match', async () => {
 		expect(await readOauthState(SESSION_SECRET, await sign(), STATE, NOW)).toEqual(flow);
-	});
-
-	it('reads a cookie signed before the feature set existed as features null', async () => {
-		const legacy = {
-			purpose: 'feature',
-			feature: 'structures',
-			characterId: 90000001,
-			returnTo: '/account'
-		} as const;
-		const cookie = await signOauthState(SESSION_SECRET, {
-			...legacy,
-			state: STATE,
-			exp: NOW + 600_000
-		} as never);
-		expect(await readOauthState(SESSION_SECRET, cookie, STATE, NOW)).toEqual({ ...legacy, features: null });
 	});
 
 	it('rejects a tampered payload or signature', async () => {

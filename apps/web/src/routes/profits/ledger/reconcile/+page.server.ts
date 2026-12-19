@@ -3,6 +3,7 @@ import { formatNumber } from '#lib/format.js';
 import type { ReconcileActionResult, ReconcilePageData } from '#lib/ledger/types.js';
 import { pageParam } from '#lib/paging.js';
 import { TOO_MANY, correctionAction, profitsActionContext, throttled } from '#lib/server/ledger-actions.js';
+import { rebuildNotice } from '#lib/server/ledger-rebuild.js';
 import {
 	confirmAllBuyValues,
 	confirmBuyValue,
@@ -85,9 +86,7 @@ export const actions: Actions = {
 		return {
 			action: 'confirmAll',
 			ref,
-			notice: outcome.rebuilt
-				? `${what} Results recalculated.`
-				: `${what} Results are recalculated within 10 minutes.`
+			notice: rebuildNotice(what, outcome.rebuilt)
 		} satisfies ReconcileActionResult;
 	}
 };

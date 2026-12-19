@@ -2,7 +2,8 @@ import { TrackingSettings } from '@reactions/engine';
 import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { getDataset } from '#lib/server/data.js';
 import { getAccessibleHubs } from '#lib/server/hubs.js';
-import { requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
+import { TOO_MANY, throttled } from '#lib/server/ledger-actions.js';
+import { rebuildNotice, requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
 import {
 	facilitySettingsFromForm,
 	getTrackingSettings,
@@ -22,25 +23,13 @@ function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
 }
 
 /**
- * Saving asks the updater to rebuild the ledger, so it is limited per account like the other actions
- * that start updater work (`ACCOUNT_RATE_LIMITER`, shared key with Connections); skipped when the
- * binding is absent.
+ * Stores `settings`, then rebuilds the ledger (or marks it for the next pass). Callers check
+ * `throttled` first: the rebuild is updater work.
  */
-async function throttled(env: Env, userId: string): Promise<boolean> {
-	const limiter = env.ACCOUNT_RATE_LIMITER as RateLimit | undefined;
-	if (!limiter) return false;
-	return !(await limiter.limit({ key: `inventory:${userId}` })).success;
-}
-
-const TOO_MANY = 'Too many requests. Wait a minute and try again.';
-
-/** Stores `settings`, then rebuilds the ledger (or marks it for the next pass). */
 async function saveAndRebuild(env: Env, userId: string, settings: TrackingSettings) {
 	await saveTrackingSettings(env, userId, settings);
 	const { rebuilt } = await requestLedgerRebuild(env, userId);
-	return {
-		notice: rebuilt ? 'Saved. Results recalculated.' : 'Saved. Results are recalculated within 10 minutes.'
-	};
+	return { notice: rebuildNotice('Saved.', rebuilt) };
 }
 
 export const load: PageServerLoad = async (event): Promise<TrackingSettingsPageData> => {

@@ -25,7 +25,7 @@ const SECOND_MS = 1000;
 const FEE_REF_TYPES: Record<string, true> = { brokers_fee: true, market_provider_tax: true };
 
 /** `YYYY-MM-DD HH:MM UTC`. */
-function formatTime(ms: number): string {
+export function formatTime(ms: number): string {
 	const iso = new Date(ms).toISOString();
 	return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }

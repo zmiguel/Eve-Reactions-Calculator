@@ -106,6 +106,9 @@ const SYSTEM_BANDS_SQL =
 /** Result rows per insert statement (each statement carries its rows as one JSON parameter). */
 const INSERT_ROWS_PER_STATEMENT = 500;
 
+/** Keys per JSON parameter of a delete: D1 caps a bound value at 2 MB, a key renders to under 100 bytes. */
+const DELETE_KEYS_PER_PARAMETER = 10_000;
+
 /**
  * `ledger_state.dirty`: 0 = results current, 1 = a change waits for a rebuild, 2 = a rebuild loaded the
  * rows of that change and has not stored its results yet (left at 2 when it died: the cron retries).
@@ -151,22 +154,24 @@ function upsertSql(table: ResultTable): string {
 }
 
 /**
- * Deletes the user's rows whose key is not in the rebuild while `CURRENT_SQL` holds (`?3`: JSON array
- * of key tuples). Both sides render a key with `json_array` over the values `json_extract` gives, so
- * they compare equal exactly when the stored row has that key (a JSON `true` is stored as 1 on both).
+ * Deletes the user's rows whose key is not in the rebuild while `CURRENT_SQL` holds: the keys travel in
+ * `slices` JSON arrays of key tuples (`?3`, `?4`, …) and a row goes when no slice has its key. Both sides
+ * render a key with `json_array` over the values `json_extract` gives, so they compare equal exactly
+ * when the stored row has that key (a JSON `true` is stored as 1 on both).
  */
-function deleteMissingSql(table: ResultTable): string {
+function deleteMissingSql(table: ResultTable, slices: number): string {
 	const { keys } = RESULT_TABLES[table];
 	const incoming = keys.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ');
-	return `DELETE FROM ${table} WHERE user_id = ?1 AND ${CURRENT_SQL}
-		AND json_array(${keys.join(', ')}) NOT IN (SELECT json_array(${incoming}) FROM json_each(?3))`;
+	const missing = Array.from(
+		{ length: slices },
+		(_, i) =>
+			`AND json_array(${keys.join(', ')}) NOT IN (SELECT json_array(${incoming}) FROM json_each(?${i + 3}))`
+	);
+	return `DELETE FROM ${table} WHERE user_id = ?1 AND ${CURRENT_SQL} ${missing.join(' ')}`;
 }
 
 const UPSERT_SQL = Object.fromEntries(
 	Object.keys(RESULT_TABLES).map((t) => [t, upsertSql(t as ResultTable)])
-) as Record<ResultTable, string>;
-const DELETE_MISSING_SQL = Object.fromEntries(
-	Object.keys(RESULT_TABLES).map((t) => [t, deleteMissingSql(t as ResultTable)])
 ) as Record<ResultTable, string>;
 
 /**
@@ -188,8 +193,14 @@ const STATE_SQL = `
  * differ) and updates `ledger_state` (`STATE_SQL`). `now` is when the rows are loaded (the stored
  * `rebuilt_at`): overlapping rebuilds of one user keep the results of the one that loaded last. Every
  * query is scoped to `userId`. Throws when the user does not exist or no SDE dataset is published.
+ * `dataset` is called once the rows are loaded; rebuilds of several users share one load through it.
  */
-export async function rebuildLedger(env: Env, userId: string, now: number): Promise<LedgerRebuildSummary> {
+export async function rebuildLedger(
+	env: Env,
+	userId: string,
+	now: number,
+	dataset: () => Promise<Dataset> = () => readDataset(env)
+): Promise<LedgerRebuildSummary> {
 	const db = env.DB;
 	const [, user, characters, corporations, ordersAvailable, ...rest] = await db.batch([
 		db.prepare(LOADING_SQL).bind(userId),
@@ -210,8 +221,7 @@ export async function rebuildLedger(env: Env, userId: string, now: number): Prom
 	] = rest;
 	const userRow = (user!.results as { settings_json: string | null; tracking_json: string | null }[])[0];
 	if (!userRow) throw new Error(`user ${userId} not found`);
-	const dataset = await env.CACHE.get<Dataset>(DATASET_KV_KEY, 'json');
-	if (!dataset) throw new Error(`no SDE dataset published yet (KV ${DATASET_KV_KEY})`);
+	const sde = await dataset();
 
 	const settings = parseAccountSettings(userRow.settings_json);
 	const tracking = parseTrackingSettings(userRow.tracking_json);
@@ -245,13 +255,13 @@ export async function rebuildLedger(env: Env, userId: string, now: number): Prom
 			.prepare(SYSTEM_BANDS_SQL)
 			.bind(JSON.stringify(systemIds))
 			.all<{ system_id: number; security_band: string }>(),
-		loadReferencePrices(env, userId, tracking.contractRule, referenceRequests(rows, dataset))
+		loadReferencePrices(env, userId, tracking.contractRule, referenceRequests(rows, sde))
 	]);
 	const systemBands = new Map(bands.results.map((b) => [b.system_id, b.security_band]));
 
 	const result = runLedger(
 		toRunLedgerInput(rows, {
-			dataset,
+			dataset: sde,
 			settings,
 			tracking,
 			systemBands,
@@ -277,11 +287,12 @@ export async function rebuildLedger(env: Env, userId: string, now: number): Prom
 		const { columns, keys } = RESULT_TABLES[table];
 		const list = tableRows[table];
 		const keyAt = keys.map((k) => (columns as readonly string[]).indexOf(k));
-		statements.push(
-			db
-				.prepare(DELETE_MISSING_SQL[table])
-				.bind(userId, now, JSON.stringify(list.map((row) => keyAt.map((i) => row[i]))))
-		);
+		const slices: string[] = [];
+		for (let i = 0; i < list.length; i += DELETE_KEYS_PER_PARAMETER)
+			slices.push(
+				JSON.stringify(list.slice(i, i + DELETE_KEYS_PER_PARAMETER).map((row) => keyAt.map((k) => row[k])))
+			);
+		statements.push(db.prepare(deleteMissingSql(table, slices.length)).bind(userId, now, ...slices));
 		for (let i = 0; i < list.length; i += INSERT_ROWS_PER_STATEMENT) {
 			statements.push(
 				db
@@ -295,6 +306,13 @@ export async function rebuildLedger(env: Env, userId: string, now: number): Prom
 	return { rebuiltAt: now, lots: out.lots.length, jobs: out.jobs.length, needsReview: out.needsReview };
 }
 
+/** The published SDE dataset; throws when none is published yet. */
+async function readDataset(env: Env): Promise<Dataset> {
+	const dataset = await env.CACHE.get<Dataset>(DATASET_KV_KEY, 'json');
+	if (!dataset) throw new Error(`no SDE dataset published yet (KV ${DATASET_KV_KEY})`);
+	return dataset;
+}
+
 /** Flags the user's ledger for the next cron rebuild (the rebuild RPC was unreachable). */
 export async function markLedgerDirty(env: Env, userId: string): Promise<void> {
 	await env.DB.prepare(
@@ -305,9 +323,10 @@ export async function markLedgerDirty(env: Env, userId: string): Promise<void> {
 }
 
 /**
- * Rebuilds up to `limit` dirty ledgers (a change waiting, or a rebuild that did not finish), least
- * recently rebuilt first (never rebuilt first of all), each stamped with the time it starts. A failed
- * rebuild is logged and stays dirty for the next tick.
+ * Rebuilds up to `limit` dirty ledgers: waiting changes (`dirty = 1`) before rebuilds that did not
+ * finish (`DIRTY_LOADING`), so one that keeps failing never holds back the others; then least recently
+ * rebuilt first (never rebuilt first of all). Each is stamped with the time it starts. A failed rebuild
+ * is logged and stays dirty for the next tick. The SDE dataset is read from KV once per call.
  */
 export async function rebuildDirtyLedgers(
 	env: Env,
@@ -315,15 +334,17 @@ export async function rebuildDirtyLedgers(
 ): Promise<{ rebuilt: number; failed: number }> {
 	const { results } = await env.DB.prepare(
 		`SELECT user_id FROM ledger_state WHERE dirty <> 0
-		ORDER BY rebuilt_at IS NOT NULL, rebuilt_at, user_id LIMIT ?1`
+		ORDER BY dirty = ${DIRTY_LOADING}, rebuilt_at IS NOT NULL, rebuilt_at, user_id LIMIT ?1`
 	)
 		.bind(limit)
 		.all<{ user_id: string }>();
 	let rebuilt = 0;
 	let failed = 0;
+	let dataset: Promise<Dataset> | undefined;
+	const sharedDataset = () => (dataset ??= readDataset(env));
 	for (const { user_id: userId } of results) {
 		try {
-			await rebuildLedger(env, userId, Date.now());
+			await rebuildLedger(env, userId, Date.now(), sharedDataset);
 			rebuilt++;
 		} catch (error) {
 			failed++;

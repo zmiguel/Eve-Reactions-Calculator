@@ -7,7 +7,7 @@ import {
 	type GrantableFeature
 } from '@reactions/eve';
 import { and, eq } from 'drizzle-orm';
-import { SWITCH_FEATURES, canRead, poolsOf, removeReader, type ConnectionSwitch } from '../inventory.ts';
+import { SWITCH_FEATURES, canRead, poolsOf, removeReader, type ConnectionSwitch } from '../connections.ts';
 import { requestLedgerRebuild } from '../ledger-rebuild.ts';
 import { releaseStructureHubs } from '../structures.ts';
 import { listCharacters } from './accounts.ts';

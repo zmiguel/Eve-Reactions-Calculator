@@ -1,12 +1,12 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
+import { jsonInsertSql, upsertClause } from '@reactions/db';
 import { MIRROR_HISTORY_START, fetchMirrorTypeHistory } from '@reactions/eve';
 import { BACKFILL_TYPES_PER_STEP, MIRROR_CONCURRENCY, STEP_CONFIG } from '../config.ts';
 import { utcDate } from '../dates.ts';
 import { httpFetch, userAgent } from '../http.ts';
 import { errorMessage, failJobRun, finishJobRun, startJobRun } from '../jobs.ts';
 import { forEachConcurrent } from '../pool.ts';
-import { jsonInsertSql, upsertClause } from '../prices.ts';
 import { StepTracker } from '../progress.ts';
 import { historyRows, historyTypeIds, planDaily, recomputeMarketStats } from './daily.ts';
 

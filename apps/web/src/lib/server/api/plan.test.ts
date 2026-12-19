@@ -8,10 +8,18 @@ import { buildPlanInput, resolveTargets } from './plan';
 import { PlanBody } from './schemas';
 
 describe('resolveTargets', () => {
+	async function calcCtx() {
+		clearDataMemo();
+		const env = fakeEnv();
+		insertSystems(env.DB);
+		await putKv(env, await loadSde());
+		return (await loadCalc(asEnv(env), { settings: defaults(), user: null }))!.ctx;
+	}
+
 	it('resolves slugs and blueprint ids, defaulting to one line', async () => {
-		const { dataset } = await loadSde();
+		const ctx = await calcCtx();
 		expect(
-			resolveTargets(dataset, [
+			resolveTargets(ctx, [
 				{ slug: 'fullerides' },
 				{ blueprintTypeId: 46205, lines: 3 },
 				{ slug: 'crystalline-carbonide', quantity: 10_000 }
@@ -24,9 +32,9 @@ describe('resolveTargets', () => {
 	});
 
 	it('keeps the auto-fill mark and leaves unmarked targets without one', async () => {
-		const { dataset } = await loadSde();
+		const ctx = await calcCtx();
 		expect(
-			resolveTargets(dataset, [
+			resolveTargets(ctx, [
 				{ slug: 'fullerides', auto: false },
 				{ blueprintTypeId: 46205, lines: 3, auto: true },
 				{ slug: 'crystalline-carbonide', quantity: 12_300, auto: true }
@@ -39,8 +47,8 @@ describe('resolveTargets', () => {
 	});
 
 	it('404s for an unknown reaction', async () => {
-		const { dataset } = await loadSde();
-		expect(() => resolveTargets(dataset, [{ slug: 'nope' }])).toThrow(
+		const ctx = await calcCtx();
+		expect(() => resolveTargets(ctx, [{ slug: 'nope' }])).toThrow(
 			expect.objectContaining({ status: 404, code: 'NOT_FOUND', message: 'Unknown reaction "nope".' })
 		);
 	});

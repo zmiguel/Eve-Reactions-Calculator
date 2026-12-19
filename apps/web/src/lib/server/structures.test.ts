@@ -1,9 +1,20 @@
 import { STRUCTURE_SCOPES } from '@reactions/eve';
 import { describe, expect, it } from 'vitest';
 import { asEnv, fakeEnv, type FakeEnv } from '../../test/fakes';
-import { NOW, insertLatestPrice, insertStructureHub, insertUser, linkStructure } from '../../test/fixtures';
+import {
+	NOW,
+	insertLatestPrice,
+	insertStructureHub,
+	insertSystems,
+	insertUser,
+	linkStructure
+} from '../../test/fixtures';
+import { fakeEve, grantStructures, ssoEnv } from '../../test/sso';
+import { getCharacter } from './auth/accounts';
 import {
 	NO_CONTRIBUTOR,
+	STRUCTURE_LINK_LIMIT,
+	addStructureLink,
 	canUseStructures,
 	cleanupStructureHub,
 	releaseStructureHubs,
@@ -45,6 +56,30 @@ describe('canUseStructures', () => {
 		expect(canUseStructures({ scopes: STRUCTURE_SCOPES.slice(0, 2).join(' '), tokenStatus: 'ok' })).toBe(
 			false
 		);
+	});
+});
+
+describe('addStructureLink', () => {
+	it('refuses a link over the limit reached while EVE Online was asked, and creates no hub', async () => {
+		const env = ssoEnv();
+		insertSystems(env.DB);
+		insertUser(env.DB, { userId: 'u1' }, [{ characterId: 1, name: 'Alpha' }]);
+		await grantStructures(env.DB, 1);
+		const eve = fakeEve({ structures: { 1001: { name: 'Market', solarSystemId: 30000142 } } });
+		// A parallel add fills the account while this one probes the market.
+		const racing = (input: string | URL | Request, init?: RequestInit) => {
+			if (String(input instanceof Request ? input.url : input).includes('/markets/structures/')) {
+				for (let i = 1; i <= STRUCTURE_LINK_LIMIT; i++) linkStructure(env.DB, 'u1', i, 1);
+			}
+			return eve.fetch(input, init);
+		};
+		const character = (await getCharacter(asEnv(env), 1))!;
+		expect(await addStructureLink(asEnv(env), racing, 'u1', character, 1001)).toEqual({
+			ok: false,
+			message: `You can link up to ${STRUCTURE_LINK_LIMIT} markets.`
+		});
+		expect(env.DB.rows('SELECT count(*) AS n FROM structure_links')).toEqual([{ n: STRUCTURE_LINK_LIMIT }]);
+		expect(hub(env)).toBeUndefined();
 	});
 });
 

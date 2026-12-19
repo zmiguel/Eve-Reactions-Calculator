@@ -25,9 +25,9 @@ import { sessionUser } from '../../test/sso';
 import { loadCalc } from './context';
 import { clearDataMemo } from './data';
 import { PAGE_SIZE } from '#lib/paging.js';
+import { jobDetailPage } from './job-detail';
 import {
 	isTrackedJob,
-	jobDetailPage,
 	jobStatus,
 	jobsPage,
 	jobsTable,

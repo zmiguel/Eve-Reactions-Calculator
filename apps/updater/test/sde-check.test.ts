@@ -2,6 +2,7 @@ import { env } from 'cloudflare:workers';
 import { SDE_LATEST_URL } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkSdeUpdate } from '../src/cron/sde-check.ts';
+import { failJobRun } from '../src/jobs.ts';
 import {
 	completedInstanceCount,
 	installFetch,
@@ -12,6 +13,14 @@ import {
 } from './helpers.ts';
 
 const T0 = Date.UTC(2026, 9, 6, 13, 0);
+const HOUR = 3_600_000;
+
+async function cachedEtag(): Promise<string | null> {
+	const row = await env.DB.prepare('SELECT etag FROM http_cache WHERE url = ?')
+		.bind(SDE_LATEST_URL)
+		.first<{ etag: string | null }>();
+	return row?.etag ?? null;
+}
 
 async function setImportedBuild(build: number) {
 	await env.DB.prepare(`INSERT INTO sde_state VALUES (1, ?, '2026-01-01', 1, '{}', '[]')`).bind(build).run();
@@ -41,10 +50,8 @@ describe('checkSdeUpdate', () => {
 		expect(line).toContain('started sde-5001');
 		expect(await completedInstanceCount(introspector)).toBe(1);
 		expect((await env.SDE_SYNC.get('sde-5001')).id).toBe('sde-5001');
-		const cache = await env.DB.prepare('SELECT etag FROM http_cache WHERE url = ?')
-			.bind(SDE_LATEST_URL)
-			.first();
-		expect(cache).toEqual({ etag: '"b5001"' });
+		// Not stored until the build is imported: the next hourly check sees the build again.
+		expect(await cachedEtag()).toBeNull();
 	});
 
 	it('starts a sync when no SDE was imported yet', async () => {
@@ -71,14 +78,35 @@ describe('checkSdeUpdate', () => {
 		expect(await completedInstanceCount(introspector)).toBe(0);
 	});
 
-	it('ignores an instance id that already exists', async () => {
+	it('waits for a sync of the build that is still running', async () => {
 		await using introspector = await mockedSdeWorkflow();
 		installFetch(() => sdeLatest(5004));
 		await env.SDE_SYNC.create({ id: 'sde-5004', params: { build: 5004 } });
-
-		const line = await checkSdeUpdate(env, T0, T0);
-
-		expect(line).toContain('already exists');
+		// The mocked publish leaves the run's row `running`.
 		expect(await completedInstanceCount(introspector)).toBe(1);
+
+		expect(await checkSdeUpdate(env, T0, T0)).toBe('build 5004 sync sde-5004 running');
+
+		expect(await completedInstanceCount(introspector)).toBe(1);
+	});
+
+	it('retries a failed import as sde-<build>-retry-<n>, up to 3 runs, then stores the ETag', async () => {
+		await using introspector = await mockedSdeWorkflow();
+		const calls = installFetch(() => sdeLatest(5005, { ETag: '"b5005"' }));
+		await failJobRun(env, 'sde-5005', 'sde', 1, new Error('zip broken'));
+
+		expect(await checkSdeUpdate(env, T0, T0)).toContain('started sde-5005-retry-1');
+		await failJobRun(env, 'sde-5005-retry-1', 'sde', 2, new Error('zip broken'));
+		expect(await checkSdeUpdate(env, T0 + HOUR, T0 + HOUR)).toContain('started sde-5005-retry-2');
+		expect(await completedInstanceCount(introspector)).toBe(2);
+		expect(await cachedEtag()).toBeNull();
+		await failJobRun(env, 'sde-5005-retry-2', 'sde', 3, new Error('zip broken'));
+
+		expect(await checkSdeUpdate(env, T0 + 2 * HOUR, T0 + 2 * HOUR)).toBe(
+			'build 5005 failed 3 times, giving up'
+		);
+		expect(await cachedEtag()).toBe('"b5005"');
+		expect(calls.map((c) => c.headers.get('If-None-Match'))).toEqual([null, null, null]);
+		expect(await completedInstanceCount(introspector)).toBe(2);
 	});
 });

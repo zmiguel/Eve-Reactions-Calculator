@@ -300,6 +300,11 @@ export interface UnallocatedFee {
 
 // ---- Ledger output (build.ts) ----
 
+/**
+ * Where a batch came from: bought on the market (`transaction`) or by contract, made by a job, valued at
+ * the buy price when the job started because no purchase was found (`market`), priced by the user, or
+ * a purchase the user entered (`manual`).
+ */
 export type LotOrigin = 'transaction' | 'contract' | 'job' | 'market' | 'correction' | 'manual';
 /**
  * `manufacturing`: reaction output (or another lot of a reaction product) taken by a manufacturing job,

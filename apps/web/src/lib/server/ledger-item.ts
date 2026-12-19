@@ -23,8 +23,8 @@ import { loadCalc } from './context.ts';
 import { getDataset } from './data.ts';
 import { correctionRef } from './price-corrections.ts';
 
-/** Whether `id` is a positive integer type id (route param). */
-export const isTypeId = (id: number) => Number.isSafeInteger(id) && id > 0;
+/** Whether `id` is a positive integer id (a type or job route param). */
+export const isPositiveId = (id: number) => Number.isSafeInteger(id) && id > 0;
 
 export const refId = (ref: string, prefix: string): number | null => {
 	if (!ref.startsWith(prefix)) return null;
@@ -84,7 +84,7 @@ async function itemOf(
 	typeId: number
 ): Promise<{ dataset: Dataset; item: LedgerItemType } | null> {
 	const dataset = await getDataset(env);
-	const type = isTypeId(typeId) ? dataset?.types[typeId] : undefined;
+	const type = isPositiveId(typeId) ? dataset?.types[typeId] : undefined;
 	if (!dataset || !type) return null;
 	const formula = dataset.reactions.some((r) => r.blueprintTypeId === typeId);
 	return { dataset, item: { typeId, name: type.name, formula } };

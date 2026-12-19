@@ -47,19 +47,19 @@
 		{
 			"binding": "DB",
 			"database_name": "reactions-core",
-			// FILL: the same id as apps/web/wrangler.jsonc.
+			// FILL: the same id as apps/web/cloudflare.config.ts.
 			"database_id": "9b37ba96-b07f-43e8-9405-a7c9db91a0b0",
 			"migrations_dir": "../../packages/db/migrations/core"
 		},
 		{
 			"binding": "HISTORY_DB",
 			"database_name": "reactions-history",
-			// FILL: the same id as apps/web/wrangler.jsonc.
+			// FILL: the same id as apps/web/cloudflare.config.ts.
 			"database_id": "a33f0d8e-e1b8-4995-896b-a7464ab03401",
 			"migrations_dir": "../../packages/db/migrations/history"
 		}
 	],
-	// FILL: the same id as apps/web/wrangler.jsonc.
+	// FILL: the same id as apps/web/cloudflare.config.ts.
 	"kv_namespaces": [{ "binding": "CACHE", "id": "049b3f69762145c1b7847cf0d341fc7b" }],
 	// Created with `npx wrangler r2 bucket create reactions-archive`; referenced by name, no id.
 	"r2_buckets": [{ "binding": "ARCHIVE", "bucket_name": "reactions-archive" }],

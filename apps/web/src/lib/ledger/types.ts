@@ -1,8 +1,6 @@
 /** View types of the ledger pages (`/profits/ledger` and `/profits/ledger/[typeId]`). */
+import type { FeeSource, LotOrigin, UseKind } from '@reactions/engine';
 import type { Paged } from '#lib/paging.js';
-
-/** Where a market fee or tax amount came from (engine `FeeSource`). */
-export type LedgerFeeSource = 'journal' | 'estimated' | 'none';
 
 /** What a correction form targets: `kind` + `ref` are the form fields of the `correct`/`undo` actions. */
 export type LedgerCorrectionKind = 'transaction' | 'contract_item';
@@ -56,9 +54,9 @@ export interface LedgerTradeRow extends LedgerItemType {
 	grossUnitPrice: number;
 	/** Whole-transaction amounts with where each came from; null when the ledger has none. */
 	tax: number | null;
-	taxSource: LedgerFeeSource | null;
+	taxSource: FeeSource | null;
 	brokerFee: number | null;
-	brokerFeeSource: LedgerFeeSource | null;
+	brokerFeeSource: FeeSource | null;
 	price: LedgerPriceView;
 }
 
@@ -188,14 +186,12 @@ export interface LedgerActionResult {
 
 // ---- Item page ----
 
-export type LedgerLotOrigin = 'transaction' | 'contract' | 'job' | 'market' | 'correction' | 'manual';
-
 /**
  * One quantity a job, a manufacturing job or a sale took from a batch. `consumed`: a manufacturing job
  * used it as a material (a quantity only: no value, no profit).
  */
 export interface LedgerItemLotUse {
-	kind: 'job' | 'sale' | 'manufacturing' | 'consumed';
+	kind: UseKind;
 	/** `job:<id>`, or the sale's `transaction:<id>` / `contract:<id>`. */
 	ref: string;
 	/** Job, manufacturing and consumed uses. */
@@ -218,7 +214,7 @@ export interface LedgerItemLotUse {
 export interface LedgerItemLot {
 	lotId: number;
 	acquiredAt: number;
-	origin: LedgerLotOrigin;
+	origin: LotOrigin;
 	/**
 	 * `job`: the job that made it; `market` / `correction`: the job whose input it priced (no purchase
 	 * found); null otherwise.
@@ -266,7 +262,7 @@ export interface LedgerItemBatchPoint {
 	at: number;
 	unitCost: number;
 	quantity: number;
-	origin: LedgerLotOrigin;
+	origin: LotOrigin;
 }
 
 export interface LedgerItemPageData {

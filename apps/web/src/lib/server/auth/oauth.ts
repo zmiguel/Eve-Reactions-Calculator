@@ -1,19 +1,16 @@
-import { GRANTABLE_FEATURES, type GrantableFeature } from '@reactions/eve';
 import { z } from 'zod';
-import { base64UrlToBytes, bytesToBase64Url, hmacKey } from '../crypto.ts';
+import { base64UrlToBytes, bytesToBase64Url } from '@reactions/engine';
+import { hmacKey } from '../crypto.ts';
 
 export const LOGIN_PURPOSES = ['login', 'add_character', 'feature', 'features'] as const;
 export type LoginPurpose = (typeof LOGIN_PURPOSES)[number];
 
-const Feature = z.enum(GRANTABLE_FEATURES as [GrantableFeature, ...GrantableFeature[]]);
-
-/** What the SSO round trip is for; carried in the signed `rc_oauth` cookie. */
+/**
+ * What the SSO round trip is for; carried in the signed `rc_oauth` cookie. Unknown keys (of cookies
+ * signed by older versions) are dropped.
+ */
 export const LoginFlow = z.object({
 	purpose: z.enum(LOGIN_PURPOSES),
-	/** `purpose=feature` only: the feature added to the character's grants. */
-	feature: Feature.nullable(),
-	/** `purpose=features` only: the character's complete feature set after the login (may be empty). */
-	features: z.array(Feature).nullable().default(null),
 	/**
 	 * Character being upgraded (`purpose=feature`, optional) or re-granted (`purpose=features`,
 	 * required); the callback rejects any other character.
@@ -81,8 +78,8 @@ export async function readOauthState(
 		if (!valid) return null;
 		const parsed = OauthPayload.safeParse(JSON.parse(new TextDecoder().decode(base64UrlToBytes(body))));
 		if (!parsed.success || parsed.data.exp <= now || parsed.data.state !== state) return null;
-		const { purpose, feature, features, characterId, returnTo } = parsed.data;
-		return { purpose, feature, features, characterId, returnTo: safeReturnTo(returnTo) };
+		const { purpose, characterId, returnTo } = parsed.data;
+		return { purpose, characterId, returnTo: safeReturnTo(returnTo) };
 	} catch {
 		return null;
 	}

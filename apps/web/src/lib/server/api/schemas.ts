@@ -1,3 +1,4 @@
+import { PLAN_MAX_SLOTS } from '@reactions/engine';
 import { z } from 'zod';
 import { FALLBACK_HUB } from '../hubs.ts';
 import {
@@ -139,7 +140,7 @@ export const SlugParams = z.object({ slug: z.string() });
 // Request bodies
 
 export const MAX_PLAN_TARGETS = 50;
-export const MAX_PLAN_SLOTS = 10_000;
+export const MAX_PLAN_SLOTS = PLAN_MAX_SLOTS;
 export const MAX_PLAN_BODY_BYTES = 64 * 1024;
 
 const typeIdKey = z.string().regex(/^\d+$/, 'Keys must be type ids');

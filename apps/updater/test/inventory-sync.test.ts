@@ -926,4 +926,34 @@ describe('InventorySyncWorkflow', () => {
 		expect(await items(9)).toEqual([{ location_id: JITA, bucket: 'hangar', type_id: 4312, quantity: 7 }]);
 		expect(await staged()).toEqual([]);
 	});
+
+	it('ends as error without retrying when ESI updates the assets between pages, keeping the previous items', async () => {
+		await seedSource(personal(10));
+		await seedItems(10, [[JITA, 'hangar', 4312, 7]]);
+		const calls = installFetch((url) => {
+			if (url.hostname === 'login.eveonline.com')
+				return json({ access_token: 'at-1', refresh_token: 'rt-next', expires_in: 1199 });
+			if (url.pathname.endsWith('/industry/jobs')) return json([]);
+			const page = Number(url.searchParams.get('page'));
+			// Page 2 comes from the snapshot ESI cached after page 1 was read.
+			return json([asset(page, 4312, 1, JITA, 'Hangar', 'station')], {
+				'X-Pages': '2',
+				'Last-Modified': new Date(page === 1 ? LAST_MODIFIED : EXPIRES).toUTCString()
+			});
+		});
+
+		const error = await failSync('inventory-10-updated', 10);
+
+		// A NonRetryableError fails the instance at once.
+		expect(error.message).toContain('NonRetryableError');
+		const row = await source(10);
+		expect(row).toMatchObject({ status: 'error', item_count: 1 });
+		expect(row!.last_error).toBe('ESI updated the assets during the sync; the next sync tries again.');
+		expect(await items(10)).toEqual([{ location_id: JITA, bucket: 'hangar', type_id: 4312, quantity: 7 }]);
+		expect(await staged()).toEqual([]);
+		expect(pathsOf(calls, /\/assets$/)).toEqual([
+			'/characters/1010/assets?page=1',
+			'/characters/1010/assets?page=2'
+		]);
+	});
 });

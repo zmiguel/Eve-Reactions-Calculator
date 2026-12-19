@@ -27,7 +27,7 @@ export interface LineCandidate {
 }
 
 export interface ChainLines {
-	/** Chosen number of final-product lines (slots of the top reaction running `runsPerCycle` runs). */
+	/** Chosen number of final-product lines (slots of the top reaction running its runs per cycle). */
 	lines: number;
 	/** Steady-state plan of `lines` lines; its slot budget is exactly its own slot count. */
 	plan: PlanResult;
@@ -57,7 +57,7 @@ export interface LineOptions {
 
 /**
  * Optimal slot allocation of a reaction's full chain: evaluates 1…`maxLines` parallel lines with the
- * planner (shared intermediates aggregated, `⌈runs ÷ runsPerCycle⌉` slots per reaction) and picks the
+ * planner (shared intermediates aggregated, `⌈runs ÷ runs per cycle⌉` slots per reaction) and picks the
  * highest profit per allocated slot-day, or the highest slot utilisation when a price is missing.
  * Candidates within {@link LINE_TIE_TOLERANCE} of the best prefer fewer lines.
  *

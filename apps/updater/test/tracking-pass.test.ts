@@ -240,7 +240,7 @@ describe('cron step 8: tracking', () => {
 
 	it('streams of wallet divisions no longer counted and lookup expiries never make a connection due', async () => {
 		await seedUser('u1', NOW - DAY);
-		// 20 corporation connections (as many as a tick starts) counting division 1 only, never attempted:
+		// 20 corporation connections counting division 1 only, never attempted:
 		// their counted streams are fresh, the rows of division 2 and the lookup expiries are expired.
 		const quiet = Array.from({ length: 20 }, (_, i) => 101 + i);
 		for (const sourceId of quiet) {

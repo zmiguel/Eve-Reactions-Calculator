@@ -116,22 +116,21 @@ describe('/account/permissions/[characterId] ?/save', () => {
 		);
 		expect(flow).toEqual({
 			purpose: 'features',
-			feature: null,
-			features: ['assets', 'tracking'],
 			characterId: 90000001,
 			returnTo: '/account'
 		});
 	});
 
 	it('accepts one comma-separated value', async () => {
-		const { flow } = await save([['features', 'corp_tracking,structures']]);
-		expect(flow?.features).toEqual(['structures', 'corp_tracking']);
+		const { redirect } = await save([['features', 'corp_tracking,structures']]);
+		expect(new URL(redirect!).searchParams.get('scope')!.split(' ')).toEqual(
+			[...new Set([...ESI_FEATURES.structures, ...ESI_FEATURES.corp_tracking])].sort()
+		);
 	});
 
 	it('no features asks for no scopes', async () => {
-		const { redirect, flow } = await save([]);
+		const { redirect } = await save([]);
 		expect(new URL(redirect!).searchParams.has('scope')).toBe(false);
-		expect(flow?.features).toEqual([]);
 	});
 
 	it('rejects unknown features and characters that are not the account’s own, starting nothing', async () => {

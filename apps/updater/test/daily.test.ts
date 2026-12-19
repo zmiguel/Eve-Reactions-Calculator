@@ -257,7 +257,7 @@ describe('DailyWorkflow steps', () => {
 		expect(rowCounts(metas).written).toBe(0);
 	});
 
-	it('computes market_stats from each type’s last 30 days without scanning the region', async () => {
+	it('computes market_stats over the region’s last 30 days without scanning the region', async () => {
 		// 12 types with 400 days each (every 3rd day missing) in two regions.
 		const rows: [number, number, string, number, number, number, number, number][] = [];
 		for (const regionId of [10000002, 10000043])
@@ -278,16 +278,17 @@ describe('DailyWorkflow steps', () => {
 					)
 			);
 		const region = rows.filter((r) => r[0] === 10000002);
+		const newest = region.reduce((max, r) => (r[2] > max ? r[2] : max), '');
 		const expected = [...new Set(region.map((r) => r[1]))].map((typeId) => {
 			const own = region.filter((r) => r[1] === typeId);
 			const last = own.reduce((max, r) => (r[2] > max ? r[2] : max), '');
-			const window = (days: number) => own.filter((r) => r[2] > addDays(last, -days));
+			const window = (days: number, from = newest) => own.filter((r) => r[2] > addDays(from, -days));
 			const mean = (list: typeof own) => list.reduce((sum, r) => sum + r[3], 0) / list.length;
 			return {
 				type_id: typeId,
 				avg_daily_volume_30d: window(30).reduce((sum, r) => sum + r[6], 0) / 30,
 				avg_daily_volume_7d: window(7).reduce((sum, r) => sum + r[6], 0) / 7,
-				avg_price_5d: mean(window(5)),
+				avg_price_5d: window(5).length > 0 ? mean(window(5)) : mean(window(5, last)),
 				avg_price_30d: mean(window(30)),
 				last_date: last
 			};
@@ -307,6 +308,45 @@ describe('DailyWorkflow steps', () => {
 		// metas[0] is the stats query: each type's last 30 days and a few probes, however long the
 		// history (the region scan read every row of the region and more).
 		expect(metas[0]!.rows_read).toBeLessThan(region.length / 5);
+	});
+
+	it('gives a type that stopped trading volume 0 and keeps the prices of its last trades', async () => {
+		const insert = (typeId: number, date: string, average: number, volume: number) =>
+			env.HISTORY_DB.prepare('INSERT INTO esi_market_history VALUES (10000002, ?, ?, ?, 1, 1, ?, 1)').bind(
+				typeId,
+				date,
+				average,
+				volume
+			);
+		await env.HISTORY_DB.batch([
+			insert(34, '2026-10-01', 5, 100),
+			insert(35, '2026-08-01', 20, 50),
+			insert(35, '2026-08-02', 30, 70)
+		]);
+
+		expect(await recomputeMarketStats(env, 10000002, 1)).toBe(2);
+		const { results } = await env.DB.prepare(
+			`SELECT type_id, avg_daily_volume_30d, avg_daily_volume_7d, avg_price_5d, avg_price_30d, last_date
+			FROM market_stats WHERE region_id = 10000002 ORDER BY type_id`
+		).all();
+		expect(results).toEqual([
+			{
+				type_id: 34,
+				avg_daily_volume_30d: 100 / 30,
+				avg_daily_volume_7d: 100 / 7,
+				avg_price_5d: 5,
+				avg_price_30d: 5,
+				last_date: '2026-10-01'
+			},
+			{
+				type_id: 35,
+				avg_daily_volume_30d: 0,
+				avg_daily_volume_7d: 0,
+				avg_price_5d: 25,
+				avg_price_30d: 25,
+				last_date: '2026-08-02'
+			}
+		]);
 	});
 
 	it('stores a cost index only when it differs from the system’s latest stored value', async () => {

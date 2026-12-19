@@ -252,6 +252,10 @@ export interface OverviewFacts {
 	fuelJobs: { startDate: number; jobCost: number }[];
 	rebuiltAt: number | null;
 	dirty: boolean;
+}
+
+/** Counts the attention items show besides what {@link OverviewFacts} derive (only the full page needs them). */
+export interface AttentionCounts {
 	reviewCount: number;
 	failingConnections: number;
 }
@@ -260,19 +264,13 @@ export interface OverviewFacts {
 export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: number): Promise<OverviewFacts> {
 	const userId = locals.user.userId;
 	const db = env.DB;
-	const [
-		[pricesRes, usesRes, manufacturingRes, heldRes, stateRes, failingRes],
-		jobs,
-		reviewCount,
-		fuelJobsRes
-	] = await Promise.all([
+	const [[pricesRes, usesRes, manufacturingRes, heldRes, stateRes], jobs, fuelJobsRes] = await Promise.all([
 		db.batch([
 			db.prepare(SQL.prices).bind(userId),
 			db.prepare(SQL.uses).bind(userId),
 			db.prepare(SQL.manufacturing).bind(userId),
 			db.prepare(SQL.held).bind(userId),
-			db.prepare(SQL.state).bind(userId),
-			db.prepare(SQL.failing).bind(userId)
+			db.prepare(SQL.state).bind(userId)
 		]),
 		listJobRows(
 			env,
@@ -280,7 +278,6 @@ export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: numbe
 			{ period: 'all', status: null, formula: null, connection: null, sort: 'newest' },
 			now
 		),
-		ledgerReviewCount(env, userId),
 		getDataset(env).then((dataset) =>
 			db.prepare(SQL.fuelJobs).bind(userId, materialBlueprintIds(dataset)).all<FuelJobSqlRow>()
 		)
@@ -328,9 +325,7 @@ export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: numbe
 		})),
 		fuelJobs: fuelJobsRes.results.map((j) => ({ startDate: j.start_date, jobCost: j.cost })),
 		rebuiltAt: state?.rebuilt_at ?? null,
-		dirty: Boolean(state?.dirty),
-		reviewCount,
-		failingConnections: (failingRes.results[0] as { n: number } | undefined)?.n ?? 0
+		dirty: Boolean(state?.dirty)
 	};
 }
 
@@ -553,9 +548,13 @@ export function overviewCharts(facts: OverviewFacts, b: PeriodBounds): OverviewC
 }
 
 /** What needs the user's attention, each with somewhere to fix it. */
-export function attentionItems(facts: OverviewFacts, b: PeriodBounds): AttentionItem[] {
+export function attentionItems(
+	facts: OverviewFacts,
+	b: PeriodBounds,
+	counts: AttentionCounts
+): AttentionItem[] {
 	const items: AttentionItem[] = [];
-	if (facts.reviewCount > 0) items.push({ kind: 'review', count: facts.reviewCount });
+	if (counts.reviewCount > 0) items.push({ kind: 'review', count: counts.reviewCount });
 
 	const started = startedJobRefs(facts, b);
 	const perJob = new Map<string, { total: number; estimated: number }>();
@@ -577,7 +576,7 @@ export function attentionItems(facts: OverviewFacts, b: PeriodBounds): Attention
 		});
 	}
 
-	if (facts.failingConnections > 0) items.push({ kind: 'streams', connections: facts.failingConnections });
+	if (counts.failingConnections > 0) items.push({ kind: 'streams', connections: counts.failingConnections });
 	return items;
 }
 
@@ -751,9 +750,12 @@ export async function profitsOverview(
 	url: URL,
 	now = Date.now()
 ): Promise<ProfitsOverviewData> {
-	const [{ defaultPeriod }, facts] = await Promise.all([
-		getTrackingSettings(env, locals.user.userId),
-		loadOverviewFacts(env, locals, now)
+	const userId = locals.user.userId;
+	const [{ defaultPeriod }, facts, reviewCount, failing] = await Promise.all([
+		getTrackingSettings(env, userId),
+		loadOverviewFacts(env, locals, now),
+		ledgerReviewCount(env, userId),
+		env.DB.prepare(SQL.failing).bind(userId).first<{ n: number }>()
 	]);
 	const b = periodBounds(parsePeriod(url, defaultPeriod), now);
 	return {
@@ -762,7 +764,7 @@ export async function profitsOverview(
 		now,
 		rebuiltAt: facts.rebuiltAt,
 		dirty: facts.dirty,
-		attention: attentionItems(facts, b),
+		attention: attentionItems(facts, b, { reviewCount, failingConnections: failing?.n ?? 0 }),
 		kpis: overviewKpis(facts, b),
 		charts: overviewCharts(facts, b),
 		reactions: tablePage('reactions', facts, b, url),

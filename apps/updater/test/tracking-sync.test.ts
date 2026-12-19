@@ -4,7 +4,8 @@ import { DATASET_KV_KEY } from '@reactions/db';
 import { ESI_FEATURES, encryptToken } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setContractJanice } from '../src/contract-janice.ts';
-import { fetchTrackingJanice } from '../src/workflows/tracking-sync.ts';
+import { STALE_TRACKING_ERROR } from '../src/tracking.ts';
+import { fetchTrackingJanice, finishTrackingSync } from '../src/workflows/tracking-sync.ts';
 import { installFetch, json, resetState } from './helpers.ts';
 import type { RecordedCall } from './helpers.ts';
 
@@ -1313,6 +1314,41 @@ describe('tracking ledger step', () => {
 			"UPDATE tracking_streams SET expires_at = 0 WHERE source_id = 1 AND stream <> 'jobs'"
 		).run();
 		expect(await runSync('tracking-1-4', 1)).toMatchObject({ ledger: 'skipped' });
+	});
+
+	it('records the outcome of a sync the stale cleanup marked as not finished, unless a newer sync holds it', async () => {
+		await seedConnection(1, 'u1', 'character');
+		const holds = (runId: string, error: string) =>
+			env.DB.prepare(
+				"UPDATE inventory_sources SET tracking_status = 'error', tracking_last_error = ?, tracking_run_id = ? WHERE source_id = 1"
+			)
+				.bind(error, runId)
+				.run();
+		const ok = [{ stream: 'wallet', status: 'ok' as const, rows: 0, changes: 0, message: null }];
+
+		await holds('tracking-1-1', STALE_TRACKING_ERROR);
+		await finishTrackingSync(env, 1, 'tracking-1-1', ok, 0, null, 5000);
+		expect(await connection(1)).toMatchObject({
+			tracking_status: 'ok',
+			tracking_last_error: null,
+			tracking_synced_at: 5000
+		});
+
+		// Another failure of the run is its real outcome: kept.
+		await holds('tracking-1-2', 'ESI answered HTTP 500 for wallet; the next sync tries again.');
+		await finishTrackingSync(env, 1, 'tracking-1-2', ok, 0, null, 6000);
+		expect(await connection(1)).toMatchObject({ tracking_status: 'error', tracking_synced_at: 5000 });
+
+		// A newer sync claimed the connection and went stale too: the old run must not touch it.
+		await holds('tracking-1-3', STALE_TRACKING_ERROR);
+		await expect(finishTrackingSync(env, 1, 'tracking-1-1', ok, 0, null, 7000)).rejects.toThrow(
+			'is synced by tracking-1-3 now'
+		);
+		expect(await connection(1)).toMatchObject({
+			tracking_status: 'error',
+			tracking_last_error: STALE_TRACKING_ERROR,
+			tracking_synced_at: 5000
+		});
 	});
 
 	it('refreshes the reader token once per run', async () => {

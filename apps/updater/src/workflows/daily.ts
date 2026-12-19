@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { getCoreDb, marketHubs, trackedTypeIds } from '@reactions/db';
+import { getCoreDb, jsonInsertSql, marketHubs, trackedTypeIds, upsertClause } from '@reactions/db';
 import { fetchMarketHistory, isEsiDowntime } from '@reactions/eve';
 import type { MarketHistoryDay } from '@reactions/eve';
 import { eq } from 'drizzle-orm';
@@ -18,7 +18,6 @@ import { esiClient } from '../http.ts';
 import { errorMessage, failJobRun, finishJobRun, startJobRun } from '../jobs.ts';
 import { forEachConcurrent } from '../pool.ts';
 import { StepTracker } from '../progress.ts';
-import { jsonInsertSql, upsertClause } from '../prices.ts';
 
 export interface DailyParams {
 	/** UTC day the run is for (`YYYY-MM-DD`); price rollup, archive check and retention look at the day before. */
@@ -107,18 +106,25 @@ const LAST_DATES_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE}
 	SELECT type_id AS typeId, last_date AS lastDate FROM last`;
 
 /**
- * Per type of a region: days counted back from its latest history day (`last_date` included).
- * Days without trades are absent from ESI history, so the 30- and 7-day volumes are divided by 30
- * and 7, not by the number of rows; prices are the mean of the daily averages present in the window.
- * `CROSS JOIN` keeps the type list as the outer loop, so only each type's last 30 days are read.
+ * Per type of a region: windows counted back from the region's newest history day (included), so a
+ * type that stopped trading loses its volume (0 once its last trade is 30 days old). Days without
+ * trades are absent from ESI history, so the 30- and 7-day volumes are divided by 30 and 7, not by the
+ * number of rows; prices are the mean of the daily averages present in the window, or, when the type
+ * has no trade in it, of the same window counted back from the type's own latest day.
+ * `CROSS JOIN` keeps the type list as the outer loop, so only each type's last 30 days are read (the
+ * region's windows lie inside them).
  */
-const STATS_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE}
+const STATS_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE},
+	region AS (SELECT MAX(last_date) AS newest FROM last)
 	SELECT h.type_id AS typeId, l.last_date AS lastDate,
-		SUM(h.volume) / 30.0 AS volume30,
-		TOTAL(CASE WHEN h.date > date(l.last_date, '-7 days') THEN h.volume END) / 7.0 AS volume7,
-		AVG(CASE WHEN h.date > date(l.last_date, '-5 days') THEN h.average END) AS price5,
-		AVG(h.average) AS price30
-	FROM last l CROSS JOIN esi_market_history h
+		TOTAL(CASE WHEN h.date > date(r.newest, '-30 days') THEN h.volume END) / 30.0 AS volume30,
+		TOTAL(CASE WHEN h.date > date(r.newest, '-7 days') THEN h.volume END) / 7.0 AS volume7,
+		COALESCE(
+			AVG(CASE WHEN h.date > date(r.newest, '-5 days') THEN h.average END),
+			AVG(CASE WHEN h.date > date(l.last_date, '-5 days') THEN h.average END)
+		) AS price5,
+		COALESCE(AVG(CASE WHEN h.date > date(r.newest, '-30 days') THEN h.average END), AVG(h.average)) AS price30
+	FROM last l CROSS JOIN region r CROSS JOIN esi_market_history h
 	WHERE h.region_id = ?1 AND h.type_id = l.type_id AND h.date > date(l.last_date, '-30 days')
 	GROUP BY h.type_id, l.last_date`;
 
@@ -469,7 +475,10 @@ export async function pruneCoreTables(env: Env, now: number): Promise<PruneCount
 	return { sessions: sessions!.meta.changes, jobRuns: runs!.meta.changes };
 }
 
-/** Daily maintenance for `params.date`: instance `daily-<date>` (cron) or `daily-<date>-manual-<ms>`. */
+/**
+ * Daily maintenance for `params.date`: instance `daily-<date>` (cron), `daily-<date>-retry-<n>` (cron,
+ * after a failed run) or `daily-<date>-manual-<ms>`.
+ */
 export class DailyWorkflow extends WorkflowEntrypoint<Env, DailyParams> {
 	override async run(event: Readonly<WorkflowEvent<DailyParams>>, step: WorkflowStep): Promise<DailyResult> {
 		const { date } = event.payload;

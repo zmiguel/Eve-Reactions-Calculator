@@ -8,7 +8,7 @@ import {
 	removeSource,
 	requestInventorySync,
 	type SyncRequest
-} from '#lib/server/inventory.js';
+} from '#lib/server/connections.js';
 import { TOO_MANY, throttled } from '#lib/server/ledger-actions.js';
 import { requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
 import {

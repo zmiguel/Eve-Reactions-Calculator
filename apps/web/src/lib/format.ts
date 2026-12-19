@@ -1,18 +1,22 @@
 const UNITS: [number, string][] = [
-	[1e12, 'T'],
-	[1e9, 'B'],
+	[1e3, 'K'],
 	[1e6, 'M'],
-	[1e3, 'K']
+	[1e9, 'B'],
+	[1e12, 'T']
 ];
 
-/** Compact ISK: `1.23M`, `-4.56B`, `950`. `null` → `n/a`. */
+/**
+ * Compact ISK: `1.23M`, `-4.56B`, `950`. `null` → `n/a`. The unit is chosen by the rounded value, so
+ * 999,999 reads `1.00M`, not `1000.00K`.
+ */
 export function formatIsk(n: number | null | undefined, digits = 2): string {
 	if (n === null || n === undefined || !Number.isFinite(n)) return 'n/a';
-	const abs = Math.abs(n);
+	let text = n.toFixed(Math.abs(n) >= 100 || Number.isInteger(n) ? 0 : digits);
 	for (const [size, suffix] of UNITS) {
-		if (abs >= size) return `${(n / size).toFixed(digits)}${suffix}`;
+		if (Math.abs(Number.parseFloat(text)) < 1000) break;
+		text = `${(n / size).toFixed(digits)}${suffix}`;
 	}
-	return n.toFixed(abs >= 100 || Number.isInteger(n) ? 0 : digits);
+	return text;
 }
 
 /** Full value for `title` attributes, always with 2 decimals: `1,234,567.89 ISK`, `6,150,000.00 ISK`. */

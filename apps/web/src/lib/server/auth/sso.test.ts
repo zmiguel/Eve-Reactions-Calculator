@@ -55,8 +55,6 @@ async function callback(opts: Run = {}) {
 	const cookies = opts.cookies ?? new FakeCookies();
 	const flow: LoginFlow = {
 		purpose: 'login',
-		feature: null,
-		features: null,
 		characterId: null,
 		returnTo: '/account',
 		...opts.flow
@@ -455,7 +453,7 @@ describe('purpose=feature', () => {
 		const { location } = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'feature', feature: 'structures', characterId: 90000001, returnTo: '/account' },
+			flow: { purpose: 'feature', characterId: 90000001, returnTo: '/account' },
 			character: { characterId: 90000001, name: 'Alpha', scopes: [...STRUCTURE_SCOPES] }
 		});
 		expect(location).toBe('/account');
@@ -476,7 +474,7 @@ describe('purpose=feature', () => {
 		const { status, message } = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'feature', feature: 'structures', characterId: 90000001 },
+			flow: { purpose: 'feature', characterId: 90000001 },
 			character: { characterId: 90000002, name: 'Beta', scopes: [...STRUCTURE_SCOPES] }
 		});
 		expect(status).toBe(400);
@@ -491,7 +489,7 @@ describe('purpose=feature', () => {
 		const { status, message } = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'feature', feature: 'structures', characterId: null },
+			flow: { purpose: 'feature', characterId: null },
 			character: { characterId: 90000002, name: 'Beta', scopes: [...STRUCTURE_SCOPES] }
 		});
 		expect(status).toBe(400);
@@ -505,7 +503,7 @@ describe('purpose=feature', () => {
 		const { status } = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'feature', feature: 'structures', characterId: null },
+			flow: { purpose: 'feature', characterId: null },
 			character: { characterId: 90000003, name: 'Gamma', scopes: [...STRUCTURE_SCOPES] }
 		});
 		expect(status).toBe(409);
@@ -537,7 +535,7 @@ describe('purpose=features', () => {
 		callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'features', features, characterId, returnTo: '/account' },
+			flow: { purpose: 'features', characterId, returnTo: '/account' },
 			character: {
 				characterId,
 				name: characterId === 90000001 ? 'Alpha' : 'Beta',
@@ -595,7 +593,7 @@ describe('purpose=features', () => {
 			const { location } = await callback({
 				env,
 				user: alpha,
-				flow: { purpose: 'features', features: [], characterId: 90000001, returnTo },
+				flow: { purpose: 'features', characterId: 90000001, returnTo },
 				character: { characterId: 90000001, name: 'Alpha' }
 			});
 			expect(location, returnTo).toBe('/account?notice=permissions&characterId=90000001&added=&removed=');
@@ -607,7 +605,7 @@ describe('purpose=features', () => {
 		const { status, message } = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'features', features: [], characterId: 90000003 },
+			flow: { purpose: 'features', characterId: 90000003 },
 			character: { characterId: 90000002, name: 'Beta' }
 		});
 		expect(status).toBe(400);
@@ -622,21 +620,21 @@ describe('purpose=features', () => {
 		const wrong = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'features', features: [], characterId: 90000001 },
+			flow: { purpose: 'features', characterId: 90000001 },
 			character: { characterId: 90000002, name: 'Beta' }
 		});
 		expect(wrong.status).toBe(400);
 		const foreign = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'features', features: [], characterId: 90000003 },
+			flow: { purpose: 'features', characterId: 90000003 },
 			character: { characterId: 90000003, name: 'Gamma' }
 		});
 		expect(foreign.status).toBe(409);
 		const unknown = await callback({
 			env,
 			user: alpha,
-			flow: { purpose: 'features', features: [], characterId: 90000009 },
+			flow: { purpose: 'features', characterId: 90000009 },
 			character: { characterId: 90000009, name: 'Delta' }
 		});
 		expect(unknown.status).toBe(400);

@@ -12,6 +12,7 @@ import {
 	type Warning
 } from './calculate.ts';
 import {
+	PACK_EPSILON_SECONDS,
 	SECONDS_PER_DAY,
 	ZERO_JOB_COST,
 	addJobCosts,
@@ -33,12 +34,13 @@ import { unrefinedIndex, unrefinedRuns } from './unrefined.ts';
 
 export interface PlanTarget {
 	blueprintTypeId: number;
-	/** Full-cycle slots of the product (each runs `runsPerCycle`); ignored when `quantity` is set. */
+	/** Full-cycle slots of the product (each running the runs per cycle); ignored when `quantity` is set. */
 	lines: number;
 	/**
 	 * Units of the product wanted per cycle instead of lines: the target runs exactly
 	 * `⌈quantity ÷ product quantity⌉` runs, split into as few slots as fit the cycle. Every unit its runs
-	 * make is sold with the outputs (`outputsPerCycle[].requested` keeps the units asked for).
+	 * make is sold with the outputs (`outputsPerCycle[].requested` keeps the units asked for). At most
+	 * {@link PLAN_MAX_SLOTS} full slots of runs are planned.
 	 */
 	quantity?: number;
 	/**
@@ -50,6 +52,9 @@ export interface PlanTarget {
 
 /** Most cycles {@link PlanInput.horizonCycles} may ask for. */
 export const PLAN_MAX_HORIZON_CYCLES = 52;
+
+/** Most full slots one target is planned with: a larger quantity (or more lines) is cut to this many. */
+export const PLAN_MAX_SLOTS = 10_000;
 
 export interface PlanInput {
 	ctx: CalcContext;
@@ -366,9 +371,6 @@ interface SlotJob {
 	seconds: number;
 }
 
-/** Slack for jobs that exactly fill a slot (sums of float run times). */
-const PACK_EPSILON_SECONDS = 1e-6;
-
 /**
  * Packs jobs into slots of `slotSeconds`, first-fit decreasing: longest job first (ties: lower blueprint
  * id), each into the first slot with room, else a new slot. A job longer than a slot gets its own.
@@ -453,7 +455,10 @@ export function planReactions(input: PlanInput): PlanResult {
 		);
 		if (!detail.fits) warnings.add('CYCLE_SHORTER_THAN_RUN');
 		if (detail.capped) warnings.add('MAX_RUNS_PER_JOB');
-		const runs = byQuantity ? Math.ceil(t.quantity! / reaction.product.quantity) : detail.runs * t.lines;
+		const runs = Math.min(
+			byQuantity ? Math.ceil(t.quantity! / reaction.product.quantity) : detail.runs * t.lines,
+			PLAN_MAX_SLOTS * detail.runs
+		);
 		targetRuns.set(t.blueprintTypeId, (targetRuns.get(t.blueprintTypeId) ?? 0) + runs);
 		if (t.auto)
 			autoUnits.set(
@@ -1382,9 +1387,4 @@ export function suggestFillPlan(input: PlanInput, opts: FillOptions = {}): FillR
 		if (!addLines()) break;
 	}
 	return { targets, buyInsteadOfBuild: buy };
-}
-
-/** {@link suggestFillPlan}'s targets (the planner's "Auto-fill best"). */
-export function suggestFill(input: PlanInput, opts: FillOptions = {}): PlanTarget[] {
-	return suggestFillPlan(input, opts).targets;
 }

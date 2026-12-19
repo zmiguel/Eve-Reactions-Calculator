@@ -16,10 +16,15 @@ import { deleteAccount, listCharacters, permissionsNoticeLocation, removeCharact
 
 vi.mock('../structures', () => ({ releaseStructureHubs: vi.fn(async () => {}) }));
 
-beforeEach(() => vi.mocked(releaseStructureHubs).mockClear());
+const rebuildLedger = vi.fn(async (_userId: string) => ({ rebuiltAt: 0, lots: 0, jobs: 0, needsReview: 0 }));
+
+beforeEach(() => {
+	vi.mocked(releaseStructureHubs).mockClear();
+	rebuildLedger.mockClear();
+});
 
 function account() {
-	const env = fakeEnv();
+	const env = fakeEnv({ UPDATER: { rebuildLedger } });
 	insertUser(env.DB, { userId: 'u1' }, [
 		{ characterId: 90000001, name: 'Alpha' },
 		{ characterId: 90000002, name: 'Beta' }
@@ -45,6 +50,17 @@ describe('removeCharacter', () => {
 		const env = account();
 		expect(await removeCharacter(asEnv(env), 90000003)).toEqual({ userId: 'u2', accountDeleted: true });
 		expect(env.DB.rows('SELECT user_id FROM users')).toEqual([{ user_id: 'u1' }]);
+	});
+
+	it('rebuilds the ledger of the account keeping other characters, never of a deleted account', async () => {
+		const env = account();
+
+		await removeCharacter(asEnv(env), 90000001);
+		expect(rebuildLedger.mock.calls).toEqual([['u1']]);
+		expect(env.DB.rows('SELECT user_id, dirty FROM ledger_state')).toEqual([{ user_id: 'u1', dirty: 1 }]);
+
+		await removeCharacter(asEnv(env), 90000003);
+		expect(rebuildLedger.mock.calls).toEqual([['u1']]);
 	});
 
 	it('returns null for an unknown character', async () => {

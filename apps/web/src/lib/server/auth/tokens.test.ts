@@ -38,7 +38,7 @@ function failTokenWrites(env: FakeEnv, failures: number) {
 	const prepare = env.DB.prepare.bind(env.DB);
 	let left = failures;
 	vi.spyOn(env.DB, 'prepare').mockImplementation((sql: string) => {
-		if (!/^update "characters" set "refresh_token_enc"/.test(sql) || left-- <= 0) return prepare(sql);
+		if (!/^UPDATE characters SET refresh_token_enc/.test(sql) || left-- <= 0) return prepare(sql);
 		const fail = () => Promise.reject(new Error('D1_ERROR: database is locked: SQLITE_BUSY'));
 		return { bind: () => ({ run: fail, all: fail, raw: fail, first: fail }) } as never;
 	});
@@ -104,8 +104,9 @@ describe('getAccessToken', () => {
 	});
 
 	it('a token that does not decrypt is invalid; other SSO failures only record the error', async () => {
-		const { env, character } = await pilot();
-		const wrongKey = { ...character, refreshTokenEnc: 'garbage' };
+		const { env } = await pilot();
+		env.DB.sqlite.prepare("UPDATE characters SET refresh_token_enc = 'garbage'").run();
+		const wrongKey = (await getCharacter(asEnv(env), 90000001))!;
 		expect(await getAccessToken(asEnv(env), wrongKey, fakeEve().fetch)).toMatchObject({ invalid: true });
 		expect(stored(env).token_status).toBe('invalid');
 
@@ -138,10 +139,41 @@ describe('getAccessToken', () => {
 		failTokenWrites(env, 3);
 		const eve = fakeEve({ token: { refreshToken: 'refresh-rotated' } });
 
-		await expect(getAccessToken(asEnv(env), character, eve.fetch, NOW)).rejects.toThrow('Failed query');
+		await expect(getAccessToken(asEnv(env), character, eve.fetch, NOW)).rejects.toThrow('D1_ERROR');
 
 		expect(stored(env)).toMatchObject({ token_status: 'ok', last_error: null });
 		expect(await decryptToken(stored(env).refresh_token_enc, TOKEN_KEY)).toBe('refresh-0');
+	});
+
+	it('keeps a newer grant stored during the refresh and still returns the access token', async () => {
+		const { env, character } = await pilot('refresh-0');
+		const eve = fakeEve({ token: { refreshToken: 'refresh-rotated' } });
+		const relogin: typeof eve.fetch = async (...args) => {
+			await grantStructures(env.DB, 90000001, 'refresh-new');
+			return eve.fetch(...args);
+		};
+
+		expect(await getAccessToken(asEnv(env), character, relogin, NOW)).toEqual({
+			ok: true,
+			accessToken: 'access-1'
+		});
+
+		expect(await decryptToken(stored(env).refresh_token_enc, TOKEN_KEY)).toBe('refresh-new');
+		expect(stored(env).last_refreshed_at).not.toBe(NOW);
+	});
+
+	it('a refresh failing after a newer grant was stored leaves that grant working', async () => {
+		const { env, character } = await pilot('refresh-0');
+		const eve = fakeEve({ token: { status: 400 } });
+		const relogin: typeof eve.fetch = async (...args) => {
+			await grantStructures(env.DB, 90000001, 'refresh-new');
+			return eve.fetch(...args);
+		};
+
+		expect(await getAccessToken(asEnv(env), character, relogin)).toMatchObject({ ok: false, invalid: true });
+
+		expect(stored(env)).toMatchObject({ token_status: 'ok', last_error: null });
+		expect(await decryptToken(stored(env).refresh_token_enc, TOKEN_KEY)).toBe('refresh-new');
 	});
 
 	it('makes no request for characters without a working token', async () => {

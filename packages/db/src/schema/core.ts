@@ -29,7 +29,7 @@ export const LEDGER_LOT_ORIGINS = [
  * `ledger_uses.use_kind`. `manufacturing`: reaction output taken by one of the user's manufacturing
  * jobs (valued); `consumed`: another tracked material taken by one (a quantity only, no value).
  */
-export const LEDGER_USE_KINDS = ['job', 'sale', 'transfer_out', 'manufacturing', 'consumed'] as const;
+export const LEDGER_USE_KINDS = ['job', 'sale', 'manufacturing', 'consumed'] as const;
 
 export const sdeState = sqliteTable('sde_state', {
 	id: integer('id').primaryKey(),
@@ -360,7 +360,10 @@ export const inventorySources = sqliteTable(
 		/** `{"2":"Industry",...}`: corporation wallet divisions with a non-default name. */
 		walletNamesJson: text('wallet_names_json')
 	},
-	(t) => [uniqueIndex('inventory_sources_user_kind_owner_idx').on(t.userId, t.kind, t.ownerId)]
+	(t) => [
+		uniqueIndex('inventory_sources_user_kind_owner_idx').on(t.userId, t.kind, t.ownerId),
+		index('inventory_sources_character_id_idx').on(t.characterId)
+	]
 );
 
 /** Corporation sources: the characters the user added as readers ("<Corporation> via <Character>"). */
@@ -488,7 +491,8 @@ export const trackedJobs = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.jobId] }),
-		index('tracked_jobs_user_start_idx').on(t.userId, t.startDate)
+		index('tracked_jobs_user_start_idx').on(t.userId, t.startDate),
+		index('tracked_jobs_source_id_idx').on(t.sourceId)
 	]
 );
 
@@ -548,7 +552,8 @@ export const trackedTransactions = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.transactionId] }),
-		index('tracked_transactions_user_type_date_idx').on(t.userId, t.typeId, t.date)
+		index('tracked_transactions_user_type_date_idx').on(t.userId, t.typeId, t.date),
+		index('tracked_transactions_source_id_idx').on(t.sourceId)
 	]
 );
 
@@ -574,7 +579,8 @@ export const trackedJournal = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.refId] }),
-		index('tracked_journal_user_context_idx').on(t.userId, t.contextIdType, t.contextId)
+		index('tracked_journal_user_context_idx').on(t.userId, t.contextIdType, t.contextId),
+		index('tracked_journal_source_id_idx').on(t.sourceId)
 	]
 );
 
@@ -603,7 +609,8 @@ export const trackedOrders = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.orderId] }),
-		index('tracked_orders_user_type_idx').on(t.userId, t.typeId)
+		index('tracked_orders_user_type_idx').on(t.userId, t.typeId),
+		index('tracked_orders_source_id_idx').on(t.sourceId)
 	]
 );
 
@@ -641,7 +648,8 @@ export const trackedContracts = sqliteTable(
 	},
 	(t) => [
 		primaryKey({ columns: [t.userId, t.contractId] }),
-		index('tracked_contracts_user_issued_idx').on(t.userId, t.dateIssued)
+		index('tracked_contracts_user_issued_idx').on(t.userId, t.dateIssued),
+		index('tracked_contracts_source_id_idx').on(t.sourceId)
 	]
 );
 

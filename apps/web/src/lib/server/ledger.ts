@@ -1,11 +1,10 @@
-import type { Dataset } from '@reactions/engine';
+import type { Dataset, FeeSource } from '@reactions/engine';
 import { parseJaniceCodes } from '@reactions/eve';
 import type {
 	LedgerConnectionOption,
 	LedgerContractItemRow,
 	LedgerContractRow,
 	LedgerCorrectionView,
-	LedgerFeeSource,
 	LedgerFilters,
 	LedgerItemType,
 	LedgerOwnerView,
@@ -129,10 +128,10 @@ const SQL = {
 		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = u.user_id AND s.tracking_enabled = 1
 		WHERE u.user_id = ?1 AND (?2 IS NULL OR u.date >= ?2) AND (?3 IS NULL OR j.source_id = ?3)`,
 	review: `${ENTRIES} SELECT COUNT(*) AS n FROM entries WHERE review = 1`,
-	tracked: `${ENTRIES} SELECT EXISTS (SELECT 1 FROM entries) AS n`,
+	/** The entries' types; one `NULL` row stands for contracts without items (any row = something tracked). */
 	types: `${ENTRIES} SELECT type_id FROM entries WHERE kind IN ('market', 'manual')
-		UNION SELECT i.type_id FROM tracked_contract_items i
-		JOIN entries e ON e.kind = 'contract' AND e.id = i.contract_id WHERE i.user_id = ?1`,
+		UNION SELECT i.type_id FROM entries e
+		LEFT JOIN tracked_contract_items i ON i.user_id = ?1 AND i.contract_id = e.id WHERE e.kind = 'contract'`,
 	sources: `SELECT source_id, kind, owner_name, wallet_names_json FROM inventory_sources
 		WHERE user_id = ?1 AND tracking_enabled = 1 ORDER BY owner_name, source_id`,
 	state: 'SELECT rebuilt_at, dirty FROM ledger_state WHERE user_id = ?1',
@@ -223,9 +222,9 @@ interface SummaryRow {
 
 type EntryKey = { kind: 'market' | 'contract' | 'manual'; id: number };
 
-const FEE_SOURCES: Record<LedgerFeeSource, true> = { journal: true, estimated: true, none: true };
-const feeSource = (value: string | null): LedgerFeeSource | null =>
-	value !== null && Object.hasOwn(FEE_SOURCES, value) ? (value as LedgerFeeSource) : null;
+const FEE_SOURCES: Record<FeeSource, true> = { journal: true, estimated: true, none: true };
+const feeSource = (value: string | null): FeeSource | null =>
+	value !== null && Object.hasOwn(FEE_SOURCES, value) ? (value as FeeSource) : null;
 
 /** Reads the filters and the table page from the query string; unknown or malformed values are ignored. */
 export function parseLedgerQuery(url: URL): { filters: LedgerFilters; page: number } {
@@ -432,22 +431,28 @@ async function hydrate(
 
 /**
  * One page (`PAGE_SIZE`, newest first, clamped to the last page) of `userId`'s ledger entries matching
- * `filters`: the ledger table and its JSON endpoint `/profits/data/ledger`.
+ * `filters`: the ledger table and its JSON endpoint `/profits/data/ledger`. `sources`: the user's
+ * tracking-on connections when the caller already loaded them.
  */
 export async function ledgerRows(
 	env: Pick<Env, 'DB' | 'CACHE'>,
 	userId: string,
 	filters: LedgerFilters,
 	page: number,
-	now = Date.now()
+	now = Date.now(),
+	sources?: SourceRow[]
 ): Promise<Paged<LedgerRow>> {
 	const db = env.DB;
-	const [keysRes, sourcesRes] = await db.batch([
-		db.prepare(SQL.keys).bind(...filterParams(userId, filters, now)),
-		db.prepare(SQL.sources).bind(userId)
-	]);
+	const keys = db.prepare(SQL.keys).bind(...filterParams(userId, filters, now));
+	let keysRes: D1Result;
+	if (sources) keysRes = await keys.all();
+	else {
+		let sourcesRes: D1Result;
+		[keysRes, sourcesRes] = await db.batch([keys, db.prepare(SQL.sources).bind(userId)]);
+		sources = sourcesRes.results as unknown as SourceRow[];
+	}
 	const paged = paginate(keysRes.results as EntryKey[], page);
-	const rows = await hydrate(env, userId, paged.rows, sourcesRes.results as unknown as SourceRow[]);
+	const rows = await hydrate(env, userId, paged.rows, sources);
 	return { ...paged, rows };
 }
 
@@ -471,16 +476,17 @@ export async function ledgerPage(
 		(filters.kind === null || filters.kind === 'market') &&
 		!filters.review;
 	const since = filters.period === null ? null : now - filters.period * DAY_MS;
-	const [summaryRes, otherRes, trackedRes, typesRes, sourcesRes, stateRes] = await db.batch([
+	const [summaryRes, otherRes, typesRes, sourcesRes, stateRes] = await db.batch([
 		db.prepare(SQL.summary).bind(...filterParams(userId, filters, now)),
 		db.prepare(SQL.otherFees).bind(userId, since, filters.connection),
-		db.prepare(SQL.tracked).bind(userId),
 		db.prepare(SQL.types).bind(userId),
 		db.prepare(SQL.sources).bind(userId),
 		db.prepare(SQL.state).bind(userId)
 	]);
+	const sources = sourcesRes.results as unknown as SourceRow[];
+	const types = typesRes.results as { type_id: number | null }[];
 	const [rows, dataset, missing] = await Promise.all([
-		ledgerRows(env, userId, filters, page, now),
+		ledgerRows(env, userId, filters, page, now, sources),
 		getDataset(env),
 		reconcileCounts(env, userId)
 	]);
@@ -503,16 +509,16 @@ export async function ledgerPage(
 	const state = stateRes.results[0] as { rebuilt_at: number | null; dirty: number } | undefined;
 	return {
 		filters,
-		tracked: Boolean((trackedRes.results[0] as { n: number } | undefined)?.n),
+		tracked: types.length > 0,
 		summary,
 		rows,
 		rebuiltAt: state?.rebuilt_at ?? null,
 		dirty: Boolean(state?.dirty),
 		missingCount: missing.total,
-		types: (typesRes.results as { type_id: number }[])
-			.map((t) => itemType(dataset, formulas, t.type_id))
+		types: types
+			.flatMap((t) => (t.type_id === null ? [] : [itemType(dataset, formulas, t.type_id)]))
 			.sort((a, b) => a.name.localeCompare(b.name) || a.typeId - b.typeId),
-		connections: (sourcesRes.results as unknown as SourceRow[]).map((s): LedgerConnectionOption => ({
+		connections: sources.map((s): LedgerConnectionOption => ({
 			sourceId: s.source_id,
 			name: s.owner_name,
 			kind: s.kind

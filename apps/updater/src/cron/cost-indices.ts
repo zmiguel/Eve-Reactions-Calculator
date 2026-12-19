@@ -1,4 +1,4 @@
-import { costIndices, getCoreDb, upsertMany } from '@reactions/db';
+import { jsonInsertSql, upsertClause } from '@reactions/db';
 import { ESI_BASE_URL, fetchIndustrySystems, isEsiDowntime } from '@reactions/eve';
 import { INDUSTRY_SYSTEMS_PATH } from '../config.ts';
 import { conditionalRefresh, describeOutcome, esiClient } from '../http.ts';
@@ -6,6 +6,14 @@ import { failJobRun, finishJobRun, inlineRunId, NO_NEW_DATA, startJobRun } from 
 import { publishMarketSnapshot } from '../market-snapshot.ts';
 
 export const INDUSTRY_SYSTEMS_URL = ESI_BASE_URL + INDUSTRY_SYSTEMS_PATH;
+
+const COST_INDEX_COLUMNS = ['system_id', 'reaction', 'manufacturing', 'updated_at'];
+/** One statement: ESI lists some 5,000 systems, a few hundred kB of JSON (D1 allows 2 MB per value). */
+const COST_INDEX_SQL = jsonInsertSql(
+	'cost_indices',
+	COST_INDEX_COLUMNS,
+	upsertClause('cost_indices', COST_INDEX_COLUMNS, ['system_id'], ['updated_at'])
+);
 
 /**
  * Cron step 2: conditional GET `/industry/systems` → `cost_indices` (`reaction`, `manufacturing`;
@@ -25,20 +33,13 @@ export async function refreshCostIndices(env: Env, now: number, manual = false):
 			(etag) => fetchIndustrySystems(esiClient(env), { etag }),
 			async (systems) => {
 				await startJobRun(env, runId, 'cost_indices', now);
-				const rows = systems.map((s) => ({
-					systemId: s.systemId,
-					reaction: s.costIndices.reaction ?? 0,
-					manufacturing: s.costIndices.manufacturing ?? 0,
-					updatedAt: now
-				}));
-				await upsertMany(
-					getCoreDb(env.DB),
-					costIndices,
-					rows,
-					[costIndices.systemId],
-					[costIndices.reaction, costIndices.manufacturing, costIndices.updatedAt],
-					[costIndices.updatedAt]
-				);
+				const rows = systems.map((s) => [
+					s.systemId,
+					s.costIndices.reaction ?? 0,
+					s.costIndices.manufacturing ?? 0,
+					now
+				]);
+				if (rows.length > 0) await env.DB.prepare(COST_INDEX_SQL).bind(JSON.stringify(rows)).run();
 				await publishMarketSnapshot(env, now);
 				await finishJobRun(env, runId, 'ok', { systems: rows.length });
 				return { result: rows.length, store: true };

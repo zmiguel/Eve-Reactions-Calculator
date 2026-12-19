@@ -58,18 +58,34 @@ export async function loadSession(
 	if (!token) return null;
 	const db = getCoreDb(env.DB);
 	const sessionHash = await sha256Hex(token);
-	const [row] = await db
-		.select({
-			userId: users.userId,
-			expiresAt: userSessions.expiresAt,
-			characterId: userSessions.characterId,
-			lastSeenAt: users.lastSeenAt,
-			createdAt: users.createdAt,
-			settingsJson: users.settingsJson
-		})
-		.from(userSessions)
-		.innerJoin(users, eq(users.userId, userSessions.userId))
-		.where(and(eq(userSessions.sessionHash, sessionHash), gt(userSessions.expiresAt, now)));
+	const live = and(eq(userSessions.sessionHash, sessionHash), gt(userSessions.expiresAt, now));
+	const [[row], chars] = await db.batch([
+		db
+			.select({
+				userId: users.userId,
+				expiresAt: userSessions.expiresAt,
+				characterId: userSessions.characterId,
+				lastSeenAt: users.lastSeenAt,
+				createdAt: users.createdAt,
+				settingsJson: users.settingsJson
+			})
+			.from(userSessions)
+			.innerJoin(users, eq(users.userId, userSessions.userId))
+			.where(live),
+		db
+			.select({
+				characterId: characters.characterId,
+				name: characters.name,
+				scopes: characters.scopes,
+				corporation: characters.corporationName,
+				alliance: characters.allianceName,
+				allianceId: characters.allianceId
+			})
+			.from(characters)
+			.innerJoin(userSessions, eq(userSessions.userId, characters.userId))
+			.where(live)
+			.orderBy(asc(characters.createdAt), asc(characters.characterId))
+	]);
 	if (!row) {
 		deleteCookie(cookies, SESSION_COOKIE);
 		return null;
@@ -84,18 +100,6 @@ export async function loadSession(
 	if (now - row.lastSeenAt > LAST_SEEN_RESOLUTION_MS) {
 		await db.update(users).set({ lastSeenAt: now }).where(eq(users.userId, row.userId));
 	}
-	const chars = await db
-		.select({
-			characterId: characters.characterId,
-			name: characters.name,
-			scopes: characters.scopes,
-			corporation: characters.corporationName,
-			alliance: characters.allianceName,
-			allianceId: characters.allianceId
-		})
-		.from(characters)
-		.where(eq(characters.userId, row.userId))
-		.orderBy(asc(characters.createdAt), asc(characters.characterId));
 	const admins = adminCharacterIds(env);
 	const granted = new Set(chars.flatMap((c) => grantedFeatures(c.scopes)));
 	return {

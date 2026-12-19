@@ -272,6 +272,7 @@ export async function addStructureLink(
 	now = Date.now()
 ): Promise<AddOutcome> {
 	if (!canUseStructures(character)) return { ok: false, message: NEEDS_FEATURE };
+	const full = { ok: false, message: `You can link up to ${STRUCTURE_LINK_LIMIT} markets.` } as const;
 	const db = getCoreDb(env.DB);
 	const links = await db
 		.select({ structureId: structureLinks.structureId })
@@ -280,9 +281,7 @@ export async function addStructureLink(
 	if (links.some((l) => l.structureId === structureId)) {
 		return { ok: false, message: 'This market is already on your list.' };
 	}
-	if (links.length >= STRUCTURE_LINK_LIMIT) {
-		return { ok: false, message: `You can link up to ${STRUCTURE_LINK_LIMIT} markets.` };
-	}
+	if (links.length >= STRUCTURE_LINK_LIMIT) return full;
 
 	const token = await structureToken(env, character, fetch);
 	if (!token.ok) return { ok: false, message: token.message };
@@ -315,40 +314,27 @@ export async function addStructureLink(
 		.select({ enabled: marketHubs.enabled })
 		.from(marketHubs)
 		.where(eq(marketHubs.hubId, hubId));
-	const link = db.insert(structureLinks).values({
-		userId,
-		structureId,
-		characterId: character.characterId,
-		shareRequested: false,
-		accessStatus: 'ok',
-		createdAt: now
-	});
-	if (!hub) {
-		await db.batch([
-			db.insert(marketHubs).values({
-				hubId,
-				name: info.name,
-				kind: 'structure',
-				regionId: system.regionId,
-				systemId: info.solarSystemId,
-				locationId: structureId,
-				fuzzworkLocationId: structureId,
-				visibility: 'private',
-				shareStatus: 'none',
-				enabled: true,
-				sortOrder: 100,
-				createdAt: now
-			}),
-			link
-		]);
-	} else if (!hub.enabled) {
-		await db.batch([
-			db.update(marketHubs).set({ enabled: true, lastError: null }).where(eq(marketHubs.hubId, hubId)),
-			link
-		]);
-	} else {
-		await link;
-	}
+	// The limit is checked in the insert itself, so two adds at once cannot pass it together. The hub is
+	// created or re-enabled in the same transaction, only when the link went in (`?1`, `?2` below).
+	const link = env.DB.prepare(
+		`INSERT INTO structure_links (user_id, structure_id, character_id, share_requested, access_status, created_at)
+		SELECT ?1, ?2, ?3, 0, 'ok', ?4
+		WHERE (SELECT COUNT(*) FROM structure_links WHERE user_id = ?1) < ?5`
+	).bind(userId, structureId, character.characterId, now, STRUCTURE_LINK_LIMIT);
+	const linked = 'EXISTS (SELECT 1 FROM structure_links WHERE user_id = ?1 AND structure_id = ?2)';
+	const hubWrite = !hub
+		? env.DB.prepare(
+				`INSERT INTO market_hubs (hub_id, name, kind, region_id, system_id, location_id, fuzzwork_location_id,
+					visibility, share_status, enabled, sort_order, created_at)
+				SELECT ?3, ?4, 'structure', ?5, ?6, ?2, ?2, 'private', 'none', 1, 100, ?7 WHERE ${linked}`
+			).bind(userId, structureId, hubId, info.name, system.regionId, info.solarSystemId, now)
+		: !hub.enabled
+			? env.DB.prepare(
+					`UPDATE market_hubs SET enabled = 1, last_error = NULL WHERE hub_id = ?3 AND ${linked}`
+				).bind(userId, structureId, hubId)
+			: null;
+	const [added] = hubWrite ? await env.DB.batch([link, hubWrite]) : [await link.run()];
+	if (!added?.meta.changes) return full;
 	return { ok: true, hubId, name: info.name };
 }
 

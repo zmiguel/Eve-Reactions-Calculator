@@ -1,6 +1,13 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { JWTVerifyGetKey } from 'jose';
-import { TOKEN_ERROR_REVOKED, TOKEN_ERROR_SSO_DOWN, tokenErrorHttp } from './errors.ts';
+import { decryptToken, encryptToken } from './crypto.ts';
+import {
+	ERROR_INTERNAL,
+	TOKEN_ERROR_APP_RETIRED,
+	TOKEN_ERROR_REVOKED,
+	TOKEN_ERROR_SSO_DOWN,
+	tokenErrorHttp
+} from './errors.ts';
 import type { FetchFn } from './esi.ts';
 
 export const SSO_AUTHORIZE_URL = 'https://login.eveonline.com/v2/oauth/authorize';
@@ -167,6 +174,110 @@ export function ssoCredentialsFor(env: SsoAppsEnv, clientId: string | null): Sso
 		kind: 'unknown',
 		message: `${SSO_APP_UNKNOWN}: token issued by EVE SSO app ${clientId}, which this deployment has no credentials for`
 	};
+}
+
+/** The stored refresh token of a character (`characters` columns). */
+export interface StoredRefreshToken {
+	characterId: number;
+	refreshTokenEnc: string | null;
+	/** Client id of the SSO app that issued the token; `null` = the primary app. */
+	ssoClientId: string | null;
+}
+
+/** The part of a D1 database {@link refreshStoredToken} writes with. */
+export interface TokenStore {
+	prepare(query: string): { bind(...values: unknown[]): { run(): Promise<{ meta: { changes: number } }> } };
+}
+
+export type StoredTokenRefresh =
+	| { ok: true; accessToken: string; /** Seconds. */ expiresIn: number }
+	/**
+	 * `message`: the user-facing sentence stored in `characters.last_error` (`./errors.ts`). `invalid`: the
+	 * token can never be refreshed again (`token_status = 'invalid'`).
+	 */
+	| { ok: false; invalid: boolean; message: string };
+
+/**
+ * Refreshes a character's stored refresh token with the SSO app that issued it and stores the rotated
+ * token (encrypted with `TOKEN_ENCRYPTION_KEY`; `last_refreshed_at`, `last_error` cleared). A missing
+ * key or primary app credentials only record `ERROR_INTERNAL`; no stored token, an undecryptable one,
+ * a token of an app without credentials (`SSO_APP_UNKNOWN`), `invalid_grant` and HTTP 401 mark the
+ * character `token_status = 'invalid'`; other SSO failures only record `last_error`. Causes are logged.
+ *
+ * Every write only applies while the character still holds the token read (`refresh_token_enc IS` it):
+ * a newer grant stored meanwhile (a login) is kept, and this call's access token is still returned.
+ * EVE has rotated the token once SSO answered, so storing it goes through `retryWrite`; when that keeps
+ * failing the error is logged and thrown.
+ */
+export async function refreshStoredToken(options: {
+	db: TokenStore;
+	env: SsoAppsEnv & { TOKEN_ENCRYPTION_KEY?: string };
+	character: StoredRefreshToken;
+	fetch: FetchFn;
+	userAgent: string;
+	retryWrite: <T>(write: () => Promise<T>) => Promise<T>;
+	now?: number;
+}): Promise<StoredTokenRefresh> {
+	const { db, env, character } = options;
+	const label = `Token refresh of character ${character.characterId}`;
+	const fail = async (invalid: boolean, message: string, cause: unknown): Promise<StoredTokenRefresh> => {
+		console.error(`${label} failed${invalid ? ' (token invalid)' : ''}`, cause);
+		await db
+			.prepare(
+				`UPDATE characters SET last_error = ?${invalid ? ", token_status = 'invalid'" : ''}
+				WHERE character_id = ? AND refresh_token_enc IS ?`
+			)
+			.bind(message, character.characterId, character.refreshTokenEnc)
+			.run();
+		return { ok: false, invalid, message };
+	};
+
+	const key = env.TOKEN_ENCRYPTION_KEY;
+	if (!key) return fail(false, ERROR_INTERNAL, 'Token refresh needs TOKEN_ENCRYPTION_KEY');
+	const app = ssoCredentialsFor(env, character.ssoClientId);
+	if (!app.ok)
+		return fail(
+			app.kind === 'unknown',
+			app.kind === 'unknown' ? TOKEN_ERROR_APP_RETIRED : ERROR_INTERNAL,
+			app.message
+		);
+	let refreshToken: string;
+	try {
+		if (character.refreshTokenEnc === null) throw new Error('no stored refresh token');
+		refreshToken = await decryptToken(character.refreshTokenEnc, key);
+	} catch (error) {
+		return fail(true, TOKEN_ERROR_REVOKED, error);
+	}
+	let token: TokenResponse;
+	try {
+		token = await refreshAccessToken({
+			fetch: options.fetch,
+			userAgent: options.userAgent,
+			clientId: app.clientId,
+			clientSecret: app.clientSecret,
+			refreshToken
+		});
+	} catch (error) {
+		const failure = tokenRefreshFailure(error);
+		return fail(failure.invalid, failure.message, error);
+	}
+	const refreshTokenEnc = await encryptToken(token.refreshToken || refreshToken, key);
+	const now = options.now ?? Date.now();
+	try {
+		await options.retryWrite(() =>
+			db
+				.prepare(
+					`UPDATE characters SET refresh_token_enc = ?, last_refreshed_at = ?, last_error = NULL
+					WHERE character_id = ? AND refresh_token_enc IS ?`
+				)
+				.bind(refreshTokenEnc, now, character.characterId, character.refreshTokenEnc)
+				.run()
+		);
+	} catch (error) {
+		console.error(`${label}: rotated refresh token not stored`, error);
+		throw error;
+	}
+	return { ok: true, accessToken: token.accessToken, expiresIn: token.expiresIn };
 }
 
 export interface VerifiedCharacter {

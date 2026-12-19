@@ -1250,6 +1250,24 @@ describe('dirty ledgers', () => {
 		expect(await stateOf('u1')).toMatchObject({ dirty: 0 });
 	});
 
+	it('rebuilds waiting changes before a ledger whose rebuild failed, although it was rebuilt less recently', async () => {
+		await addUser('u2', 91000002, 21);
+		await rebuildLedger(env, 'u2', NOW);
+		await markLedgerDirty(env, 'u1');
+		await env.CACHE.delete(DATASET_KV_KEY);
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		expect(await rebuildDirtyLedgers(env, 1)).toEqual({ rebuilt: 0, failed: 1 });
+		logged.mockRestore();
+		await env.CACHE.put(DATASET_KV_KEY, JSON.stringify(DATASET));
+		await markLedgerDirty(env, 'u2');
+
+		expect(await rebuildDirtyLedgers(env, 1)).toEqual({ rebuilt: 1, failed: 0 });
+		expect(await stateOf('u2')).toMatchObject({ dirty: 0 });
+		expect(await stateOf('u1')).toMatchObject({ rebuilt_at: null });
+		expect(await rebuildDirtyLedgers(env, 1)).toEqual({ rebuilt: 1, failed: 0 });
+		expect(await stateOf('u1')).toMatchObject({ dirty: 0 });
+	});
+
 	describe('overlapping rebuilds of one user', () => {
 		const manualEntry = () =>
 			prepare(

@@ -1,8 +1,4 @@
-export function bytesToBase64Url(bytes: Uint8Array): string {
-	let binary = '';
-	for (const b of bytes) binary += String.fromCharCode(b);
-	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
+import { bytesToBase64Url } from '@reactions/engine';
 
 /** Random URL-safe token (default 32 bytes). */
 export function randomToken(bytes = 32): string {
@@ -12,13 +8,6 @@ export function randomToken(bytes = 32): string {
 export async function sha256Hex(text: string): Promise<string> {
 	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
 	return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** Inverse of `bytesToBase64Url`; throws on characters outside the base64url alphabet. */
-export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
-	if (!/^[A-Za-z0-9_-]*$/.test(text)) throw new Error('not base64url');
-	const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
-	return Uint8Array.from(binary, (c) => c.charCodeAt(0));
 }
 
 /** HMAC-SHA256 key from a base64 secret of at least 32 bytes (`SESSION_SECRET`). */

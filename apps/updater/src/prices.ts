@@ -1,38 +1,9 @@
+import { jsonInsertSql, upsertClause } from '@reactions/db';
 import { fetchFuzzworkAggregates } from '@reactions/eve';
 import type { HubAggregate } from '@reactions/eve';
 import { DAY_MS } from './dates.ts';
 import { httpFetch } from './http.ts';
 import { errorMessage } from './jobs.ts';
-
-/**
- * `INSERT INTO <table> (<columns>) SELECT … FROM json_each(?1)`: every row travels as one JSON array
- * bound to a single parameter (D1 limits the number of bound parameters per statement, not their size),
- * so a whole hub × type set is one statement. Row `i` is an array in `columns` order.
- */
-export function jsonInsertSql(table: string, columns: readonly string[], conflict = ''): string {
-	const values = columns.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ');
-	return `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${values} FROM json_each(?1) WHERE true ${conflict}`;
-}
-
-/**
- * `ON CONFLICT (<keys>) DO UPDATE SET` every column that is not a key, only when one of them other than
- * `untracked` changed: D1 bills an unchanged row rewritten by a plain upsert as written. `untracked`
- * columns (refresh times) are still set whenever the row is rewritten.
- */
-export function upsertClause(
-	table: string,
-	columns: readonly string[],
-	keys: readonly string[],
-	untracked: readonly string[] = []
-): string {
-	const updated = columns.filter((c) => !keys.includes(c));
-	const set = updated.map((c) => `${c} = excluded.${c}`);
-	const changed = updated
-		.filter((c) => !untracked.includes(c))
-		.map((c) => `${table}.${c} IS NOT excluded.${c}`);
-	const where = changed.length > 0 ? ` WHERE ${changed.join(' OR ')}` : '';
-	return `ON CONFLICT (${keys.join(', ')}) DO UPDATE SET ${set.join(', ')}${where}`;
-}
 
 export type PriceSource = 'esi' | 'esi_structure' | 'fuzzwork';
 

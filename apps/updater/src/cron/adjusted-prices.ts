@@ -1,4 +1,4 @@
-import { adjustedPrices, getCoreDb, trackedTypeIds, upsertMany } from '@reactions/db';
+import { getCoreDb, jsonInsertSql, trackedTypeIds, upsertClause } from '@reactions/db';
 import { ESI_BASE_URL, fetchMarketPrices, isEsiDowntime } from '@reactions/eve';
 import { MARKET_PRICES_PATH } from '../config.ts';
 import { conditionalRefresh, describeOutcome, esiClient } from '../http.ts';
@@ -6,6 +6,14 @@ import { failJobRun, finishJobRun, inlineRunId, NO_NEW_DATA, startJobRun } from 
 import { publishMarketSnapshot } from '../market-snapshot.ts';
 
 export const MARKET_PRICES_URL = ESI_BASE_URL + MARKET_PRICES_PATH;
+
+const ADJUSTED_COLUMNS = ['type_id', 'adjusted_price', 'average_price', 'updated_at'];
+/** One statement: tracked types only, far below D1's 2 MB limit of the JSON parameter. */
+const ADJUSTED_SQL = jsonInsertSql(
+	'adjusted_prices',
+	ADJUSTED_COLUMNS,
+	upsertClause('adjusted_prices', ADJUSTED_COLUMNS, ['type_id'], ['updated_at'])
+);
 
 /**
  * Cron step 1: conditional GET `/markets/prices` → `adjusted_prices` (tracked types only) →
@@ -39,20 +47,8 @@ export async function refreshAdjustedPrices(env: Env, now: number, manual = fals
 				await startJobRun(env, runId, 'adjusted_prices', now);
 				const rows = prices
 					.filter((p) => p.adjustedPrice !== null && tracked.has(p.typeId))
-					.map((p) => ({
-						typeId: p.typeId,
-						adjustedPrice: p.adjustedPrice!,
-						averagePrice: p.averagePrice,
-						updatedAt: now
-					}));
-				await upsertMany(
-					db,
-					adjustedPrices,
-					rows,
-					[adjustedPrices.typeId],
-					[adjustedPrices.adjustedPrice, adjustedPrices.averagePrice, adjustedPrices.updatedAt],
-					[adjustedPrices.updatedAt]
-				);
+					.map((p) => [p.typeId, p.adjustedPrice, p.averagePrice, now]);
+				if (rows.length > 0) await env.DB.prepare(ADJUSTED_SQL).bind(JSON.stringify(rows)).run();
 				await publishMarketSnapshot(env, now);
 				await finishJobRun(env, runId, 'ok', { received: prices.length, written: rows.length });
 				return { result: rows.length, store: true };

@@ -24,7 +24,6 @@ import {
 	getSource,
 	listSources,
 	notBeforeNotice,
-	parseDivisionNames,
 	poolsOf,
 	requestInventorySync,
 	resolveCorporations,
@@ -32,7 +31,8 @@ import {
 	type InventorySourceKind,
 	type InventorySourceListing,
 	type SyncRequest
-} from './inventory.ts';
+} from './connections.ts';
+import { parseDivisionNames } from './inventory.ts';
 import { requestLedgerRebuild } from './ledger-rebuild.ts';
 import type { UpdaterApi, UpdaterNotice } from './updater.ts';
 

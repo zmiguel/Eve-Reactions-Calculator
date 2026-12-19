@@ -16,12 +16,18 @@ const RUNNING_LOOKBACK_MS = 3 * DAY_MS;
 /** Workflow states in which an instance can still finish and record its own result. */
 const LIVE_STATES = new Set(['queued', 'running', 'paused', 'waiting', 'waitingForPause']);
 
-/** Instance state, or `missing` when the engine does not know the id (e.g. local state was reset). */
-async function instanceState(binding: Workflow, id: string): Promise<string> {
+/**
+ * Instance state, `missing` when the engine does not know the id (e.g. local state was reset), or
+ * `null` when the Workflows API failed otherwise: the state is unknown, so the row is left for the
+ * next tick.
+ */
+async function instanceState(binding: Workflow, id: string): Promise<string | null> {
 	try {
 		return (await (await binding.get(id)).status()).status;
-	} catch {
-		return 'missing';
+	} catch (error) {
+		if (error instanceof Error && error.message.includes('instance.not_found')) return 'missing';
+		console.error(`[prices] could not read the state of ${id}: ${errorMessage(error)}`);
+		return null;
 	}
 }
 
@@ -49,6 +55,10 @@ async function settleRunningRuns(env: Env, now: number): Promise<string | null> 
 	let inProgress: string | null = null;
 	for (const row of rows) {
 		const state = await instanceState(env.PRICE_REFRESH, row.runId);
+		if (state === null) {
+			inProgress ??= row.runId;
+			continue;
+		}
 		// A run that waited out ESI's daily downtime is not stale for that time.
 		const active = now - row.startedAt - (await esiPausedMs(env, row.startedAt, now));
 		const stale = active >= PRICE_RUN_STALE_MINUTES * 60_000;

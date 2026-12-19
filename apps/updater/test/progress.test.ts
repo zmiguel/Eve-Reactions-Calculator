@@ -112,6 +112,26 @@ describe('StepTracker', () => {
 		);
 		expect((await progressOf('sde-1')).progress).toEqual({ step: 'download-parse', done: 0, total: 4 });
 	});
+
+	it('stops writing progress once a write finds no job_runs row (inventory and tracking syncs)', async () => {
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+		const queries: string[] = [];
+		const db = {
+			prepare: (query: string) => {
+				queries.push(query);
+				return env.DB.prepare(query);
+			}
+		};
+		// Prototype lookup keeps every other binding of the real env.
+		const testEnv = Object.create(env, { DB: { value: db } }) as Env;
+		const tracker = new StepTracker(testEnv, fakeStep().step, 'tracking-1-1', () => 10);
+
+		for (const name of ['prepare', 'stream-wallet', 'ledger'])
+			await tracker.do(name, STEP_CONFIG, async () => 0);
+
+		expect(queries).toHaveLength(1);
+		expect(queries[0]).toMatch(/^update "job_runs"/);
+	});
 });
 
 describe('StepTracker during the ESI downtime', () => {

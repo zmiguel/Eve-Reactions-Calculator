@@ -11,7 +11,6 @@
 		"generate": "drizzle-kit generate --config drizzle.core.config.ts && drizzle-kit generate --config drizzle.history.config.ts"
 	},
 	"dependencies": {
-		"@reactions/engine": "*",
 		"drizzle-orm": "^0.45.4"
 	},
 	"devDependencies": {

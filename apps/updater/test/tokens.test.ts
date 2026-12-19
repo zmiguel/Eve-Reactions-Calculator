@@ -40,7 +40,7 @@ function failingTokenWrites(failures: number): Env {
 		get(target, key) {
 			if (key !== 'prepare') return Reflect.get(target, key);
 			return (query: string) => {
-				if (!/^update "characters" set "refresh_token_enc"/.test(query) || left-- <= 0)
+				if (!/^UPDATE characters SET refresh_token_enc/.test(query) || left-- <= 0)
 					return target.prepare(query);
 				const fail = () => Promise.reject(new Error(D1_FAILURE));
 				return { bind: () => ({ run: fail, all: fail, raw: fail, first: fail }) };
@@ -85,8 +85,7 @@ describe('refreshCharacterToken', () => {
 		const character = await seedCharacter();
 		sso(() => json({ access_token: 'at-1', refresh_token: 'rt-2', expires_in: 1199 }));
 
-		// Drizzle wraps the D1 error as `Failed query: … params: …`, the text that must never reach users.
-		await expect(refreshCharacterToken(failingTokenWrites(3), character)).rejects.toThrow('Failed query');
+		await expect(refreshCharacterToken(failingTokenWrites(3), character)).rejects.toThrow(D1_FAILURE);
 
 		expect(await stored()).toMatchObject({
 			token_status: 'ok',

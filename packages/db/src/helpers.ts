@@ -1,8 +1,6 @@
-import { getTableColumns, getTableName, sql } from 'drizzle-orm';
-import type { SQL } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import type { DrizzleD1Database } from 'drizzle-orm/d1';
-import type { SQLiteColumn, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import * as coreSchema from './schema/core.ts';
 import * as historySchema from './schema/history.ts';
 
@@ -43,40 +41,34 @@ export async function retryWrite<T>(write: () => Promise<T>, retries = 2, delayM
 }
 
 /**
- * Batched, chunked INSERT … ON CONFLICT DO UPDATE SET col = excluded.col, only for rows where a set column
- * other than `untracked` changed: D1 bills an unchanged row rewritten by a plain upsert as written.
- * `untracked` columns (refresh times) are still set whenever the row is rewritten.
+ * `INSERT INTO <table> (<columns>) SELECT … FROM json_each(?1)`: every row travels as one JSON array
+ * bound to a single parameter (D1 limits the number of bound parameters per statement), so a whole
+ * hub × type set is one statement. Row `i` is an array in `columns` order. D1 limits a bound value to
+ * 2 MB: callers whose rows can exceed that split them over several statements.
  */
-export async function upsertMany<TTable extends SQLiteTable>(
-	db: AnyD1Db | CoreDb | HistoryDb,
-	table: TTable,
-	rows: TTable['$inferInsert'][],
-	conflictTarget: SQLiteColumn[],
-	setColumns: SQLiteColumn[],
-	untracked: SQLiteColumn[] = []
-): Promise<void> {
-	if (rows.length === 0) return;
-	const columnCount = Object.keys(getTableColumns(table)).length;
-	const set: Record<string, SQL> = {};
-	const columns = getTableColumns(table) as Record<string, SQLiteColumn>;
-	for (const col of setColumns) {
-		const key = Object.keys(columns).find((k) => columns[k] === col);
-		if (!key) throw new Error(`Column ${col.name} is not part of the table`);
-		set[key] = sql.raw(`excluded."${col.name}"`);
-	}
-	const tableName = getTableName(table);
-	const changed = setColumns
-		.filter((col) => !untracked.includes(col))
-		.map((col) => `"${tableName}"."${col.name}" IS NOT excluded."${col.name}"`);
-	const setWhere = changed.length > 0 ? sql.raw(changed.join(' OR ')) : undefined;
-	const statements = chunkRows(rows, columnCount).map((chunk) =>
-		db
-			.insert(table)
-			.values(chunk)
-			.onConflictDoUpdate({ target: conflictTarget, set: set as never, setWhere })
-	);
-	const [first, ...rest] = statements;
-	await db.batch([first!, ...rest]);
+export function jsonInsertSql(table: string, columns: readonly string[], conflict = ''): string {
+	const values = columns.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ');
+	return `INSERT INTO ${table} (${columns.join(', ')}) SELECT ${values} FROM json_each(?1) WHERE true ${conflict}`;
+}
+
+/**
+ * `ON CONFLICT (<keys>) DO UPDATE SET` every column that is not a key, only when one of them other than
+ * `untracked` changed: D1 bills an unchanged row rewritten by a plain upsert as written. `untracked`
+ * columns (refresh times) are still set whenever the row is rewritten.
+ */
+export function upsertClause(
+	table: string,
+	columns: readonly string[],
+	keys: readonly string[],
+	untracked: readonly string[] = []
+): string {
+	const updated = columns.filter((c) => !keys.includes(c));
+	const set = updated.map((c) => `${c} = excluded.${c}`);
+	const changed = updated
+		.filter((c) => !untracked.includes(c))
+		.map((c) => `${table}.${c} IS NOT excluded.${c}`);
+	const where = changed.length > 0 ? ` WHERE ${changed.join(' OR ')}` : '';
+	return `ON CONFLICT (${keys.join(', ')}) DO UPDATE SET ${set.join(', ')}${where}`;
 }
 
 // D1 limits the terms of one compound SELECT (six fail with "too many terms"): two nested unions of three.
@@ -97,8 +89,6 @@ const TRACKED_TYPE_IDS_SQL = sql`
  * The engine's `trackedTypeIds` from the SDE tables: reaction blueprint ids, material ids, product ids,
  * reprocess output ids, and the fuel block blueprints with their materials.
  */
-export const trackedTypeIdsQuery = TRACKED_TYPE_IDS_SQL;
-
 export async function trackedTypeIds(db: AnyD1Db | CoreDb): Promise<number[]> {
 	const rows = await db.all<{ type_id: number }>(TRACKED_TYPE_IDS_SQL);
 	return rows.map((r) => r.type_id);

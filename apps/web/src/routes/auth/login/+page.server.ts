@@ -68,20 +68,5 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 				: scopesForFeature(feature, (await getCharacter(env, characterId))?.scopes);
 	}
 
-	redirect(
-		302,
-		await startSso(
-			config,
-			cookies,
-			{
-				purpose,
-				feature: isGrantableFeature(feature) ? feature : null,
-				features: null,
-				characterId,
-				returnTo
-			},
-			scopes
-		),
-		SSO_REDIRECT
-	);
+	redirect(302, await startSso(config, cookies, { purpose, characterId, returnTo }, scopes), SSO_REDIRECT);
 };

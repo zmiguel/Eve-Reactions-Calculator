@@ -3,7 +3,7 @@ import { isActionFailure, isRedirect, type RequestEvent } from '@sveltejs/kit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectionsPageData } from '#lib/inventory/types.js';
 import { clearDataMemo } from '#lib/server/data.js';
-import { INVENTORY_SOURCE_LIMIT } from '#lib/server/inventory.js';
+import { INVENTORY_SOURCE_LIMIT } from '#lib/server/connections.js';
 import type { SessionUser } from '#lib/server/session.js';
 import { seededEnv } from '../../../test/api';
 import { FakeCookies, type FakeEnv } from '../../../test/fakes';

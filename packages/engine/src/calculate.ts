@@ -42,7 +42,7 @@ export interface CalcOptions {
 	outputMode: OutputMode;
 	runs?: number;
 	/**
-	 * Splits every job into parallel slot jobs of at most `runsPerCycle` runs (same rule as the planner);
+	 * Splits every job into parallel slot jobs of at most the runs per cycle (same rule as the planner);
 	 * material needs are summed per job. Used by the optimal slot allocation.
 	 */
 	splitJobs?: boolean;

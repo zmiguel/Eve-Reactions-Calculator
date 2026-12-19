@@ -39,10 +39,12 @@
 	<form method="POST" action="?/check" class="space-y-2" {@attach enhance(submit(false))}>
 		<label class="flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400">
 			Purchases, one per line
-			<!-- No value until an action answers: hydration then keeps what was typed before JS loaded. -->
+			<!-- No value until an action answers: hydration then keeps what was typed before JS loaded.
+				 maxlength: the server's `MAX_IMPORT_TEXT`. -->
 			<textarea
 				name="text"
 				rows="6"
+				maxlength="60000"
 				spellcheck="false"
 				class="w-full rounded-md border border-gray-300 bg-gray-50 px-2 py-1.5 font-mono text-xs text-gray-900 focus:border-primary-500 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
 				value={mine?.text}></textarea>

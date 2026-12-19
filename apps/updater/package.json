@@ -1,20 +1,21 @@
 {
 	"name": "@reactions/updater",
-	"version": "3.2.15",
+	"version": "3.2.16",
 	"private": true,
 	"type": "module",
 	"scripts": {
 		"dev": "wrangler dev --test-scheduled --persist-to ../../.wrangler/state",
 		"dev:cron": "node ../../scripts/dev-cron.ts",
 		"check": "tsc --noEmit -p tsconfig.json",
-		"types": "wrangler types src/worker-configuration.d.ts --strict-vars=false",
+		"types": "wrangler types src/worker-configuration.d.ts --strict-vars=false --include-runtime=false",
 		"db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state && wrangler d1 migrations apply HISTORY_DB --local --persist-to ../../.wrangler/state"
 	},
 	"dependencies": {
 		"@reactions/db": "*",
 		"@reactions/engine": "*",
 		"@reactions/eve": "*",
-		"@reactions/sde": "*"
+		"@reactions/sde": "*",
+		"drizzle-orm": "^0.45.4"
 	},
 	"devDependencies": {
 		"fflate": "^0.8.4"

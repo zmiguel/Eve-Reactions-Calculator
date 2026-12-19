@@ -51,12 +51,7 @@ export const actions: Actions = {
 		const scopes = parseScopes(features.flatMap((f) => ESI_FEATURES[f])).sort();
 		redirect(
 			303,
-			await startSso(
-				config,
-				cookies,
-				{ purpose: 'features', feature: null, features, characterId, returnTo: '/account' },
-				scopes
-			),
+			await startSso(config, cookies, { purpose: 'features', characterId, returnTo: '/account' }, scopes),
 			SSO_REDIRECT
 		);
 	}
