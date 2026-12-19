@@ -46,6 +46,7 @@ describe('cron step 3: prices', () => {
 		const binding = {
 			async get(id: string) {
 				if (!(id in states)) throw new Error('instance.not_found');
+				if (states[id] === 'api-error') throw new Error('internal error');
 				return {
 					status: async () => ({ status: states[id] }),
 					terminate: async () => {
@@ -118,6 +119,19 @@ describe('cron step 3: prices', () => {
 		expect(await jobRun('prices-gone')).toMatchObject({ status: 'failed' });
 	});
 
+	it('leaves a running row alone and starts nothing when the Workflows API fails otherwise', async () => {
+		const t0 = Date.UTC(2026, 10, 2, 15, 30);
+		const { testEnv, created } = fakeWorkflow({ 'prices-unknown': 'api-error' });
+		await startJobRun(env, 'prices-unknown', 'prices', t0 - 5 * MINUTE);
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+		expect(await startPriceRefresh(testEnv, t0)).toBe('skipped (prices-unknown still running)');
+		expect(created).toEqual([]);
+		expect((await jobRun('prices-unknown'))?.status).toBe('running');
+		expect(error).toHaveBeenCalledWith(expect.stringContaining('internal error'));
+		error.mockRestore();
+	});
+
 	it('records a completed instance whose row stayed running as partial and respects the interval', async () => {
 		const t0 = Date.UTC(2026, 10, 2, 16, 0);
 		const { testEnv, created } = fakeWorkflow({ 'prices-done': 'complete' });
@@ -136,7 +150,11 @@ describe('cron step 3: prices', () => {
 
 		const now = slot + 10 * MINUTE;
 		expect(await startPriceRefresh(testEnv, now)).toBe(`started prices-${slot}-retry-${now}`);
-		expect(created).toEqual([`prices-${slot}-retry-${now}`]);
+		// The retry failed too: the next tick does not fall back to the used `prices-<slot>`.
+		await finishJobRun(env, `prices-${slot}-retry-${now}`, 'failed', { error: 'boom' });
+		const later = slot + 20 * MINUTE;
+		expect(await startPriceRefresh(testEnv, later)).toBe(`started prices-${slot}-retry-${later}`);
+		expect(created).toEqual([`prices-${slot}-retry-${now}`, `prices-${slot}-retry-${later}`]);
 	});
 
 	it('ignores an instance id that already exists', async () => {
@@ -194,5 +212,45 @@ describe('cron step 5: daily', () => {
 
 		expect(await completedInstanceCount(introspector)).toBe(2);
 		expect(await jobRunIds('daily')).toEqual(['daily-2026-11-06', 'daily-2026-11-07']);
+	});
+
+	it('retries a failed daily run on the next tick, at most 3 runs a day', async () => {
+		await using introspector = await mockedDailyWorkflow();
+		await env.DB.prepare(`INSERT INTO sde_state VALUES (1, 3421648, '2026-01-01', 1, '{}', '[]')`).run();
+		const at = (minute: number) => Date.UTC(2026, 10, 6, 11, minute);
+
+		expect(await startDaily(env, at(20))).toBe('started daily-2026-11-06');
+		expect(await completedInstanceCount(introspector)).toBe(1);
+		await finishJobRun(env, 'daily-2026-11-06', 'failed', { error: 'boom' });
+		expect(await startDaily(env, at(30))).toBe('started daily-2026-11-06-retry-1');
+		expect(await completedInstanceCount(introspector)).toBe(2);
+		// A run that did not fail (here the completed retry) is not retried.
+		expect(await startDaily(env, at(40))).toBe('skipped (daily-2026-11-06-retry-1 ok)');
+		await finishJobRun(env, 'daily-2026-11-06-retry-1', 'failed', { error: 'boom' });
+		expect(await startDaily(env, at(50))).toBe('started daily-2026-11-06-retry-2');
+		expect(await completedInstanceCount(introspector)).toBe(3);
+		await finishJobRun(env, 'daily-2026-11-06-retry-2', 'failed', { error: 'boom' });
+		expect(await startDaily(env, at(59))).toBe('skipped (daily-2026-11-06-retry-2 failed)');
+
+		expect(await jobRunIds('daily')).toEqual([
+			'daily-2026-11-06',
+			'daily-2026-11-06-retry-1',
+			'daily-2026-11-06-retry-2'
+		]);
+	});
+
+	it('fails a running daily row whose instance is gone and retries', async () => {
+		await using introspector = await mockedDailyWorkflow();
+		await env.DB.prepare(`INSERT INTO sde_state VALUES (1, 3421648, '2026-01-01', 1, '{}', '[]')`).run();
+		// The instance vanished before it could record a result (e.g. local state reset).
+		await startJobRun(env, 'daily-2026-11-06', 'daily', Date.UTC(2026, 10, 6, 11, 20));
+
+		expect(await startDaily(env, Date.UTC(2026, 10, 6, 11, 30))).toBe('started daily-2026-11-06-retry-1');
+		expect(await completedInstanceCount(introspector)).toBe(1);
+		const stuck = await env.DB.prepare('SELECT status, detail_json FROM job_runs WHERE run_id = ?')
+			.bind('daily-2026-11-06')
+			.first<{ status: string; detail_json: string }>();
+		expect(stuck?.status).toBe('failed');
+		expect(stuck?.detail_json).toContain('instance missing');
 	});
 });

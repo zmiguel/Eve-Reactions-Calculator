@@ -24,6 +24,9 @@ type Bindable = SQLInputValue | boolean | undefined;
 const toSqlite = (values: Bindable[]): SQLInputValue[] =>
 	values.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v === undefined ? null : v));
 
+/** D1's limit of bound parameters per query. */
+const MAX_BOUND_PARAMETERS = 100;
+
 class FakeStatement {
 	constructor(
 		private db: FakeD1,
@@ -32,6 +35,9 @@ class FakeStatement {
 	) {}
 
 	bind(...values: Bindable[]) {
+		if (values.length > MAX_BOUND_PARAMETERS) {
+			throw new Error(`D1 binds at most ${MAX_BOUND_PARAMETERS} parameters, got ${values.length}`);
+		}
 		return new FakeStatement(this.db, this.sql, toSqlite(values));
 	}
 

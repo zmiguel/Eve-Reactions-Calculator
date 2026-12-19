@@ -21,6 +21,12 @@ describe('formatIsk', () => {
 		[950, '950'],
 		[12.345, '12.35'],
 		[0, '0'],
+		// The unit follows the rounded value.
+		[999_999, '1.00M'],
+		[999_995_000, '1.00B'],
+		[-999_996, '-1.00M'],
+		[999.5, '1.00K'],
+		[999.4, '999'],
 		[null, 'n/a'],
 		[Number.NaN, 'n/a']
 	])('%s → %s', (value, expected) => {
@@ -42,7 +48,9 @@ describe('formatIsk', () => {
 		[800_000, '800K'],
 		[1_250_000, '1.25M'],
 		[-2_000_000_000, '-2B'],
-		[12.5, '12.5']
+		[12.5, '12.5'],
+		[999_999, '1M'],
+		[999.5, '1K']
 	])('axis label %s → %s', (value, expected) => {
 		expect(formatIskAxis(value)).toBe(expected);
 	});

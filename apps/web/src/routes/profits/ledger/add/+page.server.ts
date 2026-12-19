@@ -4,20 +4,23 @@ import type { ManualActionResult, ManualAddPageData, ManualFormValues } from '#l
 import { pageParam, paginate } from '#lib/paging.js';
 import { getDataset } from '#lib/server/data.js';
 import { TOO_MANY, profitsActionContext, throttled } from '#lib/server/ledger-actions.js';
+import { rebuildNotice } from '#lib/server/ledger-rebuild.js';
 import {
 	addManualEntries,
 	deleteManualEntry,
 	itemChoices,
 	listManualEntries,
-	manualNotice,
 	parseManualImport,
 	readManualForm
 } from '#lib/server/manual-entries.js';
 import { profitsContext } from '#lib/server/profits-access.js';
 import type { Actions, PageServerLoad } from './$types';
 
-/** The largest import text read (500 lines of long names fit well within it). */
-const MAX_IMPORT_TEXT = 100_000;
+/**
+ * The largest import text read (500 lines of long names fit within it), below the form limit of
+ * `hooks.server.ts` (`MAX_FORM_BYTES`); the textarea of `ManualImport` has the same `maxlength`.
+ */
+const MAX_IMPORT_TEXT = 60_000;
 const NO_DATA = 'Item data is not available right now. Try again later.';
 /** A text over `MAX_IMPORT_TEXT` is not read, nor sent back to the page. */
 const TOO_LONG = 'That text is too long: import at most 500 lines at a time.';
@@ -73,7 +76,7 @@ export const actions: Actions = {
 		const name = dataset.types[read.entry.typeId].name;
 		return {
 			action: 'add',
-			notice: manualNotice(`Purchase of ${name} added.`, outcome.rebuilt)
+			notice: rebuildNotice(`Purchase of ${name} added.`, outcome.rebuilt)
 		} satisfies ManualActionResult;
 	},
 
@@ -142,7 +145,7 @@ export const actions: Actions = {
 			: '';
 		return {
 			action: 'import',
-			notice: manualNotice(
+			notice: rebuildNotice(
 				`${plural(outcome.added, 'purchase', 'purchases')} added.${skipped}`,
 				outcome.rebuilt
 			)
@@ -168,7 +171,7 @@ export const actions: Actions = {
 		return {
 			action: 'remove',
 			entryId,
-			notice: manualNotice('Purchase deleted.', outcome.rebuilt)
+			notice: rebuildNotice('Purchase deleted.', outcome.rebuilt)
 		} satisfies ManualActionResult;
 	}
 };

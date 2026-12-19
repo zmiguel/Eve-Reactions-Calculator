@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isFuelBlock, sortMaterials } from '../src/constants.ts';
-import { materialModifier, requiredQuantity, runsPerCycle } from '../src/formulas.ts';
+import { materialModifier, requiredQuantity, runsPerCycleDetail } from '../src/formulas.ts';
 import { stockUnitValue } from '../src/inventory.ts';
 import { planFromStock, type StockPlan, type StockPlanInput } from '../src/stockplan.ts';
 import { byId, makeCtx } from './fixtures/context.ts';
@@ -81,7 +81,7 @@ function expectValid(plan: StockPlan, given: StockPlanInput) {
 			expect(job.slots).toBeLessThanOrEqual(owned + (bought.get(job.blueprintTypeId) ?? 0));
 			expect(job.runsPerSlot).toHaveLength(job.slots);
 			expect(job.runsPerSlot.reduce((a, b) => a + b, 0)).toBe(job.runs);
-			const capacity = runsPerCycle(reaction, profile, ctx.settings.cycleDays, dataset.constants);
+			const capacity = runsPerCycleDetail(reaction, profile, ctx.settings.cycleDays, dataset.constants).runs;
 			for (const runs of job.runsPerSlot) expect(runs).toBeLessThanOrEqual(capacity);
 			const mm = materialModifier(profile, dataset.constants);
 			for (const m of reaction.materials) {
@@ -265,6 +265,26 @@ describe('planFromStock', () => {
 		expect(plan.leftover.some((i) => i.typeId === OXYGEN_FUEL_BLOCK)).toBe(false);
 		expect(plan.totals.fuelCost).toBeGreaterThan(0);
 		expectValid(plan, given);
+	});
+
+	it('warns when fuel bought at the fallback hub has no price there', () => {
+		// The input hub lists one block; Jita, the fallback, has no price for the rest.
+		const jita = Object.fromEntries(
+			Object.entries(jitaPrices).filter(([typeId]) => Number(typeId) !== OXYGEN_FUEL_BLOCK)
+		);
+		const local = { [OXYGEN_FUEL_BLOCK]: { buy: 18_000, sell: 19_000, sellVolume: 1 } };
+		const given = input({
+			ctx: makeCtx({
+				profile: { market: { inputHub: 'local' } },
+				inputPrices: priceBook({ jita, local }),
+				outputPrices: priceBook()
+			}),
+			stock: { ...SEED_STOCK, [OXYGEN_FUEL_BLOCK]: 500 }
+		});
+		const plan = planFromStock(given);
+		expect(plan.fuelToBuy).toMatchObject([{ typeId: OXYGEN_FUEL_BLOCK, unitPrice: null }]);
+		expect(plan.warnings).toEqual(expect.arrayContaining(['INPUT_VOLUME_SHORT', 'UNPRICED_FUEL']));
+		expect(planFromStock(input({ stock: given.stock })).warnings).not.toContain('UNPRICED_FUEL');
 	});
 
 	describe('intermediates left at the end count at production cost', () => {

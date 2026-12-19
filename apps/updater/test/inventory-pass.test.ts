@@ -2,6 +2,7 @@ import { createExecutionContext } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { ERROR_INTERNAL } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { INVENTORY_SYNCS_PER_TICK } from '../src/config.ts';
 import { startInventoryPass } from '../src/cron/inventory.ts';
 import { esiActiveCutoff } from '../src/esi-downtime.ts';
 import type * as EsiDowntime from '../src/esi-downtime.ts';
@@ -190,18 +191,19 @@ describe('cron step 7: inventory', () => {
 		expect((await jobRuns()).map((r) => r.run_id)).toEqual([`inventory-${NOW}`]);
 	});
 
-	it('starts at most 20 syncs per tick', async () => {
+	it('starts at most INVENTORY_SYNCS_PER_TICK syncs per tick', async () => {
+		const max = INVENTORY_SYNCS_PER_TICK;
 		await seedUser('u1', NOW);
-		for (let id = 1; id <= 25; id++) await seedSource(id, 'u1');
+		for (let id = 1; id <= max + 5; id++) await seedSource(id, 'u1');
 		const { testEnv, created } = fakeWorkflow();
 
 		expect(await startInventoryPass(testEnv, AT, NOW)).toBe(
-			'started 20 of 20 due sources (0 skipped, 0 busy)'
+			`started ${max} of ${max} due sources (0 skipped, 0 busy)`
 		);
 		expect(await startInventoryPass(testEnv, AT + 10 * MINUTE, NOW + 10 * MINUTE)).toBe(
 			'started 5 of 5 due sources (0 skipped, 0 busy)'
 		);
-		expect(new Set(created).size).toBe(25);
+		expect(new Set(created).size).toBe(max + 5);
 	});
 
 	it('marks a sync running for more than 15 minutes as error on any tick; a due source starts again', async () => {
@@ -225,17 +227,20 @@ describe('cron step 7: inventory', () => {
 		expect(await source(1)).toMatchObject({ status: 'running', run_id: `inventory-1-${DATE}` });
 	});
 
-	it('skips a due source whose ESI data has not expired yet, counting it as skipped', async () => {
+	it('leaves a source out while its ESI data has not expired, so it takes no slot, and starts it after', async () => {
 		await seedUser('u1', NOW);
 		await seedSource(1, 'u1', { lastAttemptAt: NOON - DAY, dataExpiresAt: NOW + 5 * MINUTE });
 		await seedSource(2, 'u1', { lastAttemptAt: NOON - DAY, dataExpiresAt: NOW });
 		const { testEnv, created } = fakeWorkflow();
 
-		expect(await startInventoryPass(testEnv, AT, NOW)).toBe('started 1 of 2 due sources (1 skipped, 0 busy)');
-
+		expect(await startInventoryPass(testEnv, AT, NOW)).toBe('started 1 of 1 due sources (0 skipped, 0 busy)');
 		expect(created).toEqual([`inventory-2-${DATE}`]);
 		expect(await source(1)).toMatchObject({ status: 'ok', run_id: null, last_attempt_at: NOON - DAY });
-		expect(await jobRuns()).toMatchObject([{ detail: { started: 1, skipped: 1, busy: 0 } }]);
+
+		expect(await startInventoryPass(testEnv, AT + 10 * MINUTE, NOW + 10 * MINUTE)).toBe(
+			'started 1 of 1 due sources (0 skipped, 0 busy)'
+		);
+		expect(created).toEqual([`inventory-2-${DATE}`, `inventory-1-${DATE}`]);
 	});
 
 	it('never picks or claims a connection whose Inventory switch is off', async () => {

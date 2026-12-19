@@ -1,3 +1,4 @@
+import { PLAN_MAX_SLOTS } from '@reactions/engine';
 import { z } from 'zod';
 import { FALLBACK_HUB } from '../hubs.ts';
 import {
@@ -139,7 +140,7 @@ export const SlugParams = z.object({ slug: z.string() });
 // Request bodies
 
 export const MAX_PLAN_TARGETS = 50;
-export const MAX_PLAN_SLOTS = 10_000;
+export const MAX_PLAN_SLOTS = PLAN_MAX_SLOTS;
 export const MAX_PLAN_BODY_BYTES = 64 * 1024;
 
 const typeIdKey = z.string().regex(/^\d+$/, 'Keys must be type ids');
@@ -536,7 +537,7 @@ const StartupOption = z.object({
 	initialInvestment: z
 		.number()
 		.nullable()
-		.meta({ description: 'Null when a start-up purchase has no price.' }),
+		.meta({ description: 'Null when a start-up purchase or a formula to buy has no price.' }),
 	cycles: z.number().int().meta({ description: 'Cycles up to and including the first steady one.' })
 });
 const PlanStartup = z
@@ -772,7 +773,10 @@ export const PlanResultResponse = z
 			}),
 		totals: z.object({
 			recurringInvestment: z.number(),
-			initialInvestment: z.number(),
+			initialInvestment: z
+				.number()
+				.nullable()
+				.meta({ description: 'Null when a start-up purchase or a formula to buy has no price.' }),
 			formulaCost: z.number(),
 			jobCostPerCycle: z.number(),
 			outputNetPerCycle: z.number(),

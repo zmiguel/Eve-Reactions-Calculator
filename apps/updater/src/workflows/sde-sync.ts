@@ -1,16 +1,7 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import {
-	DATASET_KV_KEY,
-	getCoreDb,
-	httpCache,
-	regions,
-	sdeState,
-	systems,
-	types,
-	upsertMany
-} from '@reactions/db';
+import { DATASET_KV_KEY, getCoreDb, httpCache, jsonInsertSql, sdeState, upsertClause } from '@reactions/db';
 import { DEFAULT_CONSTANTS, REACTORS } from '@reactions/engine';
 import { parseSdeZip, readIndustrySources } from '@reactions/sde';
 import type { IndustrySources, SdeDataset } from '@reactions/sde';
@@ -27,7 +18,6 @@ import {
 import { MARKET_PRICES_URL } from '../cron/adjusted-prices.ts';
 import { httpFetch, userAgent } from '../http.ts';
 import { failJobRun, finishJobRun, startJobRun } from '../jobs.ts';
-import { jsonInsertSql, upsertClause } from '../prices.ts';
 import { StepTracker } from '../progress.ts';
 
 export interface SdeSyncParams {
@@ -124,42 +114,41 @@ export async function downloadAndParse(env: Env, build: number): Promise<SdeCoun
 	};
 }
 
-/** Step `write-reference`: upsert `types`, `regions`, `systems`. */
+/** Step `write-reference`: upsert `types`, `regions`, `systems` in one batch (a row only when it changed). */
 export async function writeReference(env: Env, build: number): Promise<void> {
 	const sde = await readArchivedSde(env, build);
-	const db = getCoreDb(env.DB);
-	await upsertMany(
-		db,
-		types,
-		sde.types.map((t) => ({
-			typeId: t.typeId,
-			name: t.name,
-			groupId: t.groupId,
-			categoryId: t.categoryId,
-			volume: t.volume,
-			portionSize: t.portionSize,
-			published: t.published,
-			basePrice: t.basePrice
-		})),
-		[types.typeId],
-		[
-			types.name,
-			types.groupId,
-			types.categoryId,
-			types.volume,
-			types.portionSize,
-			types.published,
-			types.basePrice
-		]
-	);
-	await upsertMany(db, regions, sde.regions, [regions.regionId], [regions.name]);
-	await upsertMany(
-		db,
-		systems,
-		sde.systems,
-		[systems.systemId],
-		[systems.name, systems.regionId, systems.securityStatus, systems.securityBand]
-	);
+	await env.DB.batch([
+		...upsertStatements(
+			env.DB,
+			'types',
+			['type_id', 'name', 'group_id', 'category_id', 'volume', 'portion_size', 'published', 'base_price'],
+			['type_id'],
+			sde.types.map((t) => [
+				t.typeId,
+				t.name,
+				t.groupId,
+				t.categoryId,
+				t.volume,
+				t.portionSize,
+				t.published ? 1 : 0,
+				t.basePrice
+			])
+		),
+		...upsertStatements(
+			env.DB,
+			'regions',
+			['region_id', 'name'],
+			['region_id'],
+			sde.regions.map((r) => [r.regionId, r.name])
+		),
+		...upsertStatements(
+			env.DB,
+			'systems',
+			['system_id', 'name', 'region_id', 'security_status', 'security_band'],
+			['system_id'],
+			sde.systems.map((s) => [s.systemId, s.name, s.regionId, s.securityStatus, s.securityBand])
+		)
+	]);
 }
 
 /**
@@ -221,8 +210,26 @@ const MANUFACTURING_MATERIALS_TABLE: ReplacedTable = {
 	keys: MATERIAL_KEYS
 };
 
-/** Rows per upsert statement (each statement carries its rows as one JSON parameter). */
+/**
+ * Rows per upsert statement: each statement carries its rows as one JSON parameter, which D1 limits to
+ * 2 MB (the SDE has tens of thousands of types).
+ */
 const SDE_ROWS_PER_STATEMENT = 500;
+
+/** Upserts of `rows` (arrays in `columns` order), `SDE_ROWS_PER_STATEMENT` per statement. */
+function upsertStatements(
+	db: D1Database,
+	table: string,
+	columns: readonly string[],
+	keys: readonly string[],
+	rows: readonly unknown[][]
+): D1PreparedStatement[] {
+	const upsert = jsonInsertSql(table, columns, upsertClause(table, columns, keys));
+	const statements: D1PreparedStatement[] = [];
+	for (let i = 0; i < rows.length; i += SDE_ROWS_PER_STATEMENT)
+		statements.push(db.prepare(upsert).bind(JSON.stringify(rows.slice(i, i + SDE_ROWS_PER_STATEMENT))));
+	return statements;
+}
 
 /**
  * Statements making `table` equal to `rows` (arrays in `columns` order): stored rows without an
@@ -239,18 +246,15 @@ function replaceTable(
 	const match = spec.match ?? keys;
 	const at = match.map((c) => columns.indexOf(c));
 	const incoming = match.map((_, i) => `json_extract(value, '$[${i}]')`).join(', ');
-	const statements = [
+	return [
 		db
 			.prepare(
 				`DELETE FROM ${table} WHERE json_array(${match.join(', ')}) NOT IN (
 					SELECT json_array(${incoming}) FROM json_each(?1))`
 			)
-			.bind(JSON.stringify(rows.map((row) => at.map((i) => row[i]))))
+			.bind(JSON.stringify(rows.map((row) => at.map((i) => row[i])))),
+		...upsertStatements(db, table, columns, keys, rows)
 	];
-	const upsert = jsonInsertSql(table, columns, upsertClause(table, columns, keys));
-	for (let i = 0; i < rows.length; i += SDE_ROWS_PER_STATEMENT)
-		statements.push(db.prepare(upsert).bind(JSON.stringify(rows.slice(i, i + SDE_ROWS_PER_STATEMENT))));
-	return statements;
 }
 
 /**

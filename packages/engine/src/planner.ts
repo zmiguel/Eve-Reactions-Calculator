@@ -12,6 +12,7 @@ import {
 	type Warning
 } from './calculate.ts';
 import {
+	PACK_EPSILON_SECONDS,
 	SECONDS_PER_DAY,
 	ZERO_JOB_COST,
 	addJobCosts,
@@ -33,12 +34,13 @@ import { unrefinedIndex, unrefinedRuns } from './unrefined.ts';
 
 export interface PlanTarget {
 	blueprintTypeId: number;
-	/** Full-cycle slots of the product (each runs `runsPerCycle`); ignored when `quantity` is set. */
+	/** Full-cycle slots of the product (each running the runs per cycle); ignored when `quantity` is set. */
 	lines: number;
 	/**
 	 * Units of the product wanted per cycle instead of lines: the target runs exactly
 	 * `⌈quantity ÷ product quantity⌉` runs, split into as few slots as fit the cycle. Every unit its runs
-	 * make is sold with the outputs (`outputsPerCycle[].requested` keeps the units asked for).
+	 * make is sold with the outputs (`outputsPerCycle[].requested` keeps the units asked for). At most
+	 * {@link PLAN_MAX_SLOTS} full slots of runs are planned.
 	 */
 	quantity?: number;
 	/**
@@ -50,6 +52,9 @@ export interface PlanTarget {
 
 /** Most cycles {@link PlanInput.horizonCycles} may ask for. */
 export const PLAN_MAX_HORIZON_CYCLES = 52;
+
+/** Most full slots one target is planned with: a larger quantity (or more lines) is cut to this many. */
+export const PLAN_MAX_SLOTS = 10_000;
 
 export interface PlanInput {
 	ctx: CalcContext;
@@ -173,7 +178,7 @@ export interface PlanPhase {
 
 /**
  * One way to reach the steady cycle; `initialInvestment` as in `PlanResult.totals`, `null` when a
- * start-up purchase has no price (the sum would understate it).
+ * start-up purchase or a formula to buy has no price (the sum would understate it).
  */
 export interface StartupOption {
 	initialInvestment: number | null;
@@ -276,8 +281,11 @@ export interface PlanResult {
 	}[];
 	totals: {
 		recurringInvestment: number;
-		/** Purchases (minus stock) and job costs of the chosen start-up up to the first steady cycle, plus formulas. */
-		initialInvestment: number;
+		/**
+		 * Purchases (minus stock) and job costs of the chosen start-up up to the first steady cycle, plus
+		 * formulas; null when a purchase or a formula to buy has no price.
+		 */
+		initialInvestment: number | null;
 		/** Formulas to buy, priced (part of `initialInvestment`). */
 		formulaCost: number;
 		jobCostPerCycle: number;
@@ -366,9 +374,6 @@ interface SlotJob {
 	seconds: number;
 }
 
-/** Slack for jobs that exactly fill a slot (sums of float run times). */
-const PACK_EPSILON_SECONDS = 1e-6;
-
 /**
  * Packs jobs into slots of `slotSeconds`, first-fit decreasing: longest job first (ties: lower blueprint
  * id), each into the first slot with room, else a new slot. A job longer than a slot gets its own.
@@ -453,7 +458,10 @@ export function planReactions(input: PlanInput): PlanResult {
 		);
 		if (!detail.fits) warnings.add('CYCLE_SHORTER_THAN_RUN');
 		if (detail.capped) warnings.add('MAX_RUNS_PER_JOB');
-		const runs = byQuantity ? Math.ceil(t.quantity! / reaction.product.quantity) : detail.runs * t.lines;
+		const runs = Math.min(
+			byQuantity ? Math.ceil(t.quantity! / reaction.product.quantity) : detail.runs * t.lines,
+			PLAN_MAX_SLOTS * detail.runs
+		);
 		targetRuns.set(t.blueprintTypeId, (targetRuns.get(t.blueprintTypeId) ?? 0) + runs);
 		if (t.auto)
 			autoUnits.set(
@@ -777,6 +785,7 @@ export function planReactions(input: PlanInput): PlanResult {
 		})
 		.filter((f) => f.count > 0);
 	const formulaCost = formulasToBuy.reduce((acc, f) => acc + f.count * (f.unitPrice ?? 0), 0);
+	const formulasPriced = formulasToBuy.every((f) => f.unitPrice !== null);
 
 	// Steady cycle: every job runs in it and in the cycle before.
 	const steadyNeeds = cycleNeeds(steadyJobs, steadyJobs);
@@ -908,7 +917,7 @@ export function planReactions(input: PlanInput): PlanResult {
 	// Unpriced purchases would make an option look cheaper than it is: compare only fully priced options.
 	const chosen =
 		step0 && step0.priced && buyFirst.priced && step0.investment < buyFirst.investment ? step0 : buyFirst;
-	const investmentOf = (o: PricedStartup) => (o.priced ? o.investment + formulaCost : null);
+	const investmentOf = (o: PricedStartup) => (o.priced && formulasPriced ? o.investment + formulaCost : null);
 	for (const typeId of chosen.missing) pc.missing.add(typeId);
 	const prerun = new Set(chosen === step0 ? step0.jobs.map((j) => j.node) : []);
 
@@ -1173,7 +1182,7 @@ export function planReactions(input: PlanInput): PlanResult {
 		surplusPerCycle: sortMaterials(surplus.list(), dataset),
 		totals: {
 			recurringInvestment,
-			initialInvestment: chosen.investment + formulaCost,
+			initialInvestment: investmentOf(chosen),
 			formulaCost,
 			jobCostPerCycle: jobCostTotal.total,
 			outputNetPerCycle,
@@ -1382,9 +1391,4 @@ export function suggestFillPlan(input: PlanInput, opts: FillOptions = {}): FillR
 		if (!addLines()) break;
 	}
 	return { targets, buyInsteadOfBuild: buy };
-}
-
-/** {@link suggestFillPlan}'s targets (the planner's "Auto-fill best"). */
-export function suggestFill(input: PlanInput, opts: FillOptions = {}): PlanTarget[] {
-	return suggestFillPlan(input, opts).targets;
 }

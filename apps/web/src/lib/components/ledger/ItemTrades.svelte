@@ -4,7 +4,8 @@
 	import Pill from '#lib/components/profits/Pill.svelte';
 	import { formatNumber, formatRelative, formatUtc } from '#lib/format.js';
 	import { DIRECTION_BADGE, UNTRACKED, UNTRACKED_TEXT } from '#lib/ledger/source.js';
-	import type { LedgerItemTrade, LedgerLotOrigin } from '#lib/ledger/types.js';
+	import type { LotOrigin } from '@reactions/engine';
+	import type { LedgerItemTrade } from '#lib/ledger/types.js';
 	import type { Paged } from '#lib/paging.js';
 	import PriceSource from './PriceSource.svelte';
 
@@ -12,13 +13,13 @@
 		data: Paged<LedgerItemTrade>;
 		typeId: number;
 		/** Where the item's batches come from (any order, repeats allowed): words the empty state. */
-		origins?: readonly LedgerLotOrigin[];
+		origins?: readonly LotOrigin[];
 	}
 
 	let { data, typeId, origins = [] }: Props = $props();
 
 	/** Where batches come from, in the order the sentence lists them. */
-	const ORIGIN_WORDS: [LedgerLotOrigin, string][] = [
+	const ORIGIN_WORDS: [LotOrigin, string][] = [
 		['job', 'your jobs'],
 		['correction', 'your price corrections of job inputs'],
 		['market', 'market estimates of job inputs'],

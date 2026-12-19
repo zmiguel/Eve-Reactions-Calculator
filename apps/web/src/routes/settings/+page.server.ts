@@ -10,7 +10,9 @@ import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { getDataset } from '#lib/server/data.js';
 import { getAccessibleHubs } from '#lib/server/hubs.js';
-import { requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
+import { throttled } from '#lib/server/ledger-actions.js';
+import { markLedgerDirty, requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
+import { hasTrackingConnection } from '#lib/server/profits-access.js';
 import { persistSettings } from '#lib/server/settings.js';
 import {
 	normalizeSettings,
@@ -33,12 +35,15 @@ type Notice = (typeof NOTICES)[number];
 const INVALID_IMPORT = 'This share link is not valid (it may be truncated). Your settings were not changed.';
 
 /**
- * Saves the settings; for an account also recalculates its profit tracking, which uses the account's
- * fees and reactor profile.
+ * Saves the settings; for an account with Profit tracking also recalculates its ledger, which uses the
+ * account's fees and reactor profile. Over the account's rate limit the ledger is only marked dirty
+ * (the next cron tick rebuilds it): saving never fails on it.
  */
 async function saveSettings(env: Env, cookies: Cookies, userId: string | null, settings: Settings) {
 	await persistSettings(env, cookies, userId, settings);
-	if (userId) await requestLedgerRebuild(env, userId);
+	if (!userId || !(await hasTrackingConnection(env, userId))) return;
+	if (await throttled(env, userId)) await markLedgerDirty(env, userId);
+	else await requestLedgerRebuild(env, userId);
 }
 
 /** Problems of imported settings as sentences, e.g. `Composite · System: Jita is a highsec system…`. */

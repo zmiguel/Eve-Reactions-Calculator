@@ -16,7 +16,7 @@ export const STATE_VERSION = 1;
 export const DEFAULT_SLOTS = 11;
 export const MAX_SLOTS = 10_000;
 export const MAX_LINES = 1_000;
-/** Largest quantity target (units per cycle). */
+/** Largest quantity target (units per cycle); the planner builds at most `PLAN_MAX_SLOTS` slots of it. */
 export const MAX_QUANTITY = 1e12;
 export const DEFAULT_MAX_VOLUME_PCT = 10;
 /** "Use what I have" search time (seconds): the default and the range the visitor may pick from. */

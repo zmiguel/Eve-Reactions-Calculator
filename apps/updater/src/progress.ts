@@ -32,7 +32,8 @@ export interface StepProgress {
  * Runs workflow steps while recording progress: when a step body starts (also on a retry) it writes
  * `progress_json`/`progress_at` of the run and logs `[<runId>] step n/total <name>`, and when it ends it
  * logs the duration and a summary of its result (or the error). Replayed steps (already done) skip
- * their body, so they neither log nor write again; `done` still counts them.
+ * their body, so they neither log nor write again; `done` still counts them. A run without a
+ * `job_runs` row (inventory and tracking syncs) stops writing after its first write found no row.
  *
  * A body stopped by ESI's daily downtime (`EsiDowntimeError`) ends its step with a wait marker; the
  * tracker then sleeps `ESI_DOWNTIME_WAIT` and runs the body again as `<name> (after ESI downtime <i>)`,
@@ -45,6 +46,8 @@ export class StepTracker {
 	private readonly runId: string;
 	private readonly now: () => number;
 	private done = 0;
+	/** False once a progress write matched no `job_runs` row. */
+	private hasRow = true;
 	/** All steps of the run; set once the plan is known. */
 	total: number | null = null;
 
@@ -78,10 +81,13 @@ export class StepTracker {
 	private async run<T>(name: string, position: number, body: () => Promise<T>): Promise<T | DowntimeWait> {
 		const progress: StepProgress = { step: name, done: position, total: this.total };
 		const startedAt = this.now();
-		await getCoreDb(this.env.DB)
-			.update(jobRuns)
-			.set({ progressJson: JSON.stringify(progress), progressAt: startedAt })
-			.where(eq(jobRuns.runId, this.runId));
+		if (this.hasRow) {
+			const written = await getCoreDb(this.env.DB)
+				.update(jobRuns)
+				.set({ progressJson: JSON.stringify(progress), progressAt: startedAt })
+				.where(eq(jobRuns.runId, this.runId));
+			this.hasRow = written.meta.changes > 0;
+		}
 		const of = this.total === null ? '' : `/${this.total}`;
 		console.log(`[${this.runId}] step ${position + 1}${of} ${name}: started`);
 		try {

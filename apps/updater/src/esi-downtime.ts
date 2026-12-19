@@ -8,6 +8,7 @@ import {
 } from './config.ts';
 import { DAY_MS, dayStart, utcDate } from './dates.ts';
 import { httpFetch, userAgent } from './http.ts';
+import { errorMessage } from './jobs.ts';
 
 /** KV key set once `/status` showed the server back after the downtime of `date` (`YYYY-MM-DD`). */
 export const ESI_ONLINE_KV_KEY = (date: string): string => `esi:online:${date}`;
@@ -76,7 +77,12 @@ async function checkOnline(env: Env, date: string, now: number): Promise<boolean
 		!status.vip &&
 		(restarted || !restartNeeded)
 	) {
-		await env.CACHE.put(ESI_ONLINE_KV_KEY(date), String(now), { expirationTtl: 2 * 86_400 });
+		try {
+			await env.CACHE.put(ESI_ONLINE_KV_KEY(date), String(now), { expirationTtl: 2 * 86_400 });
+		} catch (error) {
+			// e.g. 429 when isolates store the key at once; this isolate's memo still opens the gate
+			console.error(`[esi] could not store the confirmation: ${errorMessage(error)}`);
+		}
 		online = { date, at: now };
 		failedAt = null;
 		console.log(`[esi] online again: ${status.players} players`);

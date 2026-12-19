@@ -1,4 +1,4 @@
-import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import type { ConnectionsPageData } from '#lib/inventory/types.js';
 import { getCharacter } from '#lib/server/auth/accounts.js';
 import {
@@ -8,7 +8,8 @@ import {
 	removeSource,
 	requestInventorySync,
 	type SyncRequest
-} from '#lib/server/inventory.js';
+} from '#lib/server/connections.js';
+import { NOT_YOURS, positiveInt, requireAccount } from '#lib/server/guards.js';
 import { TOO_MANY, throttled } from '#lib/server/ledger-actions.js';
 import { requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
 import {
@@ -19,20 +20,6 @@ import {
 	type ConnectionOutcome
 } from '#lib/server/tracking-connections.js';
 import type { Actions, PageServerLoad } from './$types';
-
-const LOGIN_URL = '/auth/login?purpose=login&returnTo=%2Faccount%2Fconnections';
-
-function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user) redirect(303, LOGIN_URL);
-	return { env: locals.env, user: locals.user };
-}
-
-const positiveInt = (value: FormDataEntryValue | null) => {
-	const n = Number(value);
-	return Number.isSafeInteger(n) && n > 0 ? n : null;
-};
-
-const NOT_YOURS = 'That connection is not on your list.';
 
 /** The action result of a switch or wallet divisions outcome. */
 function outcomeResult(outcome: ConnectionOutcome) {

@@ -43,11 +43,18 @@ describe('startupSummary', () => {
 		});
 	});
 
-	it('says why step 0 was not compared when a start-up purchase has no price', () => {
+	it('shows no investments when something the start-up buys has no price', () => {
 		const unpriced = { ...buyFirst, buy: { initialInvestment: null, cycles: 2 } };
 		expect(startupSummary(unpriced, names)!.points.at(-1)).toMatch(
-			/Not compared: some start-up purchases have no price\.$/
+			/The initial investments are not known: something the start-up buys has no price\.$/
 		);
+		// A chosen step 0 (its start-up purchases cost less) with an unpriced formula to buy.
+		const chosen: PlanStartup = {
+			...unpriced,
+			mode: 'step0',
+			step0: { ...step0, initialInvestment: null }
+		};
+		expect(startupSummary(chosen, names)!.points[1]).toBe('A lower initial investment, but one more cycle.');
 	});
 
 	it('names every job of a chosen step 0 and what it saves, costs and leaves in stock', () => {

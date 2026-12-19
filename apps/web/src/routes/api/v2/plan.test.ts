@@ -195,6 +195,11 @@ describe('POST /api/v2/plan', () => {
 		[{ totalSlots: 10, targets: [{ slug: 'fullerides', blueprintTypeId: 46209 }] }, ['targets.0']],
 		[{ totalSlots: 10, targets: [{ slug: 'fullerides', lines: 1, quantity: 5 }] }, ['targets.0']],
 		[{ totalSlots: 10, targets: [{ slug: 'fullerides', quantity: -1 }] }, ['targets.0.quantity']],
+		// More units than 10,000 full slots make (≈ 63 per slot): 400, not millions of slots.
+		[
+			{ totalSlots: 10, targets: [{ slug: 'fullerides' }, { slug: 'unrefined-hexite', quantity: 1e9 }] },
+			['targets.1.quantity']
+		],
 		[{ totalSlots: 10, targets: [{ slug: 'fullerides', auto: 'yes' }] }, ['targets.0.auto']],
 		[{ totalSlots: 10, targets: [{ slug: 'fullerides' }], stock: { abc: 1 } }, ['stock.abc']],
 		[

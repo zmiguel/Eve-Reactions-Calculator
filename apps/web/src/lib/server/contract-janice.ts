@@ -1,7 +1,7 @@
 import { getCoreDb, trackedContracts } from '@reactions/db';
 import { parseJaniceCodes } from '@reactions/eve';
 import { and, eq, sql } from 'drizzle-orm';
-import { requestLedgerRebuild } from './ledger-rebuild.ts';
+import { rebuildNotice, requestLedgerRebuild } from './ledger-rebuild.ts';
 import type { ContractJaniceResult, UpdaterApi } from './updater.ts';
 
 /**
@@ -31,8 +31,7 @@ const UNAVAILABLE = 'Janice appraisals are not available right now.';
 
 /** Notice after a Janice appraisal was applied to or removed from a contract. */
 export function contractJaniceNotice(applied: boolean, rebuilt: boolean): string {
-	const what = applied ? 'Janice appraisal applied.' : 'Your Janice appraisal was removed.';
-	return rebuilt ? `${what} Results recalculated.` : `${what} Results are recalculated within 10 minutes.`;
+	return rebuildNotice(applied ? 'Janice appraisal applied.' : 'Your Janice appraisal was removed.', rebuilt);
 }
 
 async function contractOf(env: Env, userId: string, contractId: number) {

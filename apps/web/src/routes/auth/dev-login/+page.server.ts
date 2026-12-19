@@ -25,13 +25,7 @@ export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	const name = params.get('name') || stored?.name || `Dev Pilot ${characterId}`;
 	const result = await completeLogin(
 		{ env, cookies, user: locals.user },
-		{
-			purpose,
-			feature: null,
-			features: null,
-			characterId: null,
-			returnTo: safeReturnTo(params.get('returnTo'))
-		},
+		{ purpose, characterId: null, returnTo: safeReturnTo(params.get('returnTo')) },
 		{ characterId, name, scopes: [], ownerHash },
 		null
 	);

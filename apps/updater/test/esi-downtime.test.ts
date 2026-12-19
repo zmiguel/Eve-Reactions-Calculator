@@ -115,6 +115,27 @@ describe('esiAvailable', () => {
 		expect(await esiAvailable(env, at(27, 12, 0))).toBe(true);
 	});
 
+	it('stays open for the day when KV cannot store the confirmation', async () => {
+		const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+		// e.g. KV answering 429 to isolates that store the key at once
+		const failing = Object.create(env, {
+			CACHE: {
+				value: {
+					get: (key: string) => env.CACHE.get(key),
+					put: async () => {
+						throw new Error('KV PUT failed: 429 Too Many Requests');
+					}
+				}
+			}
+		}) as Env;
+		const calls = serveStatus(players(25_000), down);
+
+		expect(await esiAvailable(failing, at(27, 11, 6))).toBe(true);
+		expect(await esiAvailable(failing, at(27, 11, 20))).toBe(true);
+		expect(calls).toHaveLength(1);
+		expect(error).toHaveBeenCalledWith(expect.stringContaining('429'));
+	});
+
 	it('trusts the confirmation of another isolate without asking', async () => {
 		serveStatus(players(25_000));
 		expect(await esiAvailable(env, at(27, 11, 6))).toBe(true);

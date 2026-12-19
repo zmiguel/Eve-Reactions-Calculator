@@ -13,7 +13,8 @@ import { settleStaleTrackingSyncs, startTrackingSync } from '../tracking.ts';
  * Connections due for a tracking sync: tracking on, not `running`/`denied`, user seen after `?1`, last
  * attempt before `?2` (or never), and a counted stream (`trackingStreamNames`: the personal streams,
  * or `jobs`/`orders`/`contracts` and the wallet streams of the divisions the corporation connection
- * counts) whose `expires_at` is null or ≤ `?3` (or no stream yet); least recently attempted first, at
+ * counts) whose `expires_at` is null or ≤ `?3` (or no stream yet, expiry rows aside: the inventory
+ * sync stores `affiliations` too); least recently attempted first, at
  * most `?4`. Rows of divisions no longer counted, `blueprints` (read along with the others, see
  * `prepareTrackingSync`) and the expiry rows of `divisions`/`affiliations` never make a connection
  * due. Divisions newly selected (no stream row yet) are caught by `startTrackingSync`'s own check once
@@ -25,7 +26,10 @@ const DUE_SQL = `
 		AND u.last_seen_at > ?1
 		AND (s.tracking_last_attempt_at IS NULL OR s.tracking_last_attempt_at <= ?2)
 		AND (
-			NOT EXISTS (SELECT 1 FROM tracking_streams t WHERE t.source_id = s.source_id)
+			NOT EXISTS (
+				SELECT 1 FROM tracking_streams t
+				WHERE t.source_id = s.source_id AND t.stream NOT IN ('divisions', 'affiliations')
+			)
 			OR EXISTS (
 				SELECT 1 FROM tracking_streams t
 				WHERE t.source_id = s.source_id AND (t.expires_at IS NULL OR t.expires_at <= ?3)

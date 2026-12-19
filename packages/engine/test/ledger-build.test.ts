@@ -247,6 +247,21 @@ describe('buildLedger', () => {
 		expect(result.lots.map((l) => l.lotId)).toEqual(result.lots.map((_, i) => i + 1));
 	});
 
+	it('yields a job that ended when it started after its own inputs, at its start', () => {
+		const result = build({
+			trades: titaniumChromideInputs(1, 4000),
+			jobs: [job(1, TITANIUM_CHROMIDE_FORMULA, 1, 4000, 4000, 'delivered', 1000)]
+		});
+		const [only] = result.jobs;
+		expect(only.inputCost).toBe(1600);
+		expect(only.unitCost).toBe(13);
+		expect(only.flags).toEqual([]);
+		const outputs = result.lots.filter((l) => l.origin === 'job');
+		expect(outputs.map((l) => [l.typeId, l.quantity, l.remaining, l.acquiredAt])).toEqual([
+			[TITANIUM_CHROMIDE, 200, 200, 4000]
+		]);
+	});
+
 	it('values a shortfall at the buy value at job start, and a job_input correction replaces it', () => {
 		const trades = [
 			trade(1, 1000, OXYGEN_FUEL_BLOCK, 5, true, 20),

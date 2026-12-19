@@ -92,7 +92,7 @@ Note the printed ids:
 
 ## 2. Write the ids into the wrangler.jsonc files
 
-Replace the placeholder ids everywhere they occur: `apps/updater/wrangler.jsonc` (top level) and `apps/web/wrangler.jsonc` (top level **and** the `previews` block, which uses the same live data):
+Replace the placeholder ids everywhere they occur: `apps/updater/wrangler.jsonc` (top level) and `apps/web/cloudflare.config.ts` (shared by production and the preview, which uses the same live data):
 
 | Placeholder                                                                | Replace with                  |
 | -------------------------------------------------------------------------- | ----------------------------- |
@@ -103,7 +103,7 @@ Replace the placeholder ids everywhere they occur: `apps/updater/wrangler.jsonc`
 The R2 bucket is referenced by name (`reactions-archive`, updater only) and needs no id. Check the ids:
 
 ```bash
-git grep -n "00000000" -- apps/web/wrangler.jsonc apps/updater/wrangler.jsonc
+git grep -n "00000000" -- apps/web/cloudflare.config.ts apps/updater/wrangler.jsonc
 npx vitest run --project scripts
 ```
 
@@ -557,7 +557,7 @@ Until now the tracking sync dropped wallet transactions of fuel block materials 
    npx wrangler d1 execute reactions-core --remote --command "UPDATE tracking_streams SET expires_at = NULL WHERE stream = 'jobs'"
    ```
 
-   The cron then syncs the due connections, `TRACKING_SYNCS_PER_TICK` (20) per tick every 10 minutes, at most one sync per connection per hour (`TRACKING_MIN_INTERVAL_MINUTES`), and only of accounts seen in the last 30 days; each sync rebuilds its account's ledger. Wait until the `tracking` job rows show no more due connections (or check `SELECT COUNT(*) FROM tracking_streams WHERE (stream = 'transactions' OR stream LIKE 'transactions:%') AND cursor IS NULL AND status = 'ok'` is 0; a wallet with no transaction at all keeps a null cursor). Accounts not seen for 30 days are synced, with the cleared cursor, the next time their user visits; after 30 days their older transactions of fuel block materials are gone from ESI.
+   The cron then syncs the due connections, `TRACKING_SYNCS_PER_TICK` (100) per tick every 10 minutes, at most one sync per connection per hour (`TRACKING_MIN_INTERVAL_MINUTES`), and only of accounts seen in the last 30 days; each sync rebuilds its account's ledger. Wait until the `tracking` job rows show no more due connections (or check `SELECT COUNT(*) FROM tracking_streams WHERE (stream = 'transactions' OR stream LIKE 'transactions:%') AND cursor IS NULL AND status = 'ok'` is 0; a wallet with no transaction at all keeps a null cursor). Accounts not seen for 30 days are synced, with the cleared cursor, the next time their user visits; after 30 days their older transactions of fuel block materials are gone from ESI.
 
 5. Mark every ledger for a rebuild, so accounts whose sync did not run yet also get fuel block jobs and lose the "Not tracked" mark on their fuel block materials: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds them, `TRACKING_LEDGERS_PER_TICK` (10) per tick.
 6. Build and deploy the web preview; check with a character that built fuel blocks in the last 90 days: the fuel block job on Jobs with its inputs and its blocks, the materials bought in the last 30 days as purchases (not "Not tracked") on Ledger, a reaction job using the blocks at their cost, and materials without a purchase under Missing prices.
@@ -582,7 +582,7 @@ Until now manufacturing jobs of blueprints that use no reaction product were not
    npx wrangler d1 execute reactions-core --remote --command "UPDATE tracking_streams SET expires_at = NULL WHERE stream = 'jobs'"
    ```
 
-   The cron syncs the due connections, `TRACKING_SYNCS_PER_TICK` (20) per tick, only of accounts seen in the last 30 days; each sync rebuilds its account's ledger. Wait until the `tracking` job rows show no more due connections.
+   The cron syncs the due connections, `TRACKING_SYNCS_PER_TICK` (100) per tick, only of accounts seen in the last 30 days; each sync rebuilds its account's ledger. Wait until the `tracking` job rows show no more due connections.
 
 5. Mark every ledger for a rebuild after that resync: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds them, `TRACKING_LEDGERS_PER_TICK` (10) per tick. Check: `SELECT COUNT(*) FROM ledger_uses WHERE use_kind = 'consumed'` is above 0 when users built ships, modules or ammunition from tracked materials.
 6. Build and deploy the web preview; check the item page of a mineral or moon material a manufacturing job used: the batch shows "Used in manufacturing: <product>" without a value and fewer remaining units; Overview and Jobs figures are as before. Then deploy the web production.

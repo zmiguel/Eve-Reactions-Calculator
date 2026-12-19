@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
+import { jsonInsertSql, upsertClause } from '@reactions/db';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { jsonInsertSql, upsertClause } from '../src/prices.ts';
 import { resetState } from './helpers.ts';
 
 const COLUMNS = [

@@ -1,11 +1,12 @@
 import { materialModifier, type EfficiencyProfile } from '../formulas.ts';
 import type { RigLevel } from '../settings.ts';
-import type {
-	IndustryActivity,
-	IndustryBand,
-	IndustryData,
-	ReactionConstants,
-	SecurityBand
+import {
+	reactionBand,
+	type IndustryActivity,
+	type IndustryBand,
+	type IndustryData,
+	type ReactionConstants,
+	type SecurityBand
 } from '../types.ts';
 import type { TrackingSettings } from './types.ts';
 
@@ -161,8 +162,8 @@ export interface ReactionMaterialBonus {
 	source: ReactionBonusSource;
 	/** Structure and rig parts (`facility`), or the structure part (`structure_profile_rig`). */
 	parts: MaterialBonusPart[];
-	/** The profile's ME rig and its reduction after security (sources other than `facility`). */
-	profileRig: { meRig: RigLevel; reduction: number } | null;
+	/** The profile's ME rig, its reduction after security and that band (sources other than `facility`). */
+	profileRig: { meRig: RigLevel; reduction: number; band: SecurityBand } | null;
 }
 
 /**
@@ -176,8 +177,7 @@ export function jobMaterialBonus(
 	fallback: EfficiencyProfile,
 	constants: ReactionConstants
 ): ReactionMaterialBonus {
-	const band: SecurityBand =
-		facility.band === null || facility.band === 'highsec' ? fallback.securityBand : facility.band;
+	const band = reactionBand(facility.band, fallback.securityBand);
 	if (industry && facility.structureTypeId !== null && facility.rigs !== null) {
 		const { multiplier, parts } = facilityMaterialBonus(industry, 'reaction', productTypeId, {
 			...facility,
@@ -186,7 +186,7 @@ export function jobMaterialBonus(
 		return { multiplier, source: 'facility', parts, profileRig: null };
 	}
 	const rigMultiplier = materialModifier({ ...fallback, securityBand: band }, constants);
-	const profileRig = { meRig: fallback.meRig, reduction: 1 - rigMultiplier };
+	const profileRig = { meRig: fallback.meRig, reduction: 1 - rigMultiplier, band };
 	if (!industry || facility.structureTypeId === null) {
 		return { multiplier: rigMultiplier, source: 'profile', parts: [], profileRig };
 	}

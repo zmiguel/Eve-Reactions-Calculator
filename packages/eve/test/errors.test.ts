@@ -55,9 +55,10 @@ describe('tokenRefreshFailure', () => {
 			invalid: true,
 			message: TOKEN_ERROR_REVOKED
 		});
-		expect(tokenRefreshFailure(new SsoError(401, null))).toEqual({
-			invalid: true,
-			message: TOKEN_ERROR_REVOKED
+		// A bad client secret (401 invalid_client) must not invalidate every token.
+		expect(tokenRefreshFailure(new SsoError(401, 'invalid_client'))).toEqual({
+			invalid: false,
+			message: tokenErrorHttp(401)
 		});
 		expect(tokenRefreshFailure(new SsoError(403, 'invalid_client'))).toEqual({
 			invalid: false,

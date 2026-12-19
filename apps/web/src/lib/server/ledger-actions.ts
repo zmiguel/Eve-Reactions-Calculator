@@ -17,13 +17,18 @@ import { profitsContext, profitsLoginHref } from './profits-access.ts';
 
 /**
  * Actions that start updater work (a sync, a ledger rebuild, an ESI lookup) are limited per account
- * (`ACCOUNT_RATE_LIMITER`, 10 per minute, one key for the account and profits pages); skipped when the
+ * (`ACCOUNT_RATE_LIMITER`, 30 per minute in production, 10 in preview): one key per `scope`, shared by
+ * the account and profits pages (`inventory`) or the structure search (`structures`); skipped when the
  * binding is absent.
  */
-export async function throttled(env: Env, userId: string): Promise<boolean> {
+export async function throttled(
+	env: Env,
+	userId: string,
+	scope: 'inventory' | 'structures' = 'inventory'
+): Promise<boolean> {
 	const limiter = env.ACCOUNT_RATE_LIMITER as RateLimit | undefined;
 	if (!limiter) return false;
-	return !(await limiter.limit({ key: `inventory:${userId}` })).success;
+	return !(await limiter.limit({ key: `${scope}:${userId}` })).success;
 }
 
 export const TOO_MANY = 'Too many requests. Wait a minute and try again.';

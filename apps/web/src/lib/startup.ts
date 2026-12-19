@@ -40,21 +40,23 @@ export function startupSummary(startup: PlanStartup, names: ReadonlyMap<number, 
 	const jobs = jobNames.join(' and ');
 	const buy = formatIsk(startup.buy.initialInvestment);
 	const step0 = formatIsk(s0.initialInvestment);
+	const known = startup.buy.initialInvestment !== null && s0.initialInvestment !== null;
 	if (startup.mode === 'step0')
 		return {
 			title: 'Step 0, once before cycle 1',
 			points: [
 				`${jobs} ${jobNames.length === 1 ? 'runs' : 'run'} one extra time before cycle 1, so cycle 1 already has ${list(s0.saves)} from reprocessing instead of buying it.`,
-				`Initial investment ${step0} instead of ${buy}, but one more cycle.`,
+				known
+					? `Initial investment ${step0} instead of ${buy}, but one more cycle.`
+					: 'A lower initial investment, but one more cycle.',
 				...(s0.stock.length > 0 ? [`Step 0 also leaves ${list(s0.stock)} in stock.`] : []),
 				'From cycle 1, every unrefined reaction runs each cycle, like the other reactions.',
 				...reuse
 			]
 		};
-	const why =
-		startup.buy.initialInvestment === null || s0.initialInvestment === null
-			? 'Not compared: some start-up purchases have no price.'
-			: `Not used: it would raise the initial investment from ${buy} to ${step0} and add a cycle.`;
+	const why = known
+		? `Not used: it would raise the initial investment from ${buy} to ${step0} and add a cycle.`
+		: 'The initial investments are not known: something the start-up buys has no price.';
 	return {
 		title: 'No step 0',
 		points: [

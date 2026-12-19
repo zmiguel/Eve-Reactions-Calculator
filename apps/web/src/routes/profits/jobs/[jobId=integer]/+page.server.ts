@@ -1,6 +1,7 @@
 import { error, fail, type RequestEvent } from '@sveltejs/kit';
 import type { JobActionResult, JobDetailData } from '#lib/jobs/types.js';
-import { isTrackedJob, jobDetailPage } from '#lib/server/jobs.js';
+import { jobDetailPage } from '#lib/server/job-detail.js';
+import { isTrackedJob } from '#lib/server/jobs.js';
 import { TOO_MANY, profitsActionContext, throttled, typedValues } from '#lib/server/ledger-actions.js';
 import {
 	correctionNotice,

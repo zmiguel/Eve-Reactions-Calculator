@@ -212,7 +212,8 @@ describe('/profits/ledger/add actions', () => {
 
 	it('refuses a text that is too long without sending it back', async () => {
 		const { env, user, rebuildLedger } = await setup();
-		const text = `2026-10-01 ${ITEM.name} 10 5\n`.repeat(5000);
+		const line = `2026-10-01 ${ITEM.name} 10 5\n`;
+		const text = line.repeat(Math.ceil(60_001 / line.length)).slice(0, 60_001);
 		for (const action of ['check', 'import'] as const) {
 			const result = await settle(actions[action](requestEvent(env, user, `${PATH}?/${action}`, { text })));
 			expect(result).toMatchObject({ status: 400, data: { action } });

@@ -10,13 +10,8 @@
 	import Pill from '#lib/components/profits/Pill.svelte';
 	import { BAND_NAMES } from '#lib/account/facilities.js';
 	import { formatNumber, formatPct, formatRelative, formatUtc } from '#lib/format.js';
-	import type {
-		JobActionResult,
-		JobDetailData,
-		JobInputView,
-		JobLink,
-		JobLotOrigin
-	} from '#lib/jobs/types.js';
+	import type { LotOrigin } from '@reactions/engine';
+	import type { JobActionResult, JobDetailData, JobInputView, JobLink } from '#lib/jobs/types.js';
 	import { ORIGIN_TEXT } from '#lib/ledger/source.js';
 	import Seo from '#lib/seo/Seo.svelte';
 	import { blueprintIconUrl, typeIconUrl } from '#lib/site.js';
@@ -31,7 +26,7 @@
 	const pageError = $derived(result?.error && !correctionRefs.has(result.ref) ? result.error : null);
 
 	/** Short form of a batch origin in the source mix (sentences: the ledger's `ORIGIN_TEXT`). */
-	const MIX_WORD: Record<JobLotOrigin, string> = {
+	const MIX_WORD: Record<LotOrigin, string> = {
 		transaction: 'bought',
 		contract: 'bought by contract',
 		job: 'made by job',

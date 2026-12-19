@@ -24,7 +24,6 @@ import {
 	getSource,
 	listSources,
 	notBeforeNotice,
-	parseDivisionNames,
 	poolsOf,
 	requestInventorySync,
 	resolveCorporations,
@@ -32,7 +31,9 @@ import {
 	type InventorySourceKind,
 	type InventorySourceListing,
 	type SyncRequest
-} from './inventory.ts';
+} from './connections.ts';
+import { NOT_YOURS } from './guards.ts';
+import { parseDivisionNames } from './inventory.ts';
 import { requestLedgerRebuild } from './ledger-rebuild.ts';
 import type { UpdaterApi, UpdaterNotice } from './updater.ts';
 
@@ -46,8 +47,6 @@ const CONNECTION_FEATURES: readonly ConnectionFeature[] = [
 
 /** Wallet divisions of a corporation. */
 const WALLET_DIVISIONS = [1, 2, 3, 4, 5, 6, 7];
-
-const NOT_YOURS = 'That connection is not on your list.';
 
 const STREAM_LABELS: Record<string, string> = {
 	jobs: 'Jobs',

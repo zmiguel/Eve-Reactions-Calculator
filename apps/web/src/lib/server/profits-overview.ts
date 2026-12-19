@@ -21,8 +21,8 @@ import type {
 	SaleTableRow,
 	UnsoldTableRow
 } from '#lib/profits/types.js';
-import type { JobRow } from '#lib/jobs/types.js';
-import { listJobRows, type JobListRow, type JobsLocals } from './jobs.ts';
+import type { JobFilters, JobRow } from '#lib/jobs/types.js';
+import { listJobRows, rowContext, type JobListRow, type JobsLocals } from './jobs.ts';
 import { getDataset } from './data.ts';
 import { ledgerReviewCount } from './ledger.ts';
 import { materialBlueprintIds } from './ledger-item.ts';
@@ -252,39 +252,49 @@ export interface OverviewFacts {
 	fuelJobs: { startDate: number; jobCost: number }[];
 	rebuiltAt: number | null;
 	dirty: boolean;
+}
+
+/** Counts the attention items show besides what {@link OverviewFacts} derive (only the full page needs them). */
+export interface AttentionCounts {
 	reviewCount: number;
 	failingConnections: number;
 }
 
-/** Loads {@link OverviewFacts} of the signed-in user (tracking-on connections only). */
-export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: number): Promise<OverviewFacts> {
+const ALL_JOBS: JobFilters = { period: 'all', status: null, formula: null, connection: null, sort: 'newest' };
+
+/**
+ * Loads {@link OverviewFacts} of the signed-in user (tracking-on connections only). With `table` (its
+ * `/profits/data/<table>` endpoint), only the facts that table's rows read; the others are left empty.
+ */
+export async function loadOverviewFacts(
+	env: Env,
+	locals: JobsLocals,
+	now: number,
+	table?: OverviewTable
+): Promise<OverviewFacts> {
 	const userId = locals.user.userId;
 	const db = env.DB;
-	const [
-		[pricesRes, usesRes, manufacturingRes, heldRes, stateRes, failingRes],
-		jobs,
-		reviewCount,
-		fuelJobsRes
-	] = await Promise.all([
-		db.batch([
-			db.prepare(SQL.prices).bind(userId),
-			db.prepare(SQL.uses).bind(userId),
-			db.prepare(SQL.manufacturing).bind(userId),
-			db.prepare(SQL.held).bind(userId),
-			db.prepare(SQL.state).bind(userId),
-			db.prepare(SQL.failing).bind(userId)
-		]),
-		listJobRows(
-			env,
-			locals,
-			{ period: 'all', status: null, formula: null, connection: null, sort: 'newest' },
-			now
-		),
-		ledgerReviewCount(env, userId),
-		getDataset(env).then((dataset) =>
-			db.prepare(SQL.fuelJobs).bind(userId, materialBlueprintIds(dataset)).all<FuelJobSqlRow>()
-		)
+	const page = table === undefined;
+	const queries = [
+		...(page || table === 'sales' ? (['prices', 'uses'] as const) : []),
+		...(page || table === 'unsold' ? (['held'] as const) : []),
+		...(page ? (['manufacturing', 'state'] as const) : [])
+	];
+	const [results, jobs, fuelJobsRes] = await Promise.all([
+		queries.length > 0 ? db.batch(queries.map((q) => db.prepare(SQL[q]).bind(userId))) : [],
+		page || table === 'reactions' || table === 'running'
+			? listJobRows(env, locals, ALL_JOBS, now)
+			: table === 'unsold'
+				? rowContext(env, locals, now).then(({ dataset, value }) => ({ rows: [], dataset, value }))
+				: getDataset(env).then((dataset) => ({ rows: [], dataset, value: () => null })),
+		page
+			? getDataset(env).then((dataset) =>
+					db.prepare(SQL.fuelJobs).bind(userId, materialBlueprintIds(dataset)).all<FuelJobSqlRow>()
+				)
+			: { results: [] as FuelJobSqlRow[] }
 	]);
+	const rows = <T>(query: (typeof queries)[number]) =>
+		(results[queries.indexOf(query)]?.results ?? []) as T[];
 	const trade = (p: PriceSqlRow): OverviewTrade => ({
 		ref: p.ref,
 		typeId: p.type_id,
@@ -292,8 +302,8 @@ export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: numbe
 		quantity: p.quantity,
 		netUnitPrice: p.unit_price
 	});
-	const prices = pricesRes.results as unknown as PriceSqlRow[];
-	const uses = (usesRes.results as unknown as UseSqlRow[]).map((u) => ({
+	const prices = rows<PriceSqlRow>('prices');
+	const uses = rows<UseSqlRow>('uses').map((u) => ({
 		kind: u.use_kind,
 		use: {
 			ref: u.use_ref,
@@ -304,7 +314,7 @@ export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: numbe
 			fuelBlock: u.fuel_block === 1
 		} satisfies OverviewUse
 	}));
-	const state = stateRes.results[0] as { rebuilt_at: number | null; dirty: number } | undefined;
+	const state = rows<{ rebuilt_at: number | null; dirty: number } | undefined>('state')[0];
 	return {
 		now,
 		dataset: jobs.dataset,
@@ -314,23 +324,21 @@ export async function loadOverviewFacts(env: Env, locals: JobsLocals, now: numbe
 		sales: prices.filter((p) => p.incoming === 0).map(trade),
 		saleUses: uses.filter((u) => u.kind === 'sale').map((u) => u.use),
 		jobUses: uses.filter((u) => u.kind === 'job').map((u) => u.use),
-		manufacturingUses: (manufacturingRes.results as unknown as ManufacturingSqlRow[]).map((m) => ({
+		manufacturingUses: rows<ManufacturingSqlRow>('manufacturing').map((m) => ({
 			at: m.at,
 			typeId: m.type_id,
 			quantity: m.quantity,
 			unitCost: m.unit_cost,
 			unitValue: m.unit_value
 		})),
-		held: (heldRes.results as unknown as HeldSqlRow[]).map((h) => ({
+		held: rows<HeldSqlRow>('held').map((h) => ({
 			typeId: h.type_id,
 			quantity: h.remaining,
 			unitCost: h.unit_cost
 		})),
 		fuelJobs: fuelJobsRes.results.map((j) => ({ startDate: j.start_date, jobCost: j.cost })),
 		rebuiltAt: state?.rebuilt_at ?? null,
-		dirty: Boolean(state?.dirty),
-		reviewCount,
-		failingConnections: (failingRes.results[0] as { n: number } | undefined)?.n ?? 0
+		dirty: Boolean(state?.dirty)
 	};
 }
 
@@ -553,9 +561,13 @@ export function overviewCharts(facts: OverviewFacts, b: PeriodBounds): OverviewC
 }
 
 /** What needs the user's attention, each with somewhere to fix it. */
-export function attentionItems(facts: OverviewFacts, b: PeriodBounds): AttentionItem[] {
+export function attentionItems(
+	facts: OverviewFacts,
+	b: PeriodBounds,
+	counts: AttentionCounts
+): AttentionItem[] {
 	const items: AttentionItem[] = [];
-	if (facts.reviewCount > 0) items.push({ kind: 'review', count: facts.reviewCount });
+	if (counts.reviewCount > 0) items.push({ kind: 'review', count: counts.reviewCount });
 
 	const started = startedJobRefs(facts, b);
 	const perJob = new Map<string, { total: number; estimated: number }>();
@@ -577,7 +589,7 @@ export function attentionItems(facts: OverviewFacts, b: PeriodBounds): Attention
 		});
 	}
 
-	if (facts.failingConnections > 0) items.push({ kind: 'streams', connections: facts.failingConnections });
+	if (counts.failingConnections > 0) items.push({ kind: 'streams', connections: counts.failingConnections });
 	return items;
 }
 
@@ -751,9 +763,12 @@ export async function profitsOverview(
 	url: URL,
 	now = Date.now()
 ): Promise<ProfitsOverviewData> {
-	const [{ defaultPeriod }, facts] = await Promise.all([
-		getTrackingSettings(env, locals.user.userId),
-		loadOverviewFacts(env, locals, now)
+	const userId = locals.user.userId;
+	const [{ defaultPeriod }, facts, reviewCount, failing] = await Promise.all([
+		getTrackingSettings(env, userId),
+		loadOverviewFacts(env, locals, now),
+		ledgerReviewCount(env, userId),
+		env.DB.prepare(SQL.failing).bind(userId).first<{ n: number }>()
 	]);
 	const b = periodBounds(parsePeriod(url, defaultPeriod), now);
 	return {
@@ -762,7 +777,7 @@ export async function profitsOverview(
 		now,
 		rebuiltAt: facts.rebuiltAt,
 		dirty: facts.dirty,
-		attention: attentionItems(facts, b),
+		attention: attentionItems(facts, b, { reviewCount, failingConnections: failing?.n ?? 0 }),
 		kpis: overviewKpis(facts, b),
 		charts: overviewCharts(facts, b),
 		reactions: tablePage('reactions', facts, b, url),
@@ -782,7 +797,7 @@ export async function overviewTable<K extends OverviewTable>(
 ): Promise<Paged<TableRows[K]>> {
 	const [{ defaultPeriod }, facts] = await Promise.all([
 		getTrackingSettings(env, locals.user.userId),
-		loadOverviewFacts(env, locals, now)
+		loadOverviewFacts(env, locals, now, table)
 	]);
 	return tablePage(table, facts, periodBounds(parsePeriod(url, defaultPeriod), now), url);
 }

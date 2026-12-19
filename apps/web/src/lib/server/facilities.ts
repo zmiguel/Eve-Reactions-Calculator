@@ -94,9 +94,10 @@ export async function facilityPlaces(
 	];
 	if (systemIds.length) {
 		const { results } = await env.DB.prepare(
-			`SELECT system_id, name, security_band FROM systems WHERE system_id IN (${systemIds.map(() => '?').join(', ')})`
+			`SELECT system_id, name, security_band FROM systems
+			WHERE system_id IN (SELECT value FROM json_each(?1))`
 		)
-			.bind(...systemIds)
+			.bind(JSON.stringify(systemIds))
 			.all<{ system_id: number; name: string; security_band: string }>();
 		const systems = new Map(results.map((s) => [s.system_id, s]));
 		for (const place of result.values()) {

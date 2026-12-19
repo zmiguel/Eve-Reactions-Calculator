@@ -8,7 +8,6 @@ import {
 	outputUnitPrice,
 	requiredQuantity,
 	runTimeSeconds,
-	runsPerCycle,
 	runsPerCycleDetail,
 	shippingCost,
 	timeModifier
@@ -46,13 +45,20 @@ describe('time', () => {
 	it('10800 s base → 4769.28 s and 126 runs per 7-day cycle', () => {
 		const r = byId(46166);
 		expect(runTimeSeconds(r, resolved(), C)).toBeCloseTo(4769.28, 6);
-		expect(runsPerCycle(r, resolved(), 7, C)).toBe(126);
+		expect(runsPerCycleDetail(r, resolved(), 7, C).runs).toBe(126);
+	});
+
+	it('counts a run that ends exactly at the cycle end (float run time)', () => {
+		// Tatara without TE rig at Reactions V: 10800 s × 0.8 × 0.75 = 6480 s (6480.000000000001 in floats).
+		const p = resolved({ teRig: 'none' });
+		expect(runTimeSeconds(byId(46166), p, C)).toBeCloseTo(6480, 6);
+		expect(runsPerCycleDetail(byId(46166), p, 3, C).runs).toBe(40);
 	});
 
 	it('clamps runs per cycle to 1 when no run fits and to maxRuns', () => {
 		const r = byId(46166);
 		expect(runsPerCycleDetail(r, resolved(), 0.01, C)).toEqual({ runs: 1, fits: false, capped: false });
-		expect(runsPerCycle({ ...r, maxRuns: 50 }, resolved(), 7, C)).toBe(50);
+		expect(runsPerCycleDetail({ ...r, maxRuns: 50 }, resolved(), 7, C).runs).toBe(50);
 		// 126 runs would fit in 7 days; a 100-run formula (Molecular-Forged) stops at its per-job maximum.
 		expect(runsPerCycleDetail({ ...r, maxRuns: 100 }, resolved(), 7, C)).toEqual({
 			runs: 100,

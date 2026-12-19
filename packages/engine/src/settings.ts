@@ -108,13 +108,15 @@ export function profileFor(settings: Settings, reactor: Reactor): ReactorProfile
 	return settings.mode === 'shared' ? settings.shared : settings.reactors[reactor];
 }
 
-function toBase64Url(bytes: Uint8Array): string {
+/** Unpadded base64url (RFC 4648 §5): cookies, share links, signed state and encrypted tokens. */
+export function bytesToBase64Url(bytes: Uint8Array): string {
 	let binary = '';
 	for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
 	return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
+/** Inverse of {@link bytesToBase64Url} (padding optional); throws on text `atob` rejects. */
+export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
 	const b64 = text.replace(/-/g, '+').replace(/_/g, '/');
 	const binary = atob(b64 + '='.repeat((4 - (b64.length % 4)) % 4));
 	const bytes = new Uint8Array(binary.length);
@@ -137,7 +139,7 @@ async function pipeBytes(
 export async function encodeJson(value: unknown): Promise<string> {
 	// Copy: workers types declare `encode()` as `Uint8Array<ArrayBufferLike>`.
 	const json = new Uint8Array(new TextEncoder().encode(JSON.stringify(value)));
-	return toBase64Url(await pipeBytes(json, new CompressionStream('deflate-raw')));
+	return bytesToBase64Url(await pipeBytes(json, new CompressionStream('deflate-raw')));
 }
 
 /** Largest decoded JSON {@link decodeJson} accepts by default (settings are well under 4 KiB). */
@@ -182,7 +184,7 @@ export async function decodeJson(text: string, maxBytes = MAX_DECODED_BYTES): Pr
 		const writer = transform.writable.getWriter();
 		// A rejected write (bad data or a cancelled read) surfaces through the reader or the parse below.
 		writer
-			.write(fromBase64Url(text))
+			.write(base64UrlToBytes(text))
 			.then(() => writer.close())
 			.catch(() => {});
 		const bytes = await readBounded(transform.readable, maxBytes);

@@ -21,6 +21,9 @@ export interface JobCostBreakdown {
 
 export const SECONDS_PER_DAY = 86400;
 
+/** Slack for runs and jobs that exactly fill a cycle or slot (products and sums of float run times). */
+export const PACK_EPSILON_SECONDS = 1e-6;
+
 export function materialModifier(p: EfficiencyProfile, c: ReactionConstants): number {
 	return 1 - c.rig[p.meRig].me * c.securityModifier[p.securityBand];
 }
@@ -48,17 +51,8 @@ export function runsPerCycleDetail(
 	cycleDays: number,
 	c: ReactionConstants
 ): { runs: number; fits: boolean; capped: boolean } {
-	const raw = Math.floor((cycleDays * SECONDS_PER_DAY) / runTimeSeconds(r, p, c));
+	const raw = Math.floor((cycleDays * SECONDS_PER_DAY + PACK_EPSILON_SECONDS) / runTimeSeconds(r, p, c));
 	return { runs: Math.min(Math.max(raw, 1), r.maxRuns), fits: raw > 0, capped: raw > r.maxRuns };
-}
-
-export function runsPerCycle(
-	r: Reaction,
-	p: EfficiencyProfile,
-	cycleDays: number,
-	c: ReactionConstants
-): number {
-	return runsPerCycleDetail(r, p, cycleDays, c).runs;
 }
 
 /** Splits `runs` across `slots` jobs as evenly as possible (earlier jobs take the remainder). */

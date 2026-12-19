@@ -1,20 +1,36 @@
-import type { CalcContext, Dataset, PlanInput, PlanTarget } from '@reactions/engine';
+import { runsPerCycleDetail, type CalcContext, type PlanInput, type PlanTarget } from '@reactions/engine';
 import type { z } from 'zod';
 import { dailyVolumes, hubDailyVolumes, productVolumes, volumeTypes } from '#lib/planner/plan.js';
 import type { HubInfo } from '../hubs.ts';
 import { getRegionVolumes } from '../planner.ts';
-import { ApiError } from './http.ts';
-import type { PlanBody } from './schemas.ts';
+import { ApiError, invalidParam } from './http.ts';
+import { MAX_PLAN_SLOTS, type PlanBody } from './schemas.ts';
 
 type Body = z.output<typeof PlanBody>;
 
-/** Body targets by slug or blueprint id → engine targets (unknown reaction → 404, default 1 line). */
-export function resolveTargets(dataset: Dataset, targets: Body['targets']): PlanTarget[] {
-	return targets.map((t) => {
+/**
+ * Body targets by slug or blueprint id → engine targets (unknown reaction → 404, default 1 line). A
+ * quantity needing more than `MAX_PLAN_SLOTS` full slots of its reaction → 400, like `lines`.
+ */
+export function resolveTargets(ctx: CalcContext, targets: Body['targets']): PlanTarget[] {
+	const { dataset } = ctx;
+	return targets.map((t, i) => {
 		const reaction = dataset.reactions.find((r) =>
 			t.slug === undefined ? r.blueprintTypeId === t.blueprintTypeId : r.slug === t.slug
 		);
 		if (!reaction) throw new ApiError(404, 'NOT_FOUND', `Unknown reaction "${t.slug ?? t.blueprintTypeId}".`);
+		if (t.quantity !== undefined) {
+			const { runs } = runsPerCycleDetail(
+				reaction,
+				ctx.profiles[reaction.reactor],
+				ctx.settings.cycleDays,
+				dataset.constants
+			);
+			const max = MAX_PLAN_SLOTS * runs * reaction.product.quantity;
+			if (t.quantity > max) {
+				throw invalidParam(`targets.${i}.quantity`, `Too big: expected number to be <=${max}`);
+			}
+		}
 		const target: PlanTarget =
 			t.quantity === undefined
 				? { blueprintTypeId: reaction.blueprintTypeId, lines: t.lines ?? 1 }
@@ -34,7 +50,7 @@ export async function buildPlanInput(
 	hubs: HubInfo[],
 	body: Body
 ): Promise<PlanInput> {
-	const targets = resolveTargets(ctx.dataset, body.targets);
+	const targets = resolveTargets(ctx, body.targets);
 	const regionOf = new Map(hubs.map((h) => [h.hubId, h.regionId]));
 	const regionIds = Object.values(ctx.profiles).flatMap((p) =>
 		[p.market.outputHub, p.market.inputHub].flatMap((hubId) => regionOf.get(hubId) ?? [])

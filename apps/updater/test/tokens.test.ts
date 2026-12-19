@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { TOKEN_ERROR_SSO_DOWN, decryptToken, encryptToken } from '@reactions/eve';
+import { TOKEN_ERROR_REVOKED, TOKEN_ERROR_SSO_DOWN, decryptToken, encryptToken } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { refreshCharacterToken } from '../src/tokens.ts';
 import { installFetch, json, resetState } from './helpers.ts';
@@ -40,7 +40,7 @@ function failingTokenWrites(failures: number): Env {
 		get(target, key) {
 			if (key !== 'prepare') return Reflect.get(target, key);
 			return (query: string) => {
-				if (!/^update "characters" set "refresh_token_enc"/.test(query) || left-- <= 0)
+				if (!/^UPDATE characters SET refresh_token_enc/.test(query) || left-- <= 0)
 					return target.prepare(query);
 				const fail = () => Promise.reject(new Error(D1_FAILURE));
 				return { bind: () => ({ run: fail, all: fail, raw: fail, first: fail }) };
@@ -85,8 +85,7 @@ describe('refreshCharacterToken', () => {
 		const character = await seedCharacter();
 		sso(() => json({ access_token: 'at-1', refresh_token: 'rt-2', expires_in: 1199 }));
 
-		// Drizzle wraps the D1 error as `Failed query: … params: …`, the text that must never reach users.
-		await expect(refreshCharacterToken(failingTokenWrites(3), character)).rejects.toThrow('Failed query');
+		await expect(refreshCharacterToken(failingTokenWrites(3), character)).rejects.toThrow(D1_FAILURE);
 
 		expect(await stored()).toMatchObject({
 			token_status: 'ok',
@@ -107,5 +106,19 @@ describe('refreshCharacterToken', () => {
 			message: TOKEN_ERROR_SSO_DOWN
 		});
 		expect(await stored()).toMatchObject({ token_status: 'ok', last_error: TOKEN_ERROR_SSO_DOWN });
+	});
+
+	it('a character without a stored refresh token is invalid without a request', async () => {
+		const character = await seedCharacter();
+		await env.DB.prepare('UPDATE characters SET refresh_token_enc = NULL').run();
+		const calls = sso(() => new Response('unexpected', { status: 500 }));
+
+		expect(await refreshCharacterToken(env, { ...character, refreshTokenEnc: null })).toEqual({
+			ok: false,
+			invalid: true,
+			message: TOKEN_ERROR_REVOKED
+		});
+		expect(calls).toEqual([]);
+		expect(await stored()).toMatchObject({ token_status: 'invalid', last_error: TOKEN_ERROR_REVOKED });
 	});
 });

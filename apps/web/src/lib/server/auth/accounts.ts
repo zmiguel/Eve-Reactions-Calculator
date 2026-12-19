@@ -9,6 +9,7 @@ import {
 } from '@reactions/eve';
 import type { Cookies } from '@sveltejs/kit';
 import { asc, eq, type SQL } from 'drizzle-orm';
+import { requestLedgerRebuild } from '../ledger-rebuild.ts';
 import { createSession, endSession, type SessionUser } from '../session.ts';
 import { adoptSettingsOnLogin } from '../settings.ts';
 import { releaseStructureHubs } from '../structures.ts';
@@ -114,8 +115,9 @@ export function handOverPreferredReader(
 /**
  * Deletes a character (its structure links, pool memberships and personal inventory cascade; corporation
  * inventories it prefers move to another member of their reader pool first, `handOverPreferredReader`,
- * and cascade away without one). An account left without characters can no longer be logged into, so it
- * is deleted too (`accountDeleted`).
+ * and cascade away without one). Its tracked trades and jobs leave the ledger, so the account's ledger is
+ * rebuilt. An account left without characters can no longer be logged into, so it is deleted instead
+ * (`accountDeleted`).
  */
 export async function removeCharacter(
 	env: Env,
@@ -134,7 +136,8 @@ export async function removeCharacter(
 		.from(characters)
 		.where(eq(characters.userId, character.userId))
 		.limit(1);
-	if (!remaining) await db.delete(users).where(eq(users.userId, character.userId));
+	if (remaining) await requestLedgerRebuild(env, character.userId);
+	else await db.delete(users).where(eq(users.userId, character.userId));
 	await releaseStructureHubs(env, structureIds);
 	return { userId: character.userId, accountDeleted: !remaining };
 }

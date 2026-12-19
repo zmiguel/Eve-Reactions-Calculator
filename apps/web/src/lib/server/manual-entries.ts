@@ -356,8 +356,3 @@ export async function listManualEntries(
 		total
 	};
 }
-
-/** Notice after purchases were added or removed (the ledger may only be recalculated at the next tick). */
-export function manualNotice(what: string, rebuilt: boolean): string {
-	return rebuilt ? `${what} Results recalculated.` : `${what} Results are recalculated within 10 minutes.`;
-}

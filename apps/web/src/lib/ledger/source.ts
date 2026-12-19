@@ -1,6 +1,6 @@
 /** Short labels and colors of the ledger pages' badges (prices, directions, batch origins). */
 import type { PillTone } from '#lib/components/profits/Pill.svelte';
-import type { LedgerLotOrigin } from './types';
+import type { LotOrigin } from '@reactions/engine';
 
 export interface Badge {
 	label: string;
@@ -54,7 +54,7 @@ export const DIRECTION_BADGE: Record<string, Badge> = {
 };
 
 /** Where a batch came from, in words (the job's formula follows "Made by job" and "Market estimate"). */
-export const ORIGIN_TEXT: Record<LedgerLotOrigin, string> = {
+export const ORIGIN_TEXT: Record<LotOrigin, string> = {
 	transaction: 'Bought on the market',
 	contract: 'Bought by contract',
 	job: 'Made by job',

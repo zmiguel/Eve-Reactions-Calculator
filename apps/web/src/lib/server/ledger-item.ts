@@ -23,8 +23,8 @@ import { loadCalc } from './context.ts';
 import { getDataset } from './data.ts';
 import { correctionRef } from './price-corrections.ts';
 
-/** Whether `id` is a positive integer type id (route param). */
-export const isTypeId = (id: number) => Number.isSafeInteger(id) && id > 0;
+/** Whether `id` is a positive integer id (a type or job route param). */
+export const isPositiveId = (id: number) => Number.isSafeInteger(id) && id > 0;
 
 export const refId = (ref: string, prefix: string): number | null => {
 	if (!ref.startsWith(prefix)) return null;
@@ -69,6 +69,26 @@ export const ledgerJobSql = (alias: string, param: string): string =>
 	`(${alias}.activity_id IN (9, 11) OR (${alias}.activity_id = 1
 		AND ${alias}.blueprint_type_id IN (SELECT value FROM json_each(${param}))))`;
 
+/**
+ * SQL condition: tracked contract `alias` of user `user` (an SQL expression) is a transfer, which the
+ * rebuild writes no prices for: both sides are own parties (the engine's rule: the issuer or, for a
+ * corporation contract, the issuer's corporation; and the acceptor, or anyone accepting a contract
+ * assigned to an own corporation).
+ */
+export const transferContractSql = (alias: string, user: string): string => {
+	const ownCorp = `SELECT owner_id FROM inventory_sources WHERE user_id = ${user} AND kind = 'corporation'`;
+	const own = `SELECT character_id FROM characters WHERE user_id = ${user} UNION ${ownCorp}`;
+	return `((${alias}.issuer_id IN (${own})
+			OR (${alias}.for_corporation = 1 AND ${alias}.issuer_corporation_id IN (${own})))
+		AND (${alias}.acceptor_id IN (${own})
+			OR (${alias}.acceptor_id <> 0 AND ${alias}.assignee_id IN (${ownCorp})))
+		AND NOT EXISTS (SELECT 1 FROM ledger_prices lp WHERE lp.user_id = ${user}
+			AND lp.ref = 'contract:' || ${alias}.contract_id))`;
+};
+
+/** Stands for the user in `transferContractSql` until it is swapped for a bound value. */
+const USER_MARK = '\u0000user\u0000';
+
 /** A reaction formula's name, else a fuel block blueprint's name; null when the dataset has neither. */
 export function ledgerJobName(dataset: Dataset | null, blueprintTypeId: number): string | null {
 	const reaction = dataset?.reactions.find((r) => r.blueprintTypeId === blueprintTypeId);
@@ -84,7 +104,7 @@ async function itemOf(
 	typeId: number
 ): Promise<{ dataset: Dataset; item: LedgerItemType } | null> {
 	const dataset = await getDataset(env);
-	const type = isTypeId(typeId) ? dataset?.types[typeId] : undefined;
+	const type = isPositiveId(typeId) ? dataset?.types[typeId] : undefined;
 	if (!dataset || !type) return null;
 	const formula = dataset.reactions.some((r) => r.blueprintTypeId === typeId);
 	return { dataset, item: { typeId, name: type.name, formula } };
@@ -283,7 +303,7 @@ async function itemTrades(env: Pick<Env, 'DB'>, userId: string, typeId: number):
 					trackedRef(userId, ledgerPrices.ref)
 				)
 			),
-		// Transfer contracts (both sides own) have no `ledger_prices` rows.
+		// Transfer contracts have no `ledger_prices` rows.
 		db
 			.select({
 				contractId: trackedContracts.contractId,
@@ -305,8 +325,12 @@ async function itemTrades(env: Pick<Env, 'DB'>, userId: string, typeId: number):
 					eq(inventorySources.userId, userId),
 					eq(inventorySources.trackingEnabled, true),
 					eq(trackedContractItems.typeId, typeId),
-					sql`NOT EXISTS (SELECT 1 FROM ${ledgerPrices} p WHERE p.user_id = ${userId}
-						AND p.ref = 'contract:' || ${trackedContracts.contractId})`
+					// The user bound as a value: a column reference would re-run the own-party subqueries per contract.
+					sql.join(
+						transferContractSql('tracked_contracts', USER_MARK)
+							.split(USER_MARK)
+							.flatMap((part, i) => (i === 0 ? [sql.raw(part)] : [sql`${userId}`, sql.raw(part)]))
+					)
 				)
 			)
 			.groupBy(trackedContracts.contractId)

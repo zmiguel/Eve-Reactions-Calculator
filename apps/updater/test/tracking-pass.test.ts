@@ -240,7 +240,7 @@ describe('cron step 8: tracking', () => {
 
 	it('streams of wallet divisions no longer counted and lookup expiries never make a connection due', async () => {
 		await seedUser('u1', NOW - DAY);
-		// 20 corporation connections (as many as a tick starts) counting division 1 only, never attempted:
+		// 20 corporation connections counting division 1 only, never attempted:
 		// their counted streams are fresh, the rows of division 2 and the lookup expiries are expired.
 		const quiet = Array.from({ length: 20 }, (_, i) => 101 + i);
 		for (const sourceId of quiet) {
@@ -272,6 +272,21 @@ describe('cron step 8: tracking', () => {
 		).run();
 		expect(await startTrackingPass(testEnv, NOW + 1)).toContain('started 1 of 1 due connections');
 		expect(created).toContain(`tracking-101-${NOW + 1}`);
+	});
+
+	it('a connection without streams is due although an inventory sync stored its affiliations expiry', async () => {
+		await seedUser('u1', NOW - DAY);
+		await seedConnection(1, 'u1');
+		await env.DB.prepare(
+			"INSERT INTO tracking_streams (source_id, stream, user_id, status, expires_at) VALUES (1, 'affiliations', 'u1', 'ok', ?)"
+		)
+			.bind(NOW + 10 * MINUTE)
+			.run();
+		const { testEnv, created } = fakeWorkflow();
+
+		await startTrackingPass(testEnv, NOW);
+
+		expect(created).toEqual([`tracking-1-${NOW}`]);
 	});
 
 	it('rebuilds dirty ledgers', async () => {

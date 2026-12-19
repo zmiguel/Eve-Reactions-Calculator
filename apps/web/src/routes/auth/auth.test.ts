@@ -69,8 +69,6 @@ describe('GET /auth/login', () => {
 		});
 		expect(await flowOf(cookies, location)).toEqual({
 			purpose: 'login',
-			feature: null,
-			features: null,
 			characterId: null,
 			returnTo: '/composite'
 		});
@@ -113,8 +111,6 @@ describe('GET /auth/login', () => {
 		expect(scopes).toEqual([...STRUCTURE_SCOPES, WALLET].sort());
 		expect(await flowOf(cookies, location)).toEqual({
 			purpose: 'feature',
-			feature: 'structures',
-			features: null,
 			characterId: 90000001,
 			returnTo: '/account'
 		});

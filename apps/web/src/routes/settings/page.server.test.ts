@@ -12,6 +12,7 @@ import { clearDataMemo } from '#lib/server/data.js';
 import type { SessionUser } from '#lib/server/session.js';
 import { FakeCookies, fakeEnv, type FakeEnv } from '../../test/fakes';
 import { NOW, insertStructureHub, insertSystems, insertUser, linkStructure } from '../../test/fixtures';
+import { insertSource } from '../../test/inventory';
 import { actions, load } from './+page.server';
 import type { PageServerData } from './$types';
 
@@ -42,6 +43,12 @@ function seeded() {
 	const env = fakeEnv({ UPDATER: { rebuildLedger } });
 	insertSystems(env.DB);
 	return env;
+}
+
+/** An account with a Profit tracking connection: its settings feed the ledger. */
+function insertTrackingUser(env: FakeEnv, user: Parameters<typeof insertUser>[1]) {
+	insertUser(env.DB, user, [{ characterId: 9001, name: 'Pilot' }]);
+	insertSource(env.DB, { userId: user.userId, characterId: 9001, trackingEnabled: true });
 }
 
 const userOf = (userId: string): SessionUser => ({
@@ -162,7 +169,7 @@ describe('save', () => {
 
 	it('logged-in saves write both the cookie and the account (sparse JSON + timestamp)', async () => {
 		const env = seeded();
-		insertUser(env.DB, { userId: 'u1' });
+		insertTrackingUser(env, { userId: 'u1' });
 		const ctx = { env, cookies: new FakeCookies(), user: userOf('u1') };
 		await act('save', ctx, formFor(Settings.parse({ shared: { reactionsSkill: 4 } })));
 		expect(JSON.parse(userRow(env).settings_json!)).toEqual({ v: 1, shared: { reactionsSkill: 4 } });
@@ -409,7 +416,7 @@ describe('reset', () => {
 
 	it('stores the defaults on the account when logged in', async () => {
 		const env = seeded();
-		insertUser(env.DB, { userId: 'u1', settings: Settings.parse({ cycleDays: 2 }) });
+		insertTrackingUser(env, { userId: 'u1', settings: Settings.parse({ cycleDays: 2 }) });
 		const cookies = new FakeCookies({ rc_settings: await encodeSettings(Settings.parse({ cycleDays: 2 })) });
 		await act('reset', { env, cookies, user: userOf('u1') });
 		expect(userRow(env)).toEqual({ settings_json: '{"v":1}', settings_updated_at: NOW });
@@ -432,7 +439,7 @@ describe('import', () => {
 
 	it('recalculates the profit tracking of a logged-in account', async () => {
 		const env = seeded();
-		insertUser(env.DB, { userId: 'u1' });
+		insertTrackingUser(env, { userId: 'u1' });
 		const form = new FormData();
 		form.set('code', await encodeSettings(shared));
 		await act('import', { env, cookies: new FakeCookies(), user: userOf('u1') }, form);

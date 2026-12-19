@@ -9,7 +9,7 @@ import {
 } from '@reactions/db';
 import { formatNumber } from '#lib/format.js';
 import { getDataset } from './data.ts';
-import { requestLedgerRebuild } from './ledger-rebuild.ts';
+import { rebuildNotice, requestLedgerRebuild } from './ledger-rebuild.ts';
 
 /**
  * What a correction fixes; the `target_ref` formats are the ones the engine ledger reads
@@ -127,8 +127,7 @@ const UNTRACKED = 'This item is not tracked: no reaction or fuel block uses it, 
 
 /** Notice after a saved or removed correction (the ledger may only be recalculated at the next tick). */
 export function correctionNotice(saved: 'saved' | 'removed', rebuilt: boolean): string {
-	const what = saved === 'saved' ? 'Price corrected.' : 'Correction removed.';
-	return rebuilt ? `${what} Results recalculated.` : `${what} Results are recalculated within 10 minutes.`;
+	return rebuildNotice(saved === 'saved' ? 'Price corrected.' : 'Correction removed.', rebuilt);
 }
 
 /**

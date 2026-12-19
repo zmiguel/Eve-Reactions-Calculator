@@ -32,7 +32,9 @@ export function profitResults(
 			)
 			.map((r) => calculateReaction(r, ctx, { view: 'single', outputMode: 'product' }));
 	}
-	return listReactions(ctx, filter, allocation).map((row) =>
+	// The unrefined variant only when the view shows it or `best` ranks with it.
+	const unrefined = view === 'unrefined' || (view === 'best' && ctx.settings.unrefinedInChains === 'best');
+	return listReactions(ctx, filter, allocation, { unrefined }).map((row) =>
 		view === 'chain'
 			? (row.chain ?? row.single)
 			: view === 'unrefined'

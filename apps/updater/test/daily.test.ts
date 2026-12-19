@@ -1,6 +1,7 @@
 import { introspectWorkflowInstance } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PRICE_ARCHIVE_KEY } from '../src/config.ts';
 import { addDays } from '../src/dates.ts';
 import { writePrices } from '../src/prices.ts';
 import type { PriceRow } from '../src/prices.ts';
@@ -9,6 +10,7 @@ import {
 	pruneCoreTables,
 	recomputeMarketStats,
 	refreshRegionHistory,
+	rollupDays,
 	rollupIndices,
 	rollupPrices
 } from '../src/workflows/daily.ts';
@@ -257,7 +259,7 @@ describe('DailyWorkflow steps', () => {
 		expect(rowCounts(metas).written).toBe(0);
 	});
 
-	it('computes market_stats from each type’s last 30 days without scanning the region', async () => {
+	it('computes market_stats over the region’s last 30 days without scanning the region', async () => {
 		// 12 types with 400 days each (every 3rd day missing) in two regions.
 		const rows: [number, number, string, number, number, number, number, number][] = [];
 		for (const regionId of [10000002, 10000043])
@@ -278,16 +280,17 @@ describe('DailyWorkflow steps', () => {
 					)
 			);
 		const region = rows.filter((r) => r[0] === 10000002);
+		const newest = region.reduce((max, r) => (r[2] > max ? r[2] : max), '');
 		const expected = [...new Set(region.map((r) => r[1]))].map((typeId) => {
 			const own = region.filter((r) => r[1] === typeId);
 			const last = own.reduce((max, r) => (r[2] > max ? r[2] : max), '');
-			const window = (days: number) => own.filter((r) => r[2] > addDays(last, -days));
+			const window = (days: number, from = newest) => own.filter((r) => r[2] > addDays(from, -days));
 			const mean = (list: typeof own) => list.reduce((sum, r) => sum + r[3], 0) / list.length;
 			return {
 				type_id: typeId,
 				avg_daily_volume_30d: window(30).reduce((sum, r) => sum + r[6], 0) / 30,
 				avg_daily_volume_7d: window(7).reduce((sum, r) => sum + r[6], 0) / 7,
-				avg_price_5d: mean(window(5)),
+				avg_price_5d: window(5).length > 0 ? mean(window(5)) : mean(window(5, last)),
 				avg_price_30d: mean(window(30)),
 				last_date: last
 			};
@@ -307,6 +310,45 @@ describe('DailyWorkflow steps', () => {
 		// metas[0] is the stats query: each type's last 30 days and a few probes, however long the
 		// history (the region scan read every row of the region and more).
 		expect(metas[0]!.rows_read).toBeLessThan(region.length / 5);
+	});
+
+	it('gives a type that stopped trading volume 0 and keeps the prices of its last trades', async () => {
+		const insert = (typeId: number, date: string, average: number, volume: number) =>
+			env.HISTORY_DB.prepare('INSERT INTO esi_market_history VALUES (10000002, ?, ?, ?, 1, 1, ?, 1)').bind(
+				typeId,
+				date,
+				average,
+				volume
+			);
+		await env.HISTORY_DB.batch([
+			insert(34, '2026-10-01', 5, 100),
+			insert(35, '2026-08-01', 20, 50),
+			insert(35, '2026-08-02', 30, 70)
+		]);
+
+		expect(await recomputeMarketStats(env, 10000002, 1)).toBe(2);
+		const { results } = await env.DB.prepare(
+			`SELECT type_id, avg_daily_volume_30d, avg_daily_volume_7d, avg_price_5d, avg_price_30d, last_date
+			FROM market_stats WHERE region_id = 10000002 ORDER BY type_id`
+		).all();
+		expect(results).toEqual([
+			{
+				type_id: 34,
+				avg_daily_volume_30d: 100 / 30,
+				avg_daily_volume_7d: 100 / 7,
+				avg_price_5d: 5,
+				avg_price_30d: 5,
+				last_date: '2026-10-01'
+			},
+			{
+				type_id: 35,
+				avg_daily_volume_30d: 0,
+				avg_daily_volume_7d: 0,
+				avg_price_5d: 25,
+				avg_price_30d: 25,
+				last_date: '2026-08-02'
+			}
+		]);
 	});
 
 	it('stores a cost index only when it differs from the system’s latest stored value', async () => {
@@ -344,27 +386,38 @@ describe('DailyWorkflow steps', () => {
 		]);
 	});
 
-	it('retention deletes only fully archived and rolled-up days older than 90 days', async () => {
+	it('rolls up the day before and the days after the newest verified one, at most 90 days back', async () => {
+		// A fresh deploy without snapshots: only the day before.
+		expect(await rollupDays(env, '2026-10-06')).toEqual(['2026-10-05']);
+		// A snapshot 200 days old but nothing verified: capped to the 90 days snapshots are kept.
+		await insertSnapshot(Date.UTC(2026, 2, 20), 'jita', 1, 1, 1);
+		const capped = await rollupDays(env, '2026-10-06');
+		expect(capped).toHaveLength(90);
+		expect([capped[0], capped.at(-1)]).toEqual(['2026-07-08', '2026-10-05']);
+	});
+
+	it('retention archives refreshes missing in R2, then deletes rolled-up days older than 90 days', async () => {
 		// Run date 2026-10-06: 2026-07-07 is exactly 91 days back, 2026-07-08 is 90 days back.
 		const days = ['2026-07-01', '2026-07-02', '2026-07-03', '2026-07-04', '2026-07-07', '2026-07-08'];
+		const at = (day: string, hour: number) => Date.parse(`${day}T00:00:00Z`) + hour * HOUR;
 		for (const day of days)
-			for (const hour of [0, 6, 12, 23])
-				await insertSnapshot(Date.parse(`${day}T00:00:00Z`) + hour * HOUR, 'jita', 1, 1, 1);
-		// 2026-07-04 has 4 refreshes but only 3 archives (one refresh failed before its archive step).
-		const archived: [string, number][] = [
-			['2026-07-01', 4],
-			['2026-07-02', 4],
-			['2026-07-04', 3],
-			['2026-07-07', 48],
-			['2026-07-08', 4]
+			for (const hour of [0, 6, 12, 23]) await insertSnapshot(at(day, hour), 'jita', 1, hour, hour);
+		await insertSnapshot(at('2026-07-04', 0), 'jita', 2, 7, 8);
+		// The 23:00 refresh of 2026-07-04 failed before its archive step; no run verified 2026-07-03.
+		const archived: [string, number[]][] = [
+			['2026-07-01', [0, 6, 12, 23]],
+			['2026-07-04', [0, 6, 12]],
+			['2026-07-07', [0, 6, 12, 23]]
 		];
-		const rolledUp = ['2026-07-01', '2026-07-03', '2026-07-04', '2026-07-07', '2026-07-08'];
-		for (const [day, objects] of archived)
+		for (const [day, hours] of archived) {
+			for (const hour of hours) await env.ARCHIVE.put(PRICE_ARCHIVE_KEY(at(day, hour)), new Uint8Array(10));
 			await env.HISTORY_DB.prepare(
-				'INSERT INTO archive_manifest (date, object_count, bytes, verified_at) VALUES (?, ?, 1000, 1)'
+				'INSERT INTO archive_manifest (date, object_count, bytes, verified_at) VALUES (?, ?, ?, 1)'
 			)
-				.bind(day, objects)
+				.bind(day, hours.length, hours.length * 10)
 				.run();
+		}
+		const rolledUp = ['2026-07-01', '2026-07-03', '2026-07-04', '2026-07-07', '2026-07-08'];
 		for (const day of rolledUp)
 			await env.HISTORY_DB.prepare(
 				"INSERT INTO price_daily (date, hub_id, type_id, samples) VALUES (?, 'jita', 1, 4)"
@@ -372,17 +425,33 @@ describe('DailyWorkflow steps', () => {
 				.bind(day)
 				.run();
 
-		expect(await applyRetention(env, '2026-10-06')).toEqual({ dates: 2, deleted: 8 });
+		expect(await applyRetention(env, '2026-10-06', 1)).toEqual({ dates: 4, archived: 5, deleted: 17 });
 
 		const { results } = await env.HISTORY_DB.prepare(
 			"SELECT date(snapshot_at / 1000, 'unixepoch') AS day, COUNT(*) AS n FROM price_snapshots GROUP BY day ORDER BY day"
 		).all();
+		// 2026-07-02 is not rolled up, 2026-07-08 not old enough.
 		expect(results).toEqual([
 			{ day: '2026-07-02', n: 4 },
-			{ day: '2026-07-03', n: 4 },
-			{ day: '2026-07-04', n: 4 },
 			{ day: '2026-07-08', n: 4 }
 		]);
+		const manifest = await env.HISTORY_DB.prepare(
+			'SELECT date, object_count FROM archive_manifest ORDER BY date'
+		).all();
+		expect(manifest.results).toEqual(
+			['2026-07-01', '2026-07-03', '2026-07-04', '2026-07-07'].map((date) => ({ date, object_count: 4 }))
+		);
+		// The missing refresh as `publishPrices` writes it: each pair's latest row of the day.
+		const late = await env.ARCHIVE.get(PRICE_ARCHIVE_KEY(at('2026-07-04', 23)));
+		const row = { snapshotAt: at('2026-07-04', 23), buyP5: null, sellP5: null, buyVolume: 1, sellVolume: 1 };
+		expect(await new Response(late!.body.pipeThrough(new DecompressionStream('gzip'))).json()).toEqual([
+			{ ...row, hubId: 'jita', typeId: 1, buyMax: 23, sellMin: 23, source: 'esi' },
+			{ ...row, hubId: 'jita', typeId: 2, buyMax: 7, sellMin: 8, source: 'esi' }
+		]);
+		// Archives already in R2 are not rewritten.
+		const listed = await env.ARCHIVE.list({ prefix: 'prices/raw/2026/07/' });
+		expect(listed.objects).toHaveLength(16);
+		expect(listed.objects.filter((o) => o.size === 10)).toHaveLength(11);
 	});
 
 	it('prune removes expired sessions and finished job runs older than 90 days', async () => {
@@ -411,7 +480,7 @@ describe('DailyWorkflow', () => {
 	beforeEach(resetState);
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('runs history per hub region, index rollups and the archive check for daily-<date>', async () => {
+	it('runs history per hub region, the rollups and the archive check, catching up a missed day', async () => {
 		await seedTrackedReaction();
 		await env.DB.batch([
 			env.DB.prepare(
@@ -425,6 +494,12 @@ describe('DailyWorkflow', () => {
 		await env.ARCHIVE.put('prices/raw/2026/10/05/2.json.gz', new Uint8Array(15));
 		await env.ARCHIVE.put('prices/raw/2026/10/06/3.json.gz', new Uint8Array(20));
 		await insertSnapshot(Date.UTC(2026, 9, 5, 6), 'jita', 16663, 10, 20);
+		// No run verified 2026-10-04 (daily-2026-10-05 did not happen): this run catches it up.
+		await env.HISTORY_DB.prepare(
+			"INSERT INTO archive_manifest (date, object_count, bytes, verified_at) VALUES ('2026-10-03', 0, 0, 1)"
+		).run();
+		await env.ARCHIVE.put('prices/raw/2026/10/04/4.json.gz', new Uint8Array(5));
+		await insertSnapshot(Date.UTC(2026, 9, 4, 6), 'jita', 16663, 10, 20);
 		const calls = installFetch((url) =>
 			url.pathname.endsWith('/history') ? json(historyDays()) : json([], {}, 404)
 		);
@@ -439,10 +514,10 @@ describe('DailyWorkflow', () => {
 		expect(output).toMatchObject({
 			date: '2026-10-06',
 			status: 'ok',
-			priceDaily: 1,
+			priceDaily: 2,
 			adjusted: 1,
 			costIndices: 2,
-			archive: { objects: 2, bytes: 25 },
+			archive: { objects: 3, bytes: 30 },
 			retention: { dates: 0, deleted: 0 }
 		});
 		expect(output.history.map((h) => h.regionId)).toEqual([10000002, 10000030, 10000032, 10000042, 10000043]);
@@ -462,12 +537,18 @@ describe('DailyWorkflow', () => {
 			{ date: '2026-10-06', system_id: 30002647, reaction: 0.04 }
 		]);
 		const manifest = await env.HISTORY_DB.prepare(
-			'SELECT date, object_count, bytes FROM archive_manifest'
+			'SELECT date, object_count, bytes FROM archive_manifest ORDER BY date'
 		).all();
-		expect(manifest.results).toEqual([{ date: '2026-10-05', object_count: 2, bytes: 25 }]);
-		expect(
-			await env.HISTORY_DB.prepare("SELECT samples FROM price_daily WHERE date = '2026-10-05'").first()
-		).toEqual({ samples: 1 });
+		expect(manifest.results).toEqual([
+			{ date: '2026-10-03', object_count: 0, bytes: 0 },
+			{ date: '2026-10-04', object_count: 1, bytes: 5 },
+			{ date: '2026-10-05', object_count: 2, bytes: 25 }
+		]);
+		const daily = await env.HISTORY_DB.prepare('SELECT date, samples FROM price_daily ORDER BY date').all();
+		expect(daily.results).toEqual([
+			{ date: '2026-10-04', samples: 1 },
+			{ date: '2026-10-05', samples: 1 }
+		]);
 		const job = await env.DB.prepare('SELECT kind, status FROM job_runs WHERE run_id = ?').bind(id).first();
 		expect(job).toEqual({ kind: 'daily', status: 'ok' });
 	});

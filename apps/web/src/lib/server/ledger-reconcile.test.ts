@@ -9,8 +9,8 @@ import {
 	CONFIRMED_NOTE,
 	confirmAllBuyValues,
 	confirmBuyValue,
+	missingPriceCount,
 	reconcileContracts,
-	reconcileCounts,
 	reconcileInputs,
 	reconcilePage
 } from './ledger-reconcile';
@@ -79,17 +79,21 @@ describe('reconcile lists', () => {
 
 	it('counts what is still missing; a saved price stays listed as saved until the rebuild', async () => {
 		const { env, X } = await setup();
-		expect(await reconcileCounts(asEnv(env), 'u1')).toEqual({
+		const pages = { inputs: 1, contracts: 1 };
+		expect((await reconcilePage(asEnv(env), 'u1', pages)).counts).toEqual({
 			estimated: 2,
 			unpriced: 1,
 			items: 2,
 			contracts: 1,
 			total: 4
 		});
+		// The ledger's "Missing prices (N)" counts the same total.
+		expect(await missingPriceCount(asEnv(env), 'u1')).toBe(4);
 		insertCorrection(env.DB, 'u1', 'job_input', `job:31:${X}`, 14);
 		insertCorrection(env.DB, 'u1', 'contract_item', `contract:21:${X}`, 11);
-		const page = await reconcilePage(asEnv(env), 'u1', { inputs: 1, contracts: 1 });
+		const page = await reconcilePage(asEnv(env), 'u1', pages);
 		expect(page.counts).toEqual({ estimated: 1, unpriced: 1, items: 2, contracts: 0, total: 2 });
+		expect(await missingPriceCount(asEnv(env), 'u1')).toBe(2);
 		expect(page.inputs.rows.find((r) => r.ref === `job:31:${X}`)?.saved).toEqual({
 			unitPrice: 14,
 			note: null
@@ -184,7 +188,7 @@ describe('fuel block job inputs', () => {
 			saved: null
 		});
 		// The scenario's reaction input without a purchase, plus this one.
-		expect((await reconcileCounts(asEnv(env), 'u1')).estimated).toBe(2);
+		expect((await reconcilePage(asEnv(env), 'u1', { inputs: 1, contracts: 1 })).counts.estimated).toBe(2);
 	});
 
 	it('can be confirmed at buy value, one by one or for the item', async () => {

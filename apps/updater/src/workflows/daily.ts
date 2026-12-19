@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { getCoreDb, marketHubs, trackedTypeIds } from '@reactions/db';
+import { getCoreDb, jsonInsertSql, marketHubs, trackedTypeIds, upsertClause } from '@reactions/db';
 import { fetchMarketHistory, isEsiDowntime } from '@reactions/eve';
 import type { MarketHistoryDay } from '@reactions/eve';
 import { eq } from 'drizzle-orm';
@@ -9,6 +9,7 @@ import {
 	ESI_CONCURRENCY,
 	HISTORY_RETRY_WAITS,
 	JOB_RUN_RETENTION_DAYS,
+	PRICE_ARCHIVE_KEY,
 	PRICE_ARCHIVE_PREFIX,
 	SNAPSHOT_RETENTION_DAYS,
 	STEP_CONFIG
@@ -17,11 +18,14 @@ import { addDays, DAY_MS, dayStart, isIsoDate, utcDate } from '../dates.ts';
 import { esiClient } from '../http.ts';
 import { errorMessage, failJobRun, finishJobRun, startJobRun } from '../jobs.ts';
 import { forEachConcurrent } from '../pool.ts';
+import { ARCHIVE_COLUMNS, archivePrices } from '../prices.ts';
 import { StepTracker } from '../progress.ts';
-import { jsonInsertSql, upsertClause } from '../prices.ts';
 
 export interface DailyParams {
-	/** UTC day the run is for (`YYYY-MM-DD`); price rollup, archive check and retention look at the day before. */
+	/**
+	 * UTC day the run is for (`YYYY-MM-DD`); price rollup and archive check cover the day before and the
+	 * earlier days no run verified yet (`rollupDays`), retention the days older than 90 days.
+	 */
 	date: string;
 }
 
@@ -43,12 +47,21 @@ export interface DailyResult {
 	historyRetried: number;
 	/** Types still missing after the last retry round. */
 	historyFailed: number;
+	/** `price_daily` pairs over the rolled-up days. */
 	priceDaily: number;
 	adjusted: number;
 	costIndices: number;
+	/** R2 price archives of the rolled-up days. */
 	archive: { objects: number; bytes: number };
-	retention: { dates: number; deleted: number };
+	retention: RetentionCounts;
 	prune: PruneCounts;
+}
+
+export interface RetentionCounts {
+	dates: number;
+	/** Refreshes archived from their snapshots (their run failed before its `publish` step). */
+	archived: number;
+	deleted: number;
 }
 
 export interface PruneCounts {
@@ -107,18 +120,25 @@ const LAST_DATES_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE}
 	SELECT type_id AS typeId, last_date AS lastDate FROM last`;
 
 /**
- * Per type of a region: days counted back from its latest history day (`last_date` included).
- * Days without trades are absent from ESI history, so the 30- and 7-day volumes are divided by 30
- * and 7, not by the number of rows; prices are the mean of the daily averages present in the window.
- * `CROSS JOIN` keeps the type list as the outer loop, so only each type's last 30 days are read.
+ * Per type of a region: windows counted back from the region's newest history day (included), so a
+ * type that stopped trading loses its volume (0 once its last trade is 30 days old). Days without
+ * trades are absent from ESI history, so the 30- and 7-day volumes are divided by 30 and 7, not by the
+ * number of rows; prices are the mean of the daily averages present in the window, or, when the type
+ * has no trade in it, of the same window counted back from the type's own latest day.
+ * `CROSS JOIN` keeps the type list as the outer loop, so only each type's last 30 days are read (the
+ * region's windows lie inside them).
  */
-const STATS_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE}
+const STATS_QUERY = `WITH RECURSIVE ${LAST_DATES_CTE},
+	region AS (SELECT MAX(last_date) AS newest FROM last)
 	SELECT h.type_id AS typeId, l.last_date AS lastDate,
-		SUM(h.volume) / 30.0 AS volume30,
-		TOTAL(CASE WHEN h.date > date(l.last_date, '-7 days') THEN h.volume END) / 7.0 AS volume7,
-		AVG(CASE WHEN h.date > date(l.last_date, '-5 days') THEN h.average END) AS price5,
-		AVG(h.average) AS price30
-	FROM last l CROSS JOIN esi_market_history h
+		TOTAL(CASE WHEN h.date > date(r.newest, '-30 days') THEN h.volume END) / 30.0 AS volume30,
+		TOTAL(CASE WHEN h.date > date(r.newest, '-7 days') THEN h.volume END) / 7.0 AS volume7,
+		COALESCE(
+			AVG(CASE WHEN h.date > date(r.newest, '-5 days') THEN h.average END),
+			AVG(CASE WHEN h.date > date(l.last_date, '-5 days') THEN h.average END)
+		) AS price5,
+		COALESCE(AVG(CASE WHEN h.date > date(r.newest, '-30 days') THEN h.average END), AVG(h.average)) AS price30
+	FROM last l CROSS JOIN region r CROSS JOIN esi_market_history h
 	WHERE h.region_id = ?1 AND h.type_id = l.type_id AND h.date > date(l.last_date, '-30 days')
 	GROUP BY h.type_id, l.last_date`;
 
@@ -276,8 +296,30 @@ class Side {
 }
 
 /**
- * Step `rollup-prices`: `price_daily` of `day` from its `price_snapshots` (per hub/type: average,
- * low, high and close = value of the latest snapshot of the day, number of samples).
+ * Step `rollup-days`: the days `rollup-prices` and `archive-verify` cover: the day before `date` and
+ * every earlier day after the newest `archive_manifest` date (left unverified by a run that failed or
+ * did not happen), from the oldest snapshot on and at most `SNAPSHOT_RETENTION_DAYS` back.
+ */
+export async function rollupDays(env: Env, date: string): Promise<string[]> {
+	const row = await env.HISTORY_DB.prepare(
+		`SELECT (SELECT MAX(date) FROM archive_manifest) AS verified,
+			(SELECT MIN(snapshot_at) FROM price_snapshots) AS oldest`
+	).first<{ verified: string | null; oldest: number | null }>();
+	const yesterday = addDays(date, -1);
+	let day = row?.oldest == null ? yesterday : utcDate(row.oldest);
+	const limit = addDays(date, -SNAPSHOT_RETENTION_DAYS);
+	if (day < limit) day = limit;
+	if (row?.verified != null && row.verified >= day) day = addDays(row.verified, 1);
+	const days: string[] = [];
+	for (; day < yesterday; day = addDays(day, 1)) days.push(day);
+	days.push(yesterday);
+	return days;
+}
+
+/**
+ * Step `rollup-prices` (each day of `rollup-days`): `price_daily` of `day` from its `price_snapshots`
+ * (per hub/type: average, low, high and close = value of the latest snapshot of the day, number of
+ * samples).
  * `price_snapshots` stores only changed pairs after the first refresh of a day, so each stored row
  * stands for every refresh of the day (distinct `snapshot_at` over all hubs) from its own time until
  * the pair's next row of the day, or until the day's last refresh: averages and samples weight rows by
@@ -390,21 +432,30 @@ export async function rollupIndices(
 	return { adjusted: adjusted!.results.length, costIndices: costs!.results.length };
 }
 
-/** Step `archive-verify`: counts `day`'s R2 price archives into `archive_manifest`. */
+/** The R2 price archives of `day`. */
+async function listArchive(env: Env, day: string): Promise<R2Object[]> {
+	const objects: R2Object[] = [];
+	let cursor: string | undefined;
+	do {
+		const page = await env.ARCHIVE.list({ prefix: PRICE_ARCHIVE_PREFIX(day), cursor });
+		objects.push(...page.objects);
+		cursor = page.truncated ? page.cursor : undefined;
+	} while (cursor);
+	return objects;
+}
+
+/**
+ * Step `archive-verify` (each day of `rollup-days`) and `retention`: counts `day`'s R2 price archives
+ * into `archive_manifest`.
+ */
 export async function verifyArchive(
 	env: Env,
 	day: string,
 	now: number
 ): Promise<{ objects: number; bytes: number }> {
-	let objects = 0;
-	let bytes = 0;
-	let cursor: string | undefined;
-	do {
-		const page = await env.ARCHIVE.list({ prefix: PRICE_ARCHIVE_PREFIX(day), cursor });
-		objects += page.objects.length;
-		bytes += page.objects.reduce((sum, o) => sum + o.size, 0);
-		cursor = page.truncated ? page.cursor : undefined;
-	} while (cursor);
+	const listed = await listArchive(env, day);
+	const objects = listed.length;
+	const bytes = listed.reduce((sum, o) => sum + o.size, 0);
 	await env.HISTORY_DB.prepare(
 		`INSERT INTO archive_manifest (date, object_count, bytes, verified_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT (date) DO UPDATE SET object_count = excluded.object_count, bytes = excluded.bytes,
@@ -416,43 +467,79 @@ export async function verifyArchive(
 }
 
 /**
- * Step `retention`: deletes the `price_snapshots` of every day older than 90 days that is rolled up
- * (`price_daily` rows) and fully archived in R2: `archive_manifest` counts at least one object per
- * refresh of that day (each refresh writes one archive in its final step, so a refresh that failed
- * before it has no copy and keeps the day). Change-only snapshots keep this rule: every refresh stores
- * at least the first-of-day or the changed rows, so the distinct `snapshot_at` of a day are its
- * refreshes. Deletes in 6-hour windows.
+ * Archives each refresh of `day` at `times` that has no R2 archive in `publishPrices`' format, rebuilt
+ * from `price_snapshots`: every pair's latest row of the day at or before the refresh, stamped with the
+ * refresh time. Returns how many it archived.
  */
-export async function applyRetention(env: Env, date: string): Promise<{ dates: number; deleted: number }> {
-	const oldest = await env.HISTORY_DB.prepare('SELECT MIN(snapshot_at) AS at FROM price_snapshots').first<{
-		at: number | null;
-	}>();
-	if (oldest?.at == null) return { dates: 0, deleted: 0 };
-	const due = await env.HISTORY_DB.prepare(
-		`SELECT m.date FROM archive_manifest m
-		WHERE m.date >= ?1 AND m.date < ?2 AND m.object_count > 0
-			AND EXISTS (SELECT 1 FROM price_daily p WHERE p.date = m.date)
-			AND m.object_count >= (
-				SELECT COUNT(DISTINCT s.snapshot_at) FROM price_snapshots s
-				WHERE s.snapshot_at >= unixepoch(m.date) * 1000 AND s.snapshot_at < (unixepoch(m.date) + 86400) * 1000
+async function archiveRefreshes(env: Env, day: string, times: readonly number[]): Promise<number> {
+	const keys = new Set((await listArchive(env, day)).map((o) => o.key));
+	const missing = times.filter((at) => !keys.has(PRICE_ARCHIVE_KEY(at)));
+	for (const at of missing) {
+		const { results } = await env.HISTORY_DB.prepare(
+			`SELECT ?2 AS snapshotAt, ${ARCHIVE_COLUMNS} FROM price_snapshots s
+			WHERE s.snapshot_at >= ?1 AND s.snapshot_at <= ?2 AND s.snapshot_at = (
+				SELECT MAX(q.snapshot_at) FROM price_snapshots q
+				WHERE q.hub_id = s.hub_id AND q.type_id = s.type_id AND q.snapshot_at <= ?2
 			)
-		ORDER BY m.date`
-	)
-		.bind(utcDate(oldest.at), addDays(date, -SNAPSHOT_RETENTION_DAYS))
-		.all<{ date: string }>();
+			ORDER BY hub_id, type_id`
+		)
+			.bind(dayStart(day), at)
+			.all();
+		await archivePrices(env, at, results);
+	}
+	return missing.length;
+}
+
+/**
+ * Step `retention`: deletes the `price_snapshots` of every day older than 90 days that is rolled up
+ * (`price_daily` rows), once every refresh of the day has its R2 archive. A refresh writes its archive
+ * in its final step, so one that failed before it has none: such refreshes are archived from the
+ * snapshots first (`archiveRefreshes`) and the day's `archive_manifest` row is recounted (a day no run
+ * verified gets its row here). Change-only snapshots keep this rule: every refresh stores at least the
+ * first-of-day or the changed rows, so the distinct `snapshot_at` of a day are its refreshes. Deletes
+ * in 6-hour windows.
+ */
+export async function applyRetention(env: Env, date: string, now: number): Promise<RetentionCounts> {
+	const cutoff = dayStart(addDays(date, -SNAPSHOT_RETENTION_DAYS));
 	const window = DAY_MS / 4;
-	let deleted = 0;
-	for (const { date: day } of due.results) {
-		for (let from = dayStart(day); from < dayStart(day) + DAY_MS; from += window) {
+	const counts: RetentionCounts = { dates: 0, archived: 0, deleted: 0 };
+	let from = 0;
+	for (;;) {
+		// The next day before the cutoff that still has snapshots (one index probe; empty days cost nothing).
+		const next = await env.HISTORY_DB.prepare(
+			'SELECT MIN(snapshot_at) AS at FROM price_snapshots WHERE snapshot_at >= ? AND snapshot_at < ?'
+		)
+			.bind(from, cutoff)
+			.first<{ at: number | null }>();
+		if (next?.at == null) return counts;
+		const day = utcDate(next.at);
+		const start = dayStart(day);
+		from = start + DAY_MS;
+		const rolledUp = await env.HISTORY_DB.prepare('SELECT 1 FROM price_daily WHERE date = ? LIMIT 1')
+			.bind(day)
+			.first();
+		if (rolledUp === null) continue;
+		const refreshes = await env.HISTORY_DB.prepare(
+			'SELECT DISTINCT snapshot_at AS at FROM price_snapshots WHERE snapshot_at >= ? AND snapshot_at < ?'
+		)
+			.bind(start, from)
+			.all<{ at: number }>();
+		counts.archived += await archiveRefreshes(
+			env,
+			day,
+			refreshes.results.map((r) => r.at)
+		);
+		await verifyArchive(env, day, now);
+		for (let at = start; at < from; at += window) {
 			const result = await env.HISTORY_DB.prepare(
 				'DELETE FROM price_snapshots WHERE snapshot_at >= ? AND snapshot_at < ?'
 			)
-				.bind(from, from + window)
+				.bind(at, at + window)
 				.run();
-			deleted += result.meta.changes;
+			counts.deleted += result.meta.changes;
 		}
+		counts.dates++;
 	}
-	return { dates: due.results.length, deleted };
 }
 
 /**
@@ -469,7 +556,10 @@ export async function pruneCoreTables(env: Env, now: number): Promise<PruneCount
 	return { sessions: sessions!.meta.changes, jobRuns: runs!.meta.changes };
 }
 
-/** Daily maintenance for `params.date`: instance `daily-<date>` (cron) or `daily-<date>-manual-<ms>`. */
+/**
+ * Daily maintenance for `params.date`: instance `daily-<date>` (cron), `daily-<date>-retry-<n>` (cron,
+ * after a failed run) or `daily-<date>-manual-<ms>`.
+ */
 export class DailyWorkflow extends WorkflowEntrypoint<Env, DailyParams> {
 	override async run(event: Readonly<WorkflowEvent<DailyParams>>, step: WorkflowStep): Promise<DailyResult> {
 		const { date } = event.payload;
@@ -480,10 +570,10 @@ export class DailyWorkflow extends WorkflowEntrypoint<Env, DailyParams> {
 		const steps = new StepTracker(env, step, runId);
 		try {
 			if (!isIsoDate(date)) throw new NonRetryableError(`invalid date ${JSON.stringify(date)}`);
-			const yesterday = addDays(date, -1);
 			const { regionIds } = await steps.do('plan', STEP_CONFIG, () => planDaily(env));
-			// plan + one history step per region + rollup-prices, rollup-indices, archive-verify, retention, prune
-			steps.total = 1 + regionIds.length + 5;
+			// plan + one history step per region + rollup-days, rollup-prices, rollup-indices, archive-verify,
+			// retention, prune
+			steps.total = 1 + regionIds.length + 6;
 			const history: HistoryCounts[] = [];
 			let historyRetried = 0;
 			for (const regionId of regionIds)
@@ -510,12 +600,24 @@ export class DailyWorkflow extends WorkflowEntrypoint<Env, DailyParams> {
 					counts.stats = retry.stats;
 				}
 			}
-			const priceDaily = await steps.do('rollup-prices', STEP_CONFIG, () => rollupPrices(env, yesterday));
+			// The days are a step result, so a replay rolls up the same days.
+			const days = await steps.do('rollup-days', STEP_CONFIG, () => rollupDays(env, date));
+			const priceDaily = await steps.do('rollup-prices', STEP_CONFIG, async () => {
+				let pairs = 0;
+				for (const day of days) pairs += await rollupPrices(env, day);
+				return pairs;
+			});
 			const indices = await steps.do('rollup-indices', STEP_CONFIG, () => rollupIndices(env, date));
-			const archive = await steps.do('archive-verify', STEP_CONFIG, () =>
-				verifyArchive(env, yesterday, Date.now())
-			);
-			const retention = await steps.do('retention', STEP_CONFIG, () => applyRetention(env, date));
+			const archive = await steps.do('archive-verify', STEP_CONFIG, async () => {
+				const total = { objects: 0, bytes: 0 };
+				for (const day of days) {
+					const { objects, bytes } = await verifyArchive(env, day, Date.now());
+					total.objects += objects;
+					total.bytes += bytes;
+				}
+				return total;
+			});
+			const retention = await steps.do('retention', STEP_CONFIG, () => applyRetention(env, date, Date.now()));
 			const prune = await steps.do('prune', STEP_CONFIG, () => pruneCoreTables(env, Date.now()));
 			const historyFailed = history.reduce((sum, h) => sum + h.failed, 0);
 			const result: DailyResult = {

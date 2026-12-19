@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { distributeRuns, splitIntoSlots } from '../src/formulas.ts';
 import {
 	FILL_TIERS,
+	PLAN_MAX_SLOTS,
 	planReactions,
-	suggestFill,
 	suggestFillPlan,
 	type PlanInput,
 	type PlanResult
@@ -133,6 +133,22 @@ describe('phases', () => {
 });
 
 describe('purchases and investment', () => {
+	it('has no initial investment while a formula to buy has no price', () => {
+		const prices = { ...jitaPrices };
+		delete prices[46205];
+		const given = input({
+			ctx: makeCtx({ outputPrices: priceBook({ jita: prices }) }),
+			targets: [{ blueprintTypeId: 46205, lines: 1 }]
+		});
+		const plan = planReactions(given);
+		expect(plan.formulasToBuy).toContainEqual({ blueprintTypeId: 46205, count: 1, unitPrice: null });
+		expect(plan.totals.initialInvestment).toBeNull();
+		expect(plan.startup.buy.initialInvestment).toBeNull();
+		// Owned, it is not bought: the investment is known again.
+		const owned = planReactions({ ...given, ownedFormulas: { 46205: 1 } });
+		expect(owned.totals.initialInvestment).toBeGreaterThan(0);
+	});
+
 	it('initial purchases cover every cycle up to the first steady one, minus stock', () => {
 		const base = planReactions(input({ targets: [{ blueprintTypeId: 46205, lines: 1 }] }));
 		const cobalt = base.purchasesPerCycle.find((p) => p.typeId === 16640)!;
@@ -150,7 +166,7 @@ describe('purchases and investment', () => {
 		expect(stocked.initialPurchases.find((p) => p.typeId === 16643)).toBeUndefined();
 		expect(stocked.purchasesPerCycle).toEqual(base.purchasesPerCycle);
 		expect(stocked.totals.recurringInvestment).toBe(base.totals.recurringInvestment);
-		expect(stocked.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment);
+		expect(stocked.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment!);
 		// Stock of bought types changes no schedule; Cadmium beyond the 2 × ⌈62 × 100 × 0.9736⌉ = 12,074 the
 		// two start-up cycles of Crystallite Alloy buy is unused, all the Cobalt is used.
 		const schedule = (plan: PlanResult) => plan.phases.map((p) => [p.cycle, p.label, p.blueprintTypeIds]);
@@ -248,7 +264,7 @@ describe('stock of built types feeds the earliest cycles', () => {
 		);
 		expect(plan.startup.buy.cycles).toBe(1);
 		expect(plan.unusedStock).toEqual([]);
-		expect(plan.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment);
+		expect(plan.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment!);
 		expectSameSteady(plan);
 	});
 
@@ -333,7 +349,7 @@ describe('stock of built types feeds the earliest cycles', () => {
 		expect([reaction(plan, 46235).firstCycle, reaction(plan, 46251).firstCycle]).toEqual([2, 2]);
 		expect(plan.unusedStock).toEqual([]);
 		expect(plan.totals.profitPerCycle).toBe(before.totals.profitPerCycle);
-		expect(plan.totals.initialInvestment).toBeLessThan(before.totals.initialInvestment);
+		expect(plan.totals.initialInvestment).toBeLessThan(before.totals.initialInvestment!);
 	});
 });
 
@@ -462,10 +478,10 @@ describe('slot limits', () => {
 		).not.toContain('SLOTS_EXCEEDED');
 	});
 
-	it('suggestFill adds profitable lines without exceeding the slots', () => {
+	it('suggestFillPlan adds profitable lines without exceeding the slots', () => {
 		for (const totalSlots of [1, 5, 20]) {
 			const base = input({ totalSlots });
-			const targets = suggestFill(base);
+			const targets = suggestFillPlan(base).targets;
 			const plan = planReactions({ ...base, targets });
 			expect(plan.slotsUsed).toBeLessThanOrEqual(totalSlots);
 			expect(targets.length).toBeGreaterThan(0);
@@ -473,10 +489,10 @@ describe('slot limits', () => {
 		}
 	});
 
-	it('suggestFill returns the user targets unchanged, without auto targets, when they exceed the slots', () => {
+	it('suggestFillPlan returns the user targets unchanged, without auto targets, when they exceed the slots', () => {
 		const user = { blueprintTypeId: 46205, lines: 1 };
 		const base = input({ totalSlots: 2, targets: [user, { blueprintTypeId: 46167, lines: 1, auto: true }] });
-		expect(suggestFill(base)).toEqual([user]);
+		expect(suggestFillPlan(base).targets).toEqual([user]);
 	});
 });
 
@@ -548,20 +564,28 @@ describe('quantity targets', () => {
 		expect(plan.outputsPerCycle[0]).toMatchObject({ typeId: 16659, quantity: 1_000_000 });
 	});
 
+	it('clamps a huge quantity to PLAN_MAX_SLOTS slots and still reports the request', () => {
+		const plan = planReactions(
+			input({ totalSlots: 1e9, targets: [{ blueprintTypeId: 46205, lines: 0, quantity: 1e12 }] })
+		);
+		expect(reaction(plan, 46205).slots).toBeLessThanOrEqual(PLAN_MAX_SLOTS);
+		expect(plan.outputsPerCycle.find((o) => o.typeId === 16670)).toMatchObject({ requested: 1e12 });
+	});
+
 	it('skips non-positive quantities', () => {
 		const plan = planReactions(input({ targets: [{ blueprintTypeId: 46205, lines: 2, quantity: 0 }] }));
 		expect(plan.reactions).toEqual([]);
 	});
 });
 
-describe('suggestFill options', () => {
+describe('suggestFillPlan options', () => {
 	const products = (volume: number) =>
 		Object.fromEntries(makeCtx().dataset.reactions.map((r) => [r.product.typeId, volume]));
 
 	it('without options behaves as before (best full chain repeated while it fits)', () => {
 		const base = input({ totalSlots: 150 });
-		expect(suggestFill(base)).toEqual(suggestFill(base, {}));
-		expect(suggestFill(base)).toEqual([{ blueprintTypeId: 46157, lines: 150, auto: true }]);
+		expect(suggestFillPlan(base).targets).toEqual(suggestFillPlan(base, {}).targets);
+		expect(suggestFillPlan(base).targets).toEqual([{ blueprintTypeId: 46157, lines: 150, auto: true }]);
 		expect(suggestFillPlan(base)).toEqual({
 			targets: [{ blueprintTypeId: 46157, lines: 150, auto: true }],
 			buyInsteadOfBuild: []
@@ -570,7 +594,7 @@ describe('suggestFill options', () => {
 
 	it('caps each product at a share of its daily volume and spreads lines across products', () => {
 		const base = input({ totalSlots: 150, dailyVolumes: products(1_000_000) });
-		const targets = suggestFill(base, { maxVolumeSharePct: 10 });
+		const targets = suggestFillPlan(base, { maxVolumeSharePct: 10 }).targets;
 		const plan = planReactions({ ...base, targets });
 		expect(targets.length).toBeGreaterThan(3);
 		expect(plan.slotsUsed).toBeLessThanOrEqual(150);
@@ -582,21 +606,23 @@ describe('suggestFill options', () => {
 	});
 
 	it('gives products without volume data at most one line', () => {
-		const targets = suggestFill(input({ totalSlots: 150 }), { maxVolumeSharePct: 10 });
+		const targets = suggestFillPlan(input({ totalSlots: 150 }), { maxVolumeSharePct: 10 }).targets;
 		expect(targets.length).toBeGreaterThan(1);
 		expect(targets.every((t) => t.lines === 1)).toBe(true);
-		const existing = suggestFill(
+		const existing = suggestFillPlan(
 			input({ totalSlots: 150, targets: [{ blueprintTypeId: 46157, lines: 1 }] }),
 			{
 				maxVolumeSharePct: 10
 			}
-		);
+		).targets;
 		expect(existing.find((t) => t.blueprintTypeId === 46157)).toEqual({ blueprintTypeId: 46157, lines: 1 });
 	});
 
 	it('only adds lines of and tops up allowed reactions', () => {
 		const tierOf = (id: number) => makeCtx().dataset.reactions.find((r) => r.blueprintTypeId === id)!.tier;
-		const targets = suggestFill(input({ totalSlots: 20 }), { allowed: (r) => r.tier === 'composite' });
+		const targets = suggestFillPlan(input({ totalSlots: 20 }), {
+			allowed: (r) => r.tier === 'composite'
+		}).targets;
 		const tiers = targets.map((t) => tierOf(t.blueprintTypeId));
 		expect(tiers.length).toBeGreaterThan(0);
 		expect(new Set(tiers)).toEqual(new Set(['composite']));
@@ -607,12 +633,12 @@ describe('suggestFill options', () => {
 		});
 		const toppedTiers = (t: PlanInput['targets']) =>
 			new Set(t.filter((x) => x.auto).map((x) => tierOf(x.blueprintTypeId)));
-		expect(toppedTiers(suggestFill(partial, { allowed: (r) => r.tier === 'composite' }))).toEqual(
+		expect(toppedTiers(suggestFillPlan(partial, { allowed: (r) => r.tier === 'composite' }).targets)).toEqual(
 			new Set(['composite'])
 		);
 		// The default tiers include intermediates.
 		expect(FILL_TIERS).toContain('intermediate');
-		expect(toppedTiers(suggestFill(partial))).toEqual(new Set(['composite', 'intermediate']));
+		expect(toppedTiers(suggestFillPlan(partial).targets)).toEqual(new Set(['composite', 'intermediate']));
 	});
 
 	it('buyIntermediates ranks by buy-inputs profit and buys the added reactions’ intermediates', () => {
@@ -628,7 +654,7 @@ describe('suggestFill options', () => {
 	it('tops up a quantity target, then adds lines to a separate auto entry', () => {
 		const quantity = { blueprintTypeId: 46157, lines: 0, quantity: 160 };
 		const lines = { blueprintTypeId: 46157, lines: 1 };
-		const targets = suggestFill(input({ totalSlots: 46, targets: [quantity, lines] }));
+		const targets = suggestFillPlan(input({ totalSlots: 46, targets: [quantity, lines] })).targets;
 		// The user's 1 run + 1 line (126 runs) fill 2 slots of 126 runs: 125 idle runs × 160 units; then 44
 		// whole lines in the free slots.
 		expect(targets).toEqual([
@@ -652,7 +678,7 @@ describe('auto-fill top-ups', () => {
 		const base = full();
 		const before = planReactions(base);
 		expect(before.slotsUsed).toBe(3);
-		const targets = suggestFill(base);
+		const targets = suggestFillPlan(base).targets;
 		const after = planReactions({ ...base, targets });
 		expect(targets[0]).toEqual(user);
 		// 126 − 100 idle runs × 10,000 units.
@@ -670,7 +696,7 @@ describe('auto-fill top-ups', () => {
 
 	it('tops up a partial intermediate slot and sells its product', () => {
 		const base = full();
-		const targets = suggestFill(base);
+		const targets = suggestFillPlan(base).targets;
 		// The topped-up 126-run job needs 12,268 Carbon Polymers = 62 runs (61.34 rounded up): 64 idle
 		// runs × 200 units.
 		expect(autoOf(targets, 46167)).toEqual({
@@ -687,7 +713,7 @@ describe('auto-fill top-ups', () => {
 		// Crystalline Carbonide sold for 1 ISK: more runs only cost more.
 		const prices = priceBook({ jita: { ...jitaPrices, 16670: { buy: 1, sell: 1 } } });
 		const base = full({ ctx: makeCtx({ outputPrices: prices }) });
-		const targets = suggestFill(base);
+		const targets = suggestFillPlan(base).targets;
 		expect(autoOf(targets, 46205)).toBeUndefined();
 		expect(planReactions({ ...base, targets }).totals.profitPerCycle!).toBeGreaterThan(
 			planReactions(base).totals.profitPerCycle!
@@ -700,7 +726,7 @@ describe('auto-fill top-ups', () => {
 		const target = { blueprintTypeId: 46205, lines: 0, quantity: 2_530_000 };
 		const base = input({ totalSlots: 5, targets: [target] });
 		expect(planReactions(base).slotsUsed).toBe(5);
-		const targets = suggestFill(base);
+		const targets = suggestFillPlan(base).targets;
 		const plan = planReactions({ ...base, targets });
 		const topUp = autoOf(targets, 46205)!;
 		expect(plan.slotsUsed).toBe(5);
@@ -719,21 +745,21 @@ describe('auto-fill top-ups', () => {
 	it('keeps the volume cap', () => {
 		// 1,000,000 a cycle = 142,857 a day = 9.5 % of 1.5 M; topped up to 1,260,000: 12 %.
 		const base = full({ dailyVolumes: { 16670: 1_500_000 } });
-		expect(autoOf(suggestFill(base), 46205)).toBeDefined();
-		expect(autoOf(suggestFill(base, { maxVolumeSharePct: 10 }), 46205)).toBeUndefined();
+		expect(autoOf(suggestFillPlan(base).targets, 46205)).toBeDefined();
+		expect(autoOf(suggestFillPlan(base, { maxVolumeSharePct: 10 }).targets, 46205)).toBeUndefined();
 	});
 
 	it('is idempotent and keeps auto lines apart from user lines', () => {
 		const userLines = { blueprintTypeId: 46157, lines: 1 };
 		const base = input({ totalSlots: 45, targets: [user, userLines] });
-		const first = suggestFill(base);
+		const first = suggestFillPlan(base).targets;
 		expect(first.slice(0, 2)).toEqual([user, userLines]);
 		expect(
 			first.find((t) => t.auto && t.blueprintTypeId === 46157 && t.quantity === undefined)?.lines
 		).toBeGreaterThan(0);
 		const kinds = first.filter((t) => t.auto).map((t) => `${t.blueprintTypeId}:${t.quantity === undefined}`);
 		expect(new Set(kinds).size).toBe(kinds.length);
-		expect(suggestFill({ ...base, targets: first })).toEqual(first);
+		expect(suggestFillPlan({ ...base, targets: first }).targets).toEqual(first);
 	});
 });
 

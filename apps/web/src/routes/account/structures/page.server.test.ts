@@ -257,6 +257,17 @@ describe('search', () => {
 		expect(short).toMatchObject({ status: 400, data: { search: { error: 'Type at least 3 characters.' } } });
 	});
 
+	it('reports a failed structure lookup instead of answering no results', async () => {
+		const { env, user } = await account();
+		const answers = {
+			search: [5, 6],
+			structures: { 5: { name: 'Market 5', solarSystemId: 30000144 }, 6: 400 }
+		};
+		expect(await search(env, user, { characterId: '90000001', q: 'Market' }, answers).result).toMatchObject({
+			data: { search: { error: 'EVE Online answered HTTP 400. Try again later.' } }
+		});
+	});
+
 	it('names systems missing from D1 through public ESI', async () => {
 		const { env, user } = await account();
 		const { result } = search(
@@ -420,6 +431,17 @@ describe('add', () => {
 				last_error: null
 			})
 		]);
+	});
+
+	it('adds a hub an admin disabled but keeps it disabled and says so', async () => {
+		const { env, user } = await account();
+		insertStructureHub(env.DB, { structureId: STRUCTURE, name: 'Old Name', enabled: false });
+		expect((await add(env, user, PERIMETER_MARKET).result).data).toEqual({
+			notice:
+				'Perimeter - Tranquility Trading Tower added. An admin has disabled this market; its prices are not refreshed.'
+		});
+		expect(env.DB.rows('SELECT user_id FROM structure_links')).toEqual([{ user_id: 'u1' }]);
+		expect(hubs(env)).toEqual([expect.objectContaining({ hub_id: HUB, enabled: 0, last_error: null })]);
 	});
 
 	it('refuses other accounts’ characters, duplicates and characters without the feature', async () => {

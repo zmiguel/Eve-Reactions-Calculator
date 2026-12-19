@@ -1,12 +1,11 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { characters, getCoreDb, inventorySourceReaders, inventorySources } from '@reactions/db';
+import { getCoreDb, inventorySources, jsonInsertSql } from '@reactions/db';
 import { trackedTypeIds } from '@reactions/engine';
 import {
 	collectWalletTransactions,
 	ERROR_INTERNAL,
-	fetchAffiliations,
 	fetchCharacterBlueprints,
 	fetchCharacterContractItems,
 	fetchCharacterContracts,
@@ -31,9 +30,7 @@ import {
 	lookUpFacility,
 	parseJaniceCodes,
 	MANUFACTURING_ACTIVITY_ID,
-	REACTION_ACTIVITY_IDS,
-	TOKEN_ERROR_REVOKED,
-	userFacingError
+	REACTION_ACTIVITY_IDS
 } from '@reactions/eve';
 import type {
 	Blueprint,
@@ -46,7 +43,7 @@ import type {
 	WalletJournalEntry,
 	WalletTransaction
 } from '@reactions/eve';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
 	ESI_CONCURRENCY,
 	FACILITY_RECHECK_DAYS,
@@ -61,17 +58,32 @@ import {
 	TRACKING_RUN_STALE_MINUTES,
 	TRACKING_TX_MAX_PAGES
 } from '../config.ts';
-import { writeAffiliations } from '../cron/affiliations.ts';
+import { DAY_MS, HOUR_MS } from '../dates.ts';
 import { esiClient, httpFetch, userAgent } from '../http.ts';
 import { errorMessage } from '../jobs.ts';
 import { forEachConcurrent } from '../pool.ts';
-import { markLedgerDirty, rebuildLedger } from '../ledger.ts';
-import { jsonInsertSql } from '../prices.ts';
+import { markLedgerDirty, publishedDataset, rebuildLedger } from '../ledger.ts';
 import { StepTracker } from '../progress.ts';
-import { refreshCharacterToken, withRunTokens } from '../tokens.ts';
-import type { AccessTokenResult, StoredToken } from '../tokens.ts';
-import { claimTrackingSource, dueStreams, failTrackingSync, trackingStreamNames } from '../tracking.ts';
-import { publishedDataset } from './inventory-sync.ts';
+import {
+	accessToken,
+	corporationReaders,
+	esiFailure,
+	jsonChunks,
+	loadReader,
+	readerToken,
+	requestFresh,
+	storeRequestExpiry,
+	syncFailureMessage
+} from '../sync.ts';
+import type { Reader } from '../sync.ts';
+import { withRunTokens } from '../tokens.ts';
+import {
+	claimTrackingSource,
+	dueStreams,
+	failTrackingSync,
+	STALE_TRACKING_ERROR,
+	trackingStreamNames
+} from '../tracking.ts';
 
 export interface TrackingSyncParams {
 	sourceId: number;
@@ -137,22 +149,6 @@ interface TrackingSource {
 	walletDivisionsJson: string | null;
 }
 
-/** A character that may read a connection (`characters` columns of the token). */
-interface Reader extends StoredToken {
-	name: string;
-	scopes: string;
-	tokenStatus: string;
-}
-
-const READER_COLUMNS = {
-	characterId: characters.characterId,
-	name: characters.name,
-	scopes: characters.scopes,
-	refreshTokenEnc: characters.refreshTokenEnc,
-	ssoClientId: characters.ssoClientId,
-	tokenStatus: characters.tokenStatus
-};
-
 /** Contract states after which the items changed hands. */
 const FINISHED_CONTRACT: Record<string, true> = {
 	finished: true,
@@ -197,11 +193,10 @@ const CONSUMING_BLUEPRINTS_SQL = `SELECT blueprint_type_id FROM manufacturing_bl
 export const BLUEPRINTS_STREAM = 'blueprints';
 
 /**
- * `tracking_streams` rows that only keep the `Expires` of a request of the sync (never a stream line,
- * never make a connection due): `/corporations/{id}/divisions` and the readers' `/characters/affiliation`.
+ * `tracking_streams` row that only keeps the `Expires` of `/corporations/{id}/divisions` (never a stream
+ * line, never makes a connection due); see also `AFFILIATIONS_REQUEST`.
  */
 export const DIVISIONS_REQUEST = 'divisions';
-export const AFFILIATIONS_REQUEST = 'affiliations';
 
 /** Statuses of a job whose blueprint is still installed (readable from the owner's blueprints). */
 const RUNNING_JOB_STATUSES = "('active', 'paused', 'ready')";
@@ -305,6 +300,27 @@ const STREAM_ERROR_SQL = `
 	WHERE source_id = ?1 AND tracking_run_id = ?3 AND tracking_status = 'running'
 	ON CONFLICT (source_id, stream) DO UPDATE SET status = 'error', last_error = excluded.last_error`;
 
+/**
+ * Flags user `?1`'s ledger when the statement before it in the batch changed rows (`changes()`: rows of
+ * the connection's last completed INSERT, UPDATE or DELETE).
+ */
+const LEDGER_DIRTY_IF_CHANGED_SQL = `
+	INSERT INTO ledger_state (user_id, dirty) SELECT ?1, 1 WHERE changes() > 0
+	ON CONFLICT (user_id) DO UPDATE SET dirty = 1 WHERE ledger_state.dirty <> 1`;
+
+/**
+ * Runs `writes` of rows the ledger reads in one batch, each followed by `LEDGER_DIRTY_IF_CHANGED_SQL`: a
+ * write that changed rows flags the ledger in its own transaction, so a step retried after its rows were
+ * stored (changing nothing then) still leads to a rebuild. The rows the writes inserted or changed.
+ */
+async function writeLedgerRows(env: Env, userId: string, writes: D1PreparedStatement[]): Promise<number> {
+	if (writes.length === 0) return 0;
+	const results = await env.DB.batch(
+		writes.flatMap((write) => [write, env.DB.prepare(LEDGER_DIRTY_IF_CHANGED_SQL).bind(userId)])
+	);
+	return results.reduce((sum, r, i) => (i % 2 === 0 ? sum + r.meta.changes : sum), 0);
+}
+
 function loadSource(env: Env, sourceId: number): Promise<TrackingSource | undefined> {
 	return getCoreDb(env.DB)
 		.select({
@@ -322,17 +338,6 @@ function loadSource(env: Env, sourceId: number): Promise<TrackingSource | undefi
 		.get();
 }
 
-/** Character `characterId` of the connection's account; any other character stops the run. */
-async function loadReader(env: Env, source: TrackingSource, characterId: number): Promise<Reader> {
-	const reader = await getCoreDb(env.DB)
-		.select(READER_COLUMNS)
-		.from(characters)
-		.where(and(eq(characters.characterId, characterId), eq(characters.userId, source.userId)))
-		.get();
-	if (!reader) throw new NonRetryableError(`reading character ${characterId} was removed`);
-	return reader;
-}
-
 /** The connection while run `runId` holds it; a removed or superseded connection stops the run. */
 async function ownedSource(env: Env, sourceId: number, runId: string): Promise<TrackingSource> {
 	const source = await loadSource(env, sourceId);
@@ -340,23 +345,6 @@ async function ownedSource(env: Env, sourceId: number, runId: string): Promise<T
 	if (source.runId !== runId)
 		throw new NonRetryableError(`tracking connection ${sourceId} is synced by ${source.runId} now`);
 	return source;
-}
-
-/** User-facing failure of an ESI request a step gives up on (`what`: e.g. `wallet journal page 2`). */
-const esiFailure = (status: number, what: string) =>
-	`ESI answered HTTP ${status} for ${what}; the next sync tries again.`;
-
-/** The sentences steps throw on purpose, found in an error message that may wrap them. */
-const SYNC_FAILURE =
-	/ESI answered HTTP \d{3} for [a-z0-9 ]+; the next sync tries again\.|No character can read .+|EVE Online (?:did not answer|answered HTTP \d{3}); it will be retried\./;
-
-/** `last_error` of a failed sync or stream: a sentence a step threw on purpose, else a generic one (cause logged). */
-function syncFailureMessage(error: unknown): string {
-	const message = error instanceof Error ? error.message : String(error);
-	const sentence = SYNC_FAILURE.exec(message)?.[0];
-	if (sentence) return userFacingError(sentence);
-	console.error(`[tracking] sync failed: ${errorMessage(error)}`);
-	return ERROR_INTERNAL;
 }
 
 /** Records how run `runId` ended on the connection. */
@@ -375,32 +363,9 @@ async function endSync(
 		.run();
 }
 
-/** A fresh access token of `reader`; a character already `token_status <> 'ok'` is invalid without asking SSO. */
-function readerToken(env: Env, reader: Reader, runId: string): Promise<AccessTokenResult> {
-	if (reader.tokenStatus === 'ok') return refreshCharacterToken(env, reader, runId);
-	return Promise.resolve({ ok: false, invalid: true, message: TOKEN_ERROR_REVOKED });
-}
-
 /**
- * A fresh access token of the reading character. A token that can no longer be refreshed ends the
- * sync as `error` with the token sentence (`NonRetryableError`); other refresh failures throw so the
- * step retries.
- */
-async function accessToken(env: Env, source: TrackingSource, reader: Reader, runId: string): Promise<string> {
-	const token = await readerToken(env, reader, runId);
-	if (token.ok) return token.accessToken;
-	if (!token.invalid) throw new Error(token.message);
-	const message = `${reader.name}: ${token.message}`;
-	await endSync(env, source, runId, 'error', message);
-	throw new NonRetryableError(message);
-}
-
-/**
- * The corporation reader: the preferred reader, then the pool (`inventory_source_readers`, only
- * characters of the connection's account) in the order they were added; the first with Corporation
- * profit tracking, still in the corporation and a working token. Membership comes from one bulk
- * affiliation lookup, not asked again before its `Expires` (the `AFFILIATIONS_REQUEST` row): until
- * then the stored `characters.corporation_id` is used. None: `denied` with every reason, or a thrown
+ * The corporation reader: the first of the pool (`corporationReaders`) with Corporation profit
+ * tracking, still in the corporation and a working token. None: `denied` with every reason, or a thrown
  * error (step retried) when a token refresh failed for a reason other than an invalid token.
  */
 async function pickCorporationReader(
@@ -409,48 +374,7 @@ async function pickCorporationReader(
 	runId: string,
 	now: number
 ): Promise<{ reader: Reader; notes: string[] } | TrackingSyncEnded> {
-	const pool = await getCoreDb(env.DB)
-		.select({ ...READER_COLUMNS, corporationId: characters.corporationId })
-		.from(inventorySourceReaders)
-		.innerJoin(characters, eq(characters.characterId, inventorySourceReaders.characterId))
-		.where(and(eq(inventorySourceReaders.sourceId, source.sourceId), eq(characters.userId, source.userId)))
-		.orderBy(
-			sql`${characters.characterId} = ${source.characterId} DESC`,
-			asc(inventorySourceReaders.createdAt),
-			asc(characters.characterId)
-		)
-		.all();
-	const notes: string[] = [];
-	if (pool.length === 0) notes.push('no character is set to read it');
-	const readers = pool.filter((c) => {
-		if (hasFeature(c.scopes, 'corp_tracking')) return true;
-		notes.push(`${c.name} has not allowed Corporation profit tracking`);
-		return false;
-	});
-	const members = new Set<number>();
-	if (readers.length > 0 && (await requestFresh(env, source.sourceId, AFFILIATIONS_REQUEST, now))) {
-		for (const r of readers) if (r.corporationId === source.ownerId) members.add(r.characterId);
-	} else if (readers.length > 0) {
-		const affiliations = await fetchAffiliations(
-			esiClient(env),
-			readers.map((r) => r.characterId)
-		);
-		const refused = affiliations.failedChunks[0];
-		if (refused) throw new Error(esiFailure(refused.status, 'the corporation lookup'));
-		await writeAffiliations(
-			env,
-			affiliations.items.map((a) => ({
-				id: a.characterId,
-				c: a.corporationId,
-				cn: a.corporationId === source.ownerId ? source.ownerName : null,
-				a: a.allianceId,
-				an: null
-			})),
-			now
-		);
-		await storeRequestExpiry(env, source, AFFILIATIONS_REQUEST, affiliations.expiresAt, now);
-		for (const a of affiliations.items) if (a.corporationId === source.ownerId) members.add(a.characterId);
-	}
+	const { readers, members, notes } = await corporationReaders(env, source, 'corp_tracking', now);
 	let retry = false;
 	for (const reader of readers) {
 		if (!members.has(reader.characterId)) {
@@ -544,10 +468,19 @@ type StreamFetch =
 	  }
 	| (EsiFailure & { label: string });
 
-/** Runs insert `sql` with `rows` as its one JSON parameter; the rows it inserted or changed. */
-async function storeRows(env: Env, sql: string, rows: readonly unknown[]): Promise<number> {
-	if (rows.length === 0) return 0;
-	return (await env.DB.prepare(sql).bind(JSON.stringify(rows)).run()).meta.changes;
+/** Rows per statement of `storeRows`: D1 caps the one JSON parameter carrying them at 2 MB. */
+const STORE_ROWS_PER_STATEMENT = 2_000;
+
+/**
+ * Runs insert `sql` over user `userId`'s `rows` in one batch (`writeLedgerRows`), `STORE_ROWS_PER_STATEMENT`
+ * per statement (its one JSON parameter); the rows it inserted or changed.
+ */
+function storeRows(env: Env, userId: string, sql: string, rows: readonly unknown[]): Promise<number> {
+	return writeLedgerRows(
+		env,
+		userId,
+		jsonChunks(rows, STORE_ROWS_PER_STATEMENT).map((json) => env.DB.prepare(sql).bind(json))
+	);
 }
 
 interface StreamContext {
@@ -651,7 +584,7 @@ async function syncJobs({ env, client, source, token }: StreamContext): Promise<
 			j.endDate,
 			j.completedDate
 		]);
-	const changes = await storeRows(env, JOBS_SQL, rows);
+	const changes = await storeRows(env, source.userId, JOBS_SQL, rows);
 	return { ok: true, rows: rows.length, changes, expiresAt: res.expiresAt, cursor: null };
 }
 
@@ -679,10 +612,9 @@ async function syncBlueprints({ env, client, source, token, wanted }: StreamCont
 		if (page >= res.pages) break;
 	}
 	if (found.length === 0) return { ok: true, rows: 0, changes: 0, expiresAt, cursor: null };
-	const updated = await env.DB.prepare(BLUEPRINT_ME_SQL)
-		.bind(source.userId, source.sourceId, JSON.stringify(found))
-		.run();
-	const changes = updated.meta.changes;
+	const changes = await writeLedgerRows(env, source.userId, [
+		env.DB.prepare(BLUEPRINT_ME_SQL).bind(source.userId, source.sourceId, JSON.stringify(found))
+	]);
 	return { ok: true, rows: changes, changes, expiresAt, cursor: null };
 }
 
@@ -721,7 +653,7 @@ async function syncTransactions({
 			t.journalRefId,
 			t.isPersonal
 		]);
-	const changes = await storeRows(env, TRANSACTIONS_SQL, rows);
+	const changes = await storeRows(env, source.userId, TRANSACTIONS_SQL, rows);
 	// A walk cut off by the page cap keeps the cursor: once page 1 expires the next run walks again from
 	// the newest row (stored rows are ignored), so no gap is left below the cut.
 	if (!walk.complete) return { ok: true, rows: rows.length, changes, expiresAt: walk.expiresAt, cursor };
@@ -777,7 +709,7 @@ async function syncJournal({
 		e.contextId,
 		e.contextIdType
 	]);
-	const changes = await storeRows(env, JOURNAL_SQL, rows);
+	const changes = await storeRows(env, source.userId, JOURNAL_SQL, rows);
 	// Cut off by the page cap: cursor kept, asked again once the pages expire (see `syncTransactions`).
 	if (!complete) return { ok: true, rows: rows.length, changes, expiresAt, cursor };
 	return { ok: true, rows: rows.length, changes, expiresAt, cursor: newest > 0 ? newest : cursor };
@@ -814,7 +746,7 @@ async function syncOrders({ env, client, source, token }: StreamContext): Promis
 			corporation ? o.walletDivision : null,
 			o.state
 		]);
-	const changes = await storeRows(env, ORDERS_SQL, rows);
+	const changes = await storeRows(env, source.userId, ORDERS_SQL, rows);
 	return {
 		ok: true,
 		rows: rows.length,
@@ -856,11 +788,7 @@ async function syncContracts({ env, client, source, token }: StreamContext): Pro
 		const items = corporation
 			? await fetchCorporationContractItems(client, source.ownerId, c.contractId, token)
 			: await fetchCharacterContractItems(client, source.ownerId, c.contractId, token);
-		if (!items.ok) {
-			// Contracts stored before this one are kept; a retried step stores nothing new for them.
-			if (changes > 0) await markLedgerDirty(env, source.userId);
-			return failed(items, 'contract items');
-		}
+		if (!items.ok) return failed(items, 'contract items');
 		const itemRows = items.items.map((i: ContractItem) => [
 			source.userId,
 			c.contractId,
@@ -869,7 +797,7 @@ async function syncContracts({ env, client, source, token }: StreamContext): Pro
 			i.quantity,
 			i.isIncluded
 		]);
-		const written = await env.DB.batch([
+		changes += await writeLedgerRows(env, source.userId, [
 			env.DB.prepare(CONTRACT_SQL).bind(
 				source.userId,
 				c.contractId,
@@ -891,7 +819,6 @@ async function syncContracts({ env, client, source, token }: StreamContext): Pro
 			),
 			env.DB.prepare(CONTRACT_ITEMS_SQL).bind(JSON.stringify(itemRows))
 		]);
-		changes += written.reduce((sum, r) => sum + r.meta.changes, 0);
 	}
 	return { ok: true, rows: batch.length, changes, expiresAt: list.expiresAt, cursor: null };
 }
@@ -943,7 +870,7 @@ export async function syncTrackingStream(
 		return null;
 	}
 	const reader = await loadReader(env, source, readerId);
-	const token = await accessToken(env, source, reader, runId);
+	const token = await accessToken(env, source, reader, runId, 'tracking');
 	const [, row] = await env.DB.batch<{ cursor: number | null }>([
 		env.DB.prepare(
 			'INSERT OR IGNORE INTO tracking_streams (source_id, stream, user_id) VALUES (?, ?, ?)'
@@ -1009,9 +936,6 @@ const JANICE_FAILED_SQL = `
 	WHERE user_id = ?1 AND janice_code = ?2
 		AND (janice_json IS NULL OR json_extract(janice_json, '$.retryAt') IS NOT NULL)`;
 
-const HOUR_MS = 3_600_000;
-const DAY_MS = 86_400_000;
-
 /**
  * Failure state after one more failed appraisal: tried again after `JANICE_RETRY_MIN_HOURS`, doubled
  * per failure in a row up to `JANICE_RETRY_MAX_DAYS`.
@@ -1064,11 +988,11 @@ export async function fetchTrackingJanice(
 				.run();
 			continue;
 		}
-		await env.DB.prepare(
-			'UPDATE tracked_contracts SET janice_json = ?3 WHERE user_id = ?1 AND janice_code = ?2'
-		)
-			.bind(source.userId, code, JSON.stringify(res.appraisal))
-			.run();
+		await writeLedgerRows(env, source.userId, [
+			env.DB.prepare(
+				'UPDATE tracked_contracts SET janice_json = ?3 WHERE user_id = ?1 AND janice_code = ?2'
+			).bind(source.userId, code, JSON.stringify(res.appraisal))
+		]);
 		counts.fetched++;
 	}
 	if (counts.failed > 0)
@@ -1076,34 +1000,6 @@ export async function fetchTrackingJanice(
 			`[tracking] ${counts.failed} Janice appraisals of connection ${sourceId} failed (status ${[...statuses].join(', ')})`
 		);
 	return counts;
-}
-
-/** Stores the `Expires` of request row `name` of the connection (see `DIVISIONS_REQUEST`). */
-async function storeRequestExpiry(
-	env: Env,
-	source: TrackingSource,
-	name: string,
-	expiresAt: number | null,
-	now: number
-): Promise<void> {
-	await env.DB.prepare(
-		`INSERT INTO tracking_streams (source_id, stream, user_id, status, expires_at, last_synced_at)
-		VALUES (?1, ?2, ?3, 'ok', ?4, ?5)
-		ON CONFLICT (source_id, stream) DO UPDATE SET expires_at = excluded.expires_at,
-			last_synced_at = excluded.last_synced_at`
-	)
-		.bind(source.sourceId, name, source.userId, expiresAt, now)
-		.run();
-}
-
-/** True while request row `name` of the connection has an `Expires` after `now`. */
-async function requestFresh(env: Env, sourceId: number, name: string, now: number): Promise<boolean> {
-	const row = await env.DB.prepare(
-		'SELECT expires_at FROM tracking_streams WHERE source_id = ? AND stream = ?'
-	)
-		.bind(sourceId, name)
-		.first<{ expires_at: number | null }>();
-	return row?.expires_at != null && row.expires_at > now;
 }
 
 /**
@@ -1121,7 +1017,7 @@ export async function nameTrackingWallets(
 	const source = await ownedSource(env, sourceId, runId);
 	if (await requestFresh(env, sourceId, DIVISIONS_REQUEST, now)) return { named: null };
 	const reader = await loadReader(env, source, readerId);
-	const token = await accessToken(env, source, reader, runId);
+	const token = await accessToken(env, source, reader, runId, 'tracking');
 	const res = await esiClient(env).get<{ wallet?: { division?: number; name?: string }[] }>(
 		`/corporations/${source.ownerId}/divisions`,
 		{ accessToken: token }
@@ -1228,11 +1124,11 @@ export async function lookUpTrackingFacilities(
 		});
 		if (found.ok) {
 			counts.found++;
-			await env.DB.prepare(
-				`UPDATE tracked_facilities SET kind = ?3, name = ?4, system_id = ?5, type_id = ?6, checked_at = ?7,
-					next_check_at = ?8 WHERE user_id = ?1 AND facility_id = ?2`
-			)
-				.bind(
+			await writeLedgerRows(env, source.userId, [
+				env.DB.prepare(
+					`UPDATE tracked_facilities SET kind = ?3, name = ?4, system_id = ?5, type_id = ?6, checked_at = ?7,
+						next_check_at = ?8 WHERE user_id = ?1 AND facility_id = ?2`
+				).bind(
 					source.userId,
 					id,
 					found.kind,
@@ -1242,16 +1138,16 @@ export async function lookUpTrackingFacilities(
 					now,
 					Math.max(now + FACILITY_RECHECK_DAYS * DAY_MS, found.expiresAt ?? 0)
 				)
-				.run();
+			]);
 			return;
 		}
 		counts.failed++;
-		await env.DB.prepare(
-			`UPDATE tracked_facilities SET kind = 'unknown', checked_at = ?3, next_check_at = ?4
-			WHERE user_id = ?1 AND facility_id = ?2`
-		)
-			.bind(source.userId, id, now, facilityRetryAt(facility, found.expiresAt, now))
-			.run();
+		await writeLedgerRows(env, source.userId, [
+			env.DB.prepare(
+				`UPDATE tracked_facilities SET kind = 'unknown', checked_at = ?3, next_check_at = ?4
+				WHERE user_id = ?1 AND facility_id = ?2`
+			).bind(source.userId, id, now, facilityRetryAt(facility, found.expiresAt, now))
+		]);
 	});
 	return counts;
 }
@@ -1292,7 +1188,8 @@ export async function ledgerRebuildDue(
  * Step `ledger`: rebuilds the user's ledger when due (`ledgerRebuildDue`; `changes` = rows the earlier
  * steps inserted or changed; a failure marks it dirty for the cron and is logged), then ends the sync:
  * `ok` (with the reader note) unless every fetched stream failed (`error` with the first stream's
- * message), `tracking_synced_at` = now on `ok`.
+ * message), `tracking_synced_at` = now on `ok`. A sync the stale cleanup already marked as not finished
+ * still records its outcome while the connection holds its run id (no newer sync claimed it).
  */
 export async function finishTrackingSync(
 	env: Env,
@@ -1321,9 +1218,17 @@ export async function finishTrackingSync(
 	await env.DB.prepare(
 		`UPDATE inventory_sources SET tracking_status = ?3, tracking_last_error = ?4,
 			tracking_synced_at = CASE WHEN ?3 = 'ok' THEN ?5 ELSE tracking_synced_at END
-		WHERE source_id = ?1 AND tracking_run_id = ?2 AND tracking_status = 'running'`
+		WHERE source_id = ?1 AND tracking_run_id = ?2
+			AND (tracking_status = 'running' OR (tracking_status = 'error' AND tracking_last_error = ?6))`
 	)
-		.bind(sourceId, runId, status, allFailed ? (firstFailure?.message ?? ERROR_INTERNAL) : note, now)
+		.bind(
+			sourceId,
+			runId,
+			status,
+			allFailed ? (firstFailure?.message ?? ERROR_INTERNAL) : note,
+			now,
+			STALE_TRACKING_ERROR
+		)
 		.run();
 	return { ok: true, status, streams: outcomes, ledger };
 }
@@ -1332,7 +1237,9 @@ export async function finishTrackingSync(
  * Reads one tracking connection from ESI: instance `tracking-<sourceId>-<ms>`. One step per due stream
  * (fresh token each); a stream that keeps failing ends `error` and the others go on; then Janice
  * appraisals (with a key, when contracts were read), corporation wallet names, the job facility
- * lookups and the ledger rebuild when something changed (`ledgerRebuildDue`).
+ * lookups and the ledger rebuild when something changed (`ledgerRebuildDue`). Every write that changed
+ * rows marks the ledger dirty with it (`writeLedgerRows`): a retried step or a sync that stops early
+ * still leads to a rebuild (by the ledger step or the cron).
  * Not a `job_runs` row: the outcome lives on the connection and its streams.
  */
 export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncParams> {
@@ -1351,6 +1258,8 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 		const runId = event.instanceId;
 		const env = this.env;
 		const steps = new StepTracker(env, step, runId);
+		// Rows the steps inserted or changed (step results replay, so this survives a restart).
+		let changes = 0;
 		try {
 			const prepared = await steps.do('prepare', STEP_CONFIG, () =>
 				prepareTrackingSync(env, sourceId, runId, Date.now())
@@ -1360,8 +1269,6 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 			const janice = Boolean(env.JANICE_API_KEY) && prepared.due.includes('contracts');
 			steps.total = 1 + prepared.due.length + (janice ? 1 : 0) + (corporation ? 1 : 0) + 2;
 			const outcomes: StreamOutcome[] = [];
-			// Rows the steps inserted or changed (step results replay, so this survives a restart).
-			let changes = 0;
 			for (const stream of prepared.due) {
 				try {
 					const outcome = await steps.do(`stream-${stream}`, STEP_CONFIG, () =>
@@ -1374,12 +1281,11 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 				} catch (error) {
 					// Still in the downtime after every wait: end the sync instead of waiting again per stream.
 					if (isEsiDowntime(error)) throw error;
-					const message = syncFailureMessage(error);
+					const message = syncFailureMessage(error, 'tracking');
 					const marked = await env.DB.prepare(STREAM_ERROR_SQL).bind(sourceId, stream, runId, message).run();
 					if (marked.meta.changes === 0) throw error;
-					// The failed attempts may have stored rows before failing: the ledger rebuilds.
+					// Rows the failed attempts stored marked the ledger dirty: `ledgerRebuildDue` rebuilds.
 					outcomes.push({ stream, status: 'error', rows: 0, changes: 0, message });
-					changes++;
 				}
 			}
 			if (janice) {
@@ -1415,7 +1321,8 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 				finishTrackingSync(env, sourceId, runId, outcomes, changes, prepared.note, Date.now())
 			);
 		} catch (error) {
-			await failTrackingSync(env, sourceId, runId, syncFailureMessage(error));
+			// Rows stored before the sync stopped marked the ledger dirty: the cron rebuilds it.
+			await failTrackingSync(env, sourceId, runId, syncFailureMessage(error, 'tracking'));
 			throw error;
 		}
 	}

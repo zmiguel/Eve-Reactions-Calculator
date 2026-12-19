@@ -1,6 +1,6 @@
 /** View types of the `/profits/jobs` and `/profits/jobs/[jobId]` pages. */
 
-import type { IndustryBand, ReactionBonusSource, RigLevel, SecurityBand } from '@reactions/engine';
+import type { IndustryBand, LotOrigin, ReactionBonusSource, RigLevel, SecurityBand } from '@reactions/engine';
 import type { LedgerActionResult } from '#lib/ledger/types.js';
 import type { Paged } from '#lib/paging.js';
 
@@ -124,18 +124,11 @@ export interface JobsPageData {
 	connections: JobConnectionOption[];
 }
 
-/**
- * Where a batch came from: bought on the market (`transaction`) or by contract, made by a job, valued at
- * the buy price when the job started because no purchase was found (`market`), priced by the user, or
- * a purchase the user entered (`manual`).
- */
-export type JobLotOrigin = 'transaction' | 'contract' | 'job' | 'market' | 'correction' | 'manual';
-
 /** A batch (ledger lot) an input of the job came from. */
 export interface JobInputLot {
 	lotId: number;
 	acquiredAt: number;
-	origin: JobLotOrigin;
+	origin: LotOrigin;
 	/** Shown verbatim. */
 	priceSource: string;
 	/** Quantity this job took from the lot. */

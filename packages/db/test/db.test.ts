@@ -1,19 +1,17 @@
 import { applyD1Migrations } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
 	characters,
 	chunkRows,
 	getCoreDb,
-	getHistoryDb,
 	inventoryItems,
 	inventoryLocations,
 	inventorySelection,
 	inventorySourceReaders,
 	inventorySources,
 	jobResults,
-	latestPrices,
 	ledgerLots,
 	ledgerPrices,
 	ledgerState,
@@ -23,7 +21,6 @@ import {
 	materialBlueprintMaterials,
 	marketHubs,
 	priceCorrections,
-	priceSnapshots,
 	reactionMaterials,
 	reactions,
 	reprocessMaterials,
@@ -36,11 +33,9 @@ import {
 	trackedTransactions,
 	trackedTypeIds,
 	trackingStreams,
-	upsertMany,
 	userSessions,
 	users
 } from '../src/index.ts';
-import type { NewLatestPriceRow } from '../src/index.ts';
 
 const core = () => getCoreDb(env.DB);
 
@@ -218,109 +213,6 @@ describe('chunkRows', () => {
 		expect(chunkRows(rows, 12).map((c) => c.length)).toEqual([8, 8, 8, 1]);
 		expect(chunkRows(rows, 4).map((c) => c.length)).toEqual([25]);
 		expect(chunkRows([], 3)).toEqual([]);
-	});
-});
-
-describe('upsertMany', () => {
-	const makeRows = (price: number): NewLatestPriceRow[] =>
-		Array.from({ length: 1000 }, (_, i) => ({
-			hubId: 'jita',
-			typeId: i + 1,
-			buyMax: price,
-			sellMin: price + 1,
-			buyP5: null,
-			sellP5: null,
-			buyVolume: 10,
-			sellVolume: 20,
-			buyOrders: 1,
-			sellOrders: 2,
-			source: 'esi',
-			observedAt: 1
-		}));
-
-	it('inserts 1,000 rows then updates them', async () => {
-		const db = core();
-		const cols = [latestPrices.buyMax, latestPrices.sellMin, latestPrices.source, latestPrices.observedAt];
-		await upsertMany(db, latestPrices, makeRows(5), [latestPrices.hubId, latestPrices.typeId], cols);
-		const [{ n }] = await db.select({ n: sql<number>`count(*)` }).from(latestPrices);
-		expect(n).toBe(1000);
-
-		const updated = makeRows(7).map((r) => ({ ...r, source: 'fuzzwork', observedAt: 2, buyVolume: 999 }));
-		await upsertMany(db, latestPrices, updated, [latestPrices.hubId, latestPrices.typeId], cols);
-		const rows = await db.select().from(latestPrices);
-		expect(rows).toHaveLength(1000);
-		expect(new Set(rows.map((r) => r.buyMax))).toEqual(new Set([7]));
-		expect(rows.find((r) => r.typeId === 500)).toMatchObject({
-			buyMax: 7,
-			sellMin: 8,
-			source: 'fuzzwork',
-			observedAt: 2,
-			buyVolume: 10 // not in setColumns → unchanged
-		});
-	});
-
-	it('leaves unchanged rows and their untracked columns alone, rewrites changed rows', async () => {
-		const db = core();
-		const target = [latestPrices.hubId, latestPrices.typeId];
-		const cols = [latestPrices.buyMax, latestPrices.sellMin, latestPrices.observedAt];
-		const [first, second] = makeRows(5)
-			.slice(0, 2)
-			.map((r) => ({ ...r, hubId: 'guarded' }));
-		await upsertMany(db, latestPrices, [first!, second!], target, cols, [latestPrices.observedAt]);
-		await upsertMany(
-			db,
-			latestPrices,
-			[
-				{ ...first!, observedAt: 2 },
-				{ ...second!, buyMax: 6, observedAt: 2 }
-			],
-			target,
-			cols,
-			[latestPrices.observedAt]
-		);
-		const rows = await db
-			.select({
-				typeId: latestPrices.typeId,
-				buyMax: latestPrices.buyMax,
-				observedAt: latestPrices.observedAt
-			})
-			.from(latestPrices)
-			.where(eq(latestPrices.hubId, 'guarded'))
-			.orderBy(latestPrices.typeId);
-		expect(rows).toEqual([
-			{ typeId: 1, buyMax: 5, observedAt: 1 },
-			{ typeId: 2, buyMax: 6, observedAt: 2 }
-		]);
-	});
-
-	it('works on the history database', async () => {
-		const db = getHistoryDb(env.HISTORY_DB);
-		const row = {
-			snapshotAt: 1,
-			hubId: 'jita',
-			typeId: 34,
-			buyMax: 1,
-			sellMin: 2,
-			buyVolume: 1,
-			sellVolume: 1,
-			source: 'esi'
-		};
-		await upsertMany(
-			db,
-			priceSnapshots,
-			[row],
-			[priceSnapshots.hubId, priceSnapshots.typeId, priceSnapshots.snapshotAt],
-			[priceSnapshots.sellMin]
-		);
-		await upsertMany(
-			db,
-			priceSnapshots,
-			[{ ...row, sellMin: 3 }],
-			[priceSnapshots.hubId, priceSnapshots.typeId, priceSnapshots.snapshotAt],
-			[priceSnapshots.sellMin]
-		);
-		const rows = await db.select().from(priceSnapshots);
-		expect(rows.map((r) => r.sellMin)).toEqual([3]);
 	});
 });
 

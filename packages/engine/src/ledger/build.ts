@@ -1,7 +1,7 @@
 import { requiredQuantity } from '../formulas.ts';
 import { trackedTypeIds } from '../inventory.ts';
 import type { Dataset, ManufacturingBlueprint, Material } from '../types.ts';
-import { priceContract, priceTrades } from './pricing.ts';
+import { formatTime, priceContract, priceTrades } from './pricing.ts';
 import {
 	type JobFlag,
 	type JobResult,
@@ -151,12 +151,6 @@ const pad = (n: number) => String(n).padStart(2, '0');
 function formatDate(ms: number): string {
 	const d = new Date(ms);
 	return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
-}
-
-/** `YYYY-MM-DD HH:MM UTC`. */
-function formatTime(ms: number): string {
-	const d = new Date(ms);
-	return `${formatDate(ms)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`;
 }
 
 function isFinished(job: LedgerJob, now: number): boolean {

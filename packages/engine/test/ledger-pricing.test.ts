@@ -675,7 +675,7 @@ describe('priceTrades', () => {
 		order({ orderId: 0, issued: ISSUED_O0 }),
 		order({ orderId: 2, issued: T + 10_000_000 }), // issued after the trades
 		order({ orderId: 3, issued: ISSUED_O1, price: 5.01 }), // another price
-		order({ orderId: 4, issued: ISSUED_O1, locationId: AMARR }) // another place
+		order({ orderId: 4, issued: ISSUED_O1, locationId: AMARR }) // another place: the trades' own place wins
 	];
 	const input = {
 		transactions,
@@ -743,6 +743,27 @@ describe('priceTrades', () => {
 		expect(byRef(trades, 'transaction:10').brokerFee).toBeCloseTo(600, 9);
 		expect(byRef(trades, 'transaction:10').netUnitPrice).toBeCloseTo(5.2, 9);
 		expect(byRef(trades, 'transaction:11').brokerFee).toBeCloseTo(200, 9);
+	});
+
+	it("gives a buy filled at the seller's station its ranged order's fee; a sale needs an order there", () => {
+		// A region-range buy order at Jita filled in Amarr; sell orders have no range, so a sale in Amarr at
+		// a Jita sell order's price is an instant sale.
+		const { trades, unallocatedFees } = priceTrades({
+			...input,
+			transactions: [
+				tx({ transactionId: 30, quantity: 400, unitPrice: 5, locationId: AMARR }),
+				tx({ transactionId: 31, quantity: 400, unitPrice: 7, locationId: AMARR, isBuy: false })
+			],
+			journal: [row(300, 'brokers_fee', ISSUED_O1, -800), row(301, 'brokers_fee', ISSUED_O1 + 5000, -70)],
+			orders: [
+				order({ orderId: 1, issued: ISSUED_O1 }),
+				order({ orderId: 2, issued: ISSUED_O1 + 5000, isBuy: false, price: 7 })
+			]
+		});
+		// Order 1: 800 over 8,000 filled → 40 for 400 units.
+		expect(byRef(trades, 'transaction:30')).toMatchObject({ brokerFee: 40, brokerFeeSource: 'journal' });
+		expect(byRef(trades, 'transaction:31')).toMatchObject({ brokerFee: 0, brokerFeeSource: 'none' });
+		expect(unallocatedFees).toEqual([{ refId: 301, date: ISSUED_O1 + 5000, amount: 70 }]);
 	});
 
 	it('counts at least the matched units as filled', () => {

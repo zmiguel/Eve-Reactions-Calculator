@@ -116,6 +116,23 @@ describe('scheduled', () => {
 		).first();
 		expect(costIndex).toEqual({ reaction: 0.04 });
 	});
+
+	it('skips the ESI steps when the downtime gate itself fails', async () => {
+		vi.mocked(esiAvailable).mockRejectedValueOnce(new Error('KV GET failed: 429 Too Many Requests'));
+		const calls = installFetch(() => json([]));
+
+		const { log, error } = await runCron(Date.UTC(2026, 9, 6, 12, 30));
+
+		expect(error).toEqual(['[scheduled] esi-gate: failed — Error: KV GET failed: 429 Too Many Requests']);
+		const skipped = (...names: string[]) =>
+			names.map((name) => `[scheduled] ${name}: skipped (ESI downtime)`);
+		expect(log.slice(1)).toEqual([
+			...skipped('adjusted-prices', 'cost-indices', 'prices'),
+			'[scheduled] sde-check: skipped (checked hourly)',
+			...skipped('daily', 'affiliations', 'inventory', 'tracking')
+		]);
+		expect(calls).toEqual([]);
+	});
 });
 
 describe('scheduled during the ESI downtime', () => {

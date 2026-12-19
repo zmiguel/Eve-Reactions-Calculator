@@ -40,6 +40,8 @@ export const MIRROR_CONCURRENCY = 3;
 
 /** The daily job starts at or after 11:20 UTC (ESI market history is updated after downtime). */
 export const DAILY_START_MINUTE_UTC = 11 * 60 + 20;
+/** Cron runs of the daily job per day: a failed run is retried on the next tick until this many ran. */
+export const DAILY_MAX_TRIES = 3;
 /**
  * Waits before the daily job retries the market history it could not fetch (ESI errors, or the ESI
  * error limit running low, which skips the remaining types): one retry round after each wait. ESI's
@@ -62,6 +64,8 @@ export const PRICE_ARCHIVE_KEY = (snapshotAt: number): string =>
 
 /** The SDE pointer is checked once per hour, during the first cron tick (minutes 0–9). */
 export const SDE_CHECK_MAX_MINUTE = 9;
+/** Cron imports of one SDE build: a failed import is retried on the next hourly check until this many ran. */
+export const SDE_MAX_TRIES = 3;
 
 /**
  * Character affiliations are refreshed once a day, on the first cron tick from 12:20 UTC (after downtime)
@@ -81,7 +85,7 @@ export const RYBBIT_TIMEOUT_MS = 10_000;
 /** The daily inventory pass runs on every tick from 12:00 UTC (after downtime). */
 export const INVENTORY_DAILY_MINUTE_UTC = 12 * 60;
 /** Daily inventory syncs started per cron tick (the rest wait for the next ticks). */
-export const INVENTORY_SYNCS_PER_TICK = 20;
+export const INVENTORY_SYNCS_PER_TICK = 100;
 /** ESI asset pages fetched per workflow step. */
 export const INVENTORY_PAGES_PER_STEP = 10;
 /** Sources with more asset pages (1000 rows each) are not synced (`error`, "too many assets"). */
@@ -101,7 +105,7 @@ export const INVENTORY_JOBS_KEY = (instanceId: string, page: number): string =>
 	`${INVENTORY_STAGING_PREFIX(instanceId)}jobs-${page}.json`;
 
 /** Tracking syncs started per cron tick (the rest wait for the next ticks). */
-export const TRACKING_SYNCS_PER_TICK = 20;
+export const TRACKING_SYNCS_PER_TICK = 100;
 /** A connection is synced by the cron at most once per this many minutes. */
 export const TRACKING_MIN_INTERVAL_MINUTES = 60;
 /** A `running` tracking sync older than this no longer blocks a new one; it is marked `error` instead. */

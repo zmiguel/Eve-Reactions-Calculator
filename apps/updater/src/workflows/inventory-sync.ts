@@ -1,18 +1,10 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import {
-	characters,
-	DATASET_KV_KEY,
-	getCoreDb,
-	inventorySourceReaders,
-	inventorySources
-} from '@reactions/db';
+import { getCoreDb, inventorySources, jsonInsertSql } from '@reactions/db';
 import { inventoryTypeIds } from '@reactions/engine';
 import type { Dataset } from '@reactions/engine';
 import {
-	ERROR_INTERNAL,
-	fetchAffiliations,
 	fetchCharacterAssets,
 	fetchCharacterIndustryJobs,
 	fetchCorporationAssets,
@@ -24,9 +16,7 @@ import {
 	hasFeature,
 	isEsiDowntime,
 	jobsInventory,
-	resolveInventory,
-	TOKEN_ERROR_REVOKED,
-	userFacingError
+	resolveInventory
 } from '@reactions/eve';
 import type {
 	AssetPage,
@@ -38,7 +28,7 @@ import type {
 	InventoryLocation,
 	ResolvedInventory
 } from '@reactions/eve';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
 	ESI_CONCURRENCY,
 	INVENTORY_MAX_PAGES,
@@ -48,15 +38,24 @@ import {
 	INVENTORY_STAGING_PREFIX,
 	STEP_CONFIG
 } from '../config.ts';
-import { writeAffiliations } from '../cron/affiliations.ts';
 import { esiClient } from '../http.ts';
 import { claimInventorySource, failInventorySync } from '../inventory.ts';
 import { errorMessage } from '../jobs.ts';
+import { publishedDataset } from '../ledger.ts';
 import { forEachConcurrent } from '../pool.ts';
-import { jsonInsertSql } from '../prices.ts';
 import { StepTracker } from '../progress.ts';
-import { refreshCharacterToken, withRunTokens } from '../tokens.ts';
-import type { AccessTokenResult, StoredToken } from '../tokens.ts';
+import {
+	accessToken,
+	corporationReaders,
+	esiFailure,
+	esiUpdated,
+	jsonChunks,
+	loadReader,
+	readerToken,
+	syncFailureMessage
+} from '../sync.ts';
+import type { Reader } from '../sync.ts';
+import { withRunTokens } from '../tokens.ts';
 
 export interface InventorySyncParams {
 	sourceId: number;
@@ -82,9 +81,12 @@ export interface InventoryStaged {
 	 * skipped and why the industry jobs were not readable, joined with `; `.
 	 */
 	note: string | null;
+	/** ESI `Last-Modified` of asset page 1 (unix ms): every later asset page must answer the same. */
 	lastModified: number | null;
 	/** ESI `Expires` of asset page 1 (unix ms). */
 	expiresAt: number | null;
+	/** ESI `Last-Modified` of industry job page 1: every later job page must answer the same. */
+	jobsLastModified: number | null;
 }
 
 export type InventoryPrepared = ({ ok: true } & InventoryStaged) | InventorySyncEnded;
@@ -126,12 +128,20 @@ interface SyncSource {
 	characterId: number;
 }
 
-/** A character that may read a source (`characters` columns of the token). */
-interface Reader extends StoredToken {
-	name: string;
-	scopes: string;
-	tokenStatus: string;
-}
+/** Rows per insert statement of the `write` step (its one JSON parameter; D1 caps a bound value at 2 MB). */
+const WRITE_ROWS_PER_STATEMENT = 2_000;
+/** Keys per JSON parameter of a `write` delete (a key renders to under 100 bytes). */
+const DELETE_KEYS_PER_PARAMETER = 10_000;
+
+/**
+ * `AND <stored> NOT IN (SELECT <incoming> FROM json_each(?n))` for each of `slices` JSON parameters from
+ * `?2`: true when no slice has the key.
+ */
+const notInSlices = (stored: string, incoming: string, slices: number) =>
+	Array.from(
+		{ length: slices },
+		(_, i) => `AND ${stored} NOT IN (SELECT ${incoming} FROM json_each(?${i + 2}))`
+	).join(' ');
 
 /** Items of a sync: new rows inserted, a stored row rewritten only when its quantity changed. */
 const ITEMS_SQL = jsonInsertSql(
@@ -142,15 +152,16 @@ const ITEMS_SQL = jsonInsertSql(
 );
 
 /**
- * Items of source `?1` not in the sync (`?2`: JSON array of `[location_id, bucket, type_id]`). Both sides
- * render the key with `json_array` over stored and `json_extract`ed values, so they compare equal
- * exactly when the stored row has that key.
+ * Items of source `?1` not in the sync (`slices` JSON arrays of `[location_id, bucket, type_id]` from
+ * `?2`). Both sides render the key with `json_array` over stored and `json_extract`ed values, so they
+ * compare equal exactly when the stored row has that key.
  */
-const REMOVE_ITEMS_SQL = `
-	DELETE FROM inventory_items WHERE source_id = ?1
-		AND json_array(location_id, bucket, type_id) NOT IN (
-			SELECT json_array(json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'))
-			FROM json_each(?2))`;
+const removeItemsSql = (slices: number) => `
+	DELETE FROM inventory_items WHERE source_id = ?1 ${notInSlices(
+		'json_array(location_id, bucket, type_id)',
+		"json_array(json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'))",
+		slices
+	)}`;
 
 /** Named locations keep their stored kind, name and system; unnamed ones take this sync's lookup. */
 const LOCATIONS_SQL = jsonInsertSql(
@@ -165,10 +176,13 @@ const LOCATIONS_SQL = jsonInsertSql(
 		OR (inventory_locations.system_id IS NULL AND excluded.system_id IS NOT NULL)`
 );
 
-/** Locations of source `?1` that are not in the assets (`?2`, JSON array of ids) and have no selection. */
-const REMOVE_LOCATIONS_SQL = `
+/**
+ * Locations of source `?1` that are not in the assets (`slices` JSON arrays of ids from `?2`) and have
+ * no selection.
+ */
+const removeLocationsSql = (slices: number) => `
 	DELETE FROM inventory_locations
-	WHERE source_id = ?1 AND location_id NOT IN (SELECT value FROM json_each(?2))
+	WHERE source_id = ?1 ${notInSlices('location_id', 'value', slices)}
 		AND NOT EXISTS (
 			SELECT 1 FROM inventory_selection s
 			WHERE s.source_id = ?1 AND s.location_id = inventory_locations.location_id
@@ -206,15 +220,6 @@ const FACILITIES_DIRTY_SQL = `
 	)
 	ON CONFLICT (user_id) DO UPDATE SET dirty = 1`;
 
-const READER_COLUMNS = {
-	characterId: characters.characterId,
-	name: characters.name,
-	scopes: characters.scopes,
-	refreshTokenEnc: characters.refreshTokenEnc,
-	ssoClientId: characters.ssoClientId,
-	tokenStatus: characters.tokenStatus
-};
-
 function loadSource(env: Env, sourceId: number): Promise<SyncSource | undefined> {
 	return getCoreDb(env.DB)
 		.select({
@@ -229,47 +234,6 @@ function loadSource(env: Env, sourceId: number): Promise<SyncSource | undefined>
 		.from(inventorySources)
 		.where(eq(inventorySources.sourceId, sourceId))
 		.get();
-}
-
-/** Character `characterId` of the source's account; any other character stops the run. */
-async function loadReader(env: Env, source: SyncSource, characterId: number): Promise<Reader> {
-	const reader = await getCoreDb(env.DB)
-		.select(READER_COLUMNS)
-		.from(characters)
-		.where(and(eq(characters.characterId, characterId), eq(characters.userId, source.userId)))
-		.get();
-	if (!reader) throw new NonRetryableError(`reading character ${characterId} was removed`);
-	return reader;
-}
-
-/**
- * The corporation source's reader pool (`inventory_source_readers`, only characters of the source's
- * account): the preferred reader (`character_id`) first, then in the order they were added. `notes` say
- * why pool members without Corporation assets are left out.
- */
-async function corporationReaders(
-	env: Env,
-	source: SyncSource
-): Promise<{ readers: Reader[]; notes: string[] }> {
-	const pool = await getCoreDb(env.DB)
-		.select(READER_COLUMNS)
-		.from(inventorySourceReaders)
-		.innerJoin(characters, eq(characters.characterId, inventorySourceReaders.characterId))
-		.where(and(eq(inventorySourceReaders.sourceId, source.sourceId), eq(characters.userId, source.userId)))
-		.orderBy(
-			sql`${characters.characterId} = ${source.characterId} DESC`,
-			asc(inventorySourceReaders.createdAt),
-			asc(characters.characterId)
-		)
-		.all();
-	const notes: string[] = [];
-	if (pool.length === 0) notes.push('no character is set to read it');
-	const readers = pool.filter((c) => {
-		if (hasFeature(c.scopes, 'corp_assets')) return true;
-		notes.push(`${c.name} has not allowed Corporation assets`);
-		return false;
-	});
-	return { readers, notes };
 }
 
 /** The source while run `runId` holds it; a removed or superseded source stops the run. */
@@ -290,27 +254,7 @@ async function ownedReader(
 ): Promise<{ source: SyncSource; reader: Reader; token: string }> {
 	const source = await ownedSource(env, sourceId, runId);
 	const reader = await loadReader(env, source, readerId);
-	return { source, reader, token: await accessToken(env, source, reader, runId) };
-}
-
-/** User-facing failure of an ESI request a step gives up on (`what`: e.g. `assets page 2`). */
-const esiFailure = (status: number, what: string) =>
-	`ESI answered HTTP ${status} for ${what}; the next sync tries again.`;
-
-/**
- * The user-facing sentences steps throw on purpose ({@link esiFailure}, no reader left, a token refresh
- * EVE did not answer), found in the workflow's error message, which may wrap them.
- */
-const SYNC_FAILURE =
-	/ESI answered HTTP \d{3} for [a-z0-9 ]+; the next sync tries again\.|No character can read .+|EVE Online (?:did not answer|answered HTTP \d{3}); it will be retried\./;
-
-/** `last_error` of a failed sync: a sentence a step threw on purpose, else a generic one (cause logged). */
-function syncFailureMessage(error: unknown): string {
-	const message = error instanceof Error ? error.message : String(error);
-	const sentence = SYNC_FAILURE.exec(message)?.[0];
-	if (sentence) return userFacingError(sentence);
-	console.error(`[inventory] sync failed: ${errorMessage(error)}`);
-	return ERROR_INTERNAL;
+	return { source, reader, token: await accessToken(env, source, reader, runId, 'inventory') };
 }
 
 /** Records how run `runId` ended (`denied` deletes the source's items) and returns that outcome. */
@@ -333,28 +277,6 @@ async function endSync(
 		]);
 	else await update.run();
 	return { ok: false, status, message };
-}
-
-/**
- * A fresh access token of `reader`; a character already `token_status <> 'ok'` is invalid without asking
- * SSO.
- */
-function readerToken(env: Env, reader: Reader, runId: string): Promise<AccessTokenResult> {
-	if (reader.tokenStatus === 'ok') return refreshCharacterToken(env, reader, runId);
-	return Promise.resolve({ ok: false, invalid: true, message: TOKEN_ERROR_REVOKED });
-}
-
-/**
- * A fresh access token of the reading character. A token that can no longer be refreshed ends the
- * sync as `error` (`NonRetryableError`); other refresh failures throw so the step retries.
- */
-async function accessToken(env: Env, source: SyncSource, reader: Reader, runId: string): Promise<string> {
-	const token = await readerToken(env, reader, runId);
-	if (token.ok) return token.accessToken;
-	if (!token.invalid) throw new Error(token.message);
-	const message = `${reader.name}: ${token.message}`;
-	await endSync(env, source, runId, 'error', message);
-	throw new NonRetryableError(message);
 }
 
 /** Rows of the `pages` staged objects `key(1)`…`key(pages)`. */
@@ -416,13 +338,6 @@ async function deleteStaging(env: Env, runId: string): Promise<void> {
 	if (listed.objects.length > 0) await env.ARCHIVE.delete(listed.objects.map((o) => o.key));
 }
 
-/** The published dataset (KV `dataset:v1`); throws when none is published yet. */
-export async function publishedDataset(env: Env): Promise<Dataset> {
-	const dataset = await env.CACHE.get<Dataset>(DATASET_KV_KEY, 'json');
-	if (!dataset) throw new Error(`no SDE dataset published yet (KV ${DATASET_KV_KEY})`);
-	return dataset;
-}
-
 /** Asset page 1 read by `reader`; `notes` say why earlier readers were skipped. */
 interface FirstPage {
 	reader: Reader;
@@ -441,7 +356,7 @@ async function readPersonalPage(
 	const reader = await loadReader(env, source, source.characterId);
 	if (!hasFeature(reader.scopes, 'assets'))
 		return endSync(env, source, runId, 'denied', `${reader.name} has not allowed Personal assets`);
-	const token = await accessToken(env, source, reader, runId);
+	const token = await accessToken(env, source, reader, runId, 'inventory');
 	const page = await fetchCharacterAssets(client, source.ownerId, token, 1);
 	if (page.ok) return { reader, token, page, notes: [] };
 	if (page.status === 403)
@@ -451,8 +366,7 @@ async function readPersonalPage(
 
 /**
  * Corporation source: tries the source's reader pool (`corporationReaders`) in order and keeps the
- * first whose asset page 1 succeeds. One bulk `/characters/affiliation` call looks up every pool
- * member's corporation (stored on `characters`); a reader is skipped, with a note, when it is not in
+ * first whose asset page 1 succeeds; a reader is skipped, with a note, when it is not in
  * the corporation (it left; no ESI asset call), its token is invalid or cannot be refreshed, or the
  * assets answer 403 (no Director role). No reader left: `denied` with every note, or a thrown error
  * (step retried, then `error` keeping the items) when a token refresh failed for a reason other than
@@ -465,28 +379,7 @@ async function readCorporationPage(
 	runId: string,
 	now: number
 ): Promise<FirstPage | InventorySyncEnded> {
-	const { readers, notes } = await corporationReaders(env, source);
-	const members = new Set<number>();
-	if (readers.length > 0) {
-		const affiliations = await fetchAffiliations(
-			client,
-			readers.map((r) => r.characterId)
-		);
-		const refused = affiliations.failedChunks[0];
-		if (refused) throw new Error(esiFailure(refused.status, 'the corporation lookup'));
-		await writeAffiliations(
-			env,
-			affiliations.items.map((a) => ({
-				id: a.characterId,
-				c: a.corporationId,
-				cn: a.corporationId === source.ownerId ? source.ownerName : null,
-				a: a.allianceId,
-				an: null
-			})),
-			now
-		);
-		for (const a of affiliations.items) if (a.corporationId === source.ownerId) members.add(a.characterId);
-	}
+	const { readers, members, notes } = await corporationReaders(env, source, 'corp_assets', now);
 	let retry = false;
 	for (const reader of readers) {
 		if (!members.has(reader.characterId)) {
@@ -572,18 +465,25 @@ export async function prepareInventorySync(
 		jobPages,
 		note: notes.length > 0 ? notes.join('; ') : null,
 		lastModified: page.lastModified,
-		expiresAt: page.expiresAt
+		expiresAt: page.expiresAt,
+		jobsLastModified: jobs.ok ? jobs.lastModified : null
 	};
 }
 
-/** Step `pages-<k>`: asset pages `from`–`to` with a fresh access token of the reader, staged in R2. */
+/**
+ * Step `pages-<k>`: asset pages `from`–`to` with a fresh access token of the reader, staged in R2. A
+ * page whose `Last-Modified` is not page 1's (`lastModified`: ESI refreshed the assets since) ends the
+ * sync as `error` at once (`NonRetryableError`), keeping the previous items: its rows and page 1's
+ * would mix two snapshots.
+ */
 export async function stageInventoryPages(
 	env: Env,
 	sourceId: number,
 	runId: string,
 	readerId: number,
 	from: number,
-	to: number
+	to: number,
+	lastModified: number | null
 ): Promise<{ pages: number; rows: number }> {
 	const { source, token } = await ownedReader(env, sourceId, runId, readerId);
 	const client = esiClient(env);
@@ -593,19 +493,25 @@ export async function stageInventoryPages(
 	await forEachConcurrent(pages, ESI_CONCURRENCY, async (page) => {
 		const result = await fetchPage(client, source.ownerId, token, page);
 		if (!result.ok) throw new Error(esiFailure(result.status, `assets page ${page}`));
+		if (result.lastModified !== lastModified) throw new NonRetryableError(esiUpdated('assets'));
 		await env.ARCHIVE.put(INVENTORY_STAGING_KEY(runId, page), JSON.stringify(result.items));
 		rows += result.items.length;
 	});
 	return { pages: pages.length, rows };
 }
 
-/** Step `jobs`: corporation industry job pages 2–`pages` with a fresh access token of the reader, staged in R2. */
+/**
+ * Step `jobs`: corporation industry job pages 2–`pages` with a fresh access token of the reader, staged
+ * in R2; a page whose `Last-Modified` is not job page 1's (`lastModified`) ends the sync like an asset
+ * page's.
+ */
 export async function stageInventoryJobPages(
 	env: Env,
 	sourceId: number,
 	runId: string,
 	readerId: number,
-	pages: number
+	pages: number,
+	lastModified: number | null
 ): Promise<{ pages: number; rows: number }> {
 	const { source, token } = await ownedReader(env, sourceId, runId, readerId);
 	const client = esiClient(env);
@@ -614,6 +520,7 @@ export async function stageInventoryJobPages(
 	await forEachConcurrent(rest, ESI_CONCURRENCY, async (page) => {
 		const result = await fetchJobPage(client, source, token, page);
 		if (!result.ok) throw new Error(esiFailure(result.status, `industry jobs page ${page}`));
+		if (result.lastModified !== lastModified) throw new NonRetryableError(esiUpdated('industry jobs'));
 		await env.ARCHIVE.put(INVENTORY_JOBS_KEY(runId, page), JSON.stringify(result.items));
 		rows += result.items.length;
 	});
@@ -673,7 +580,7 @@ export async function nameInventoryLocations(
 	const corporation = source.kind === 'corporation';
 	const token =
 		corporation || unnamed.some((l) => l.kind === 'structure')
-			? await accessToken(env, source, await loadReader(env, source, staged.readerId), runId)
+			? await accessToken(env, source, await loadReader(env, source, staged.readerId), runId, 'inventory')
 			: null;
 	const client = esiClient(env);
 	const looked: NamedLocation[] = [];
@@ -747,10 +654,11 @@ async function structureRigRows(
 }
 
 /**
- * Step `write`: resolves the staged assets and jobs and, in one transaction, replaces the source's
- * items, upserts its locations, deletes locations that are gone and unselected (selected ones stay with
- * their selections) and marks the source `ok` (`last_error` = the prepare note, if any) with the reader
- * as its preferred `character_id` and the ESI `Expires` of page 1; then deletes the staged pages.
+ * Step `write`: resolves the staged assets and jobs and, in one transaction (one batch, its JSON
+ * parameters split below D1's 2 MB cap on a bound value), replaces the source's items, upserts its
+ * locations, deletes locations that are gone and unselected (selected ones stay with their selections)
+ * and marks the source `ok` (`last_error` = the prepare note, if any) with the reader as its preferred
+ * `character_id` and the ESI `Expires` of page 1; then deletes the staged pages.
  * Corporations: the rigs fitted in the corporation's structures replace the user's stored ones
  * (`tracked_facilities`), and the ledger is marked dirty when a job facility's rigs changed.
  */
@@ -777,16 +685,21 @@ export async function writeInventory(
 	});
 	const itemRows = resolved.items.map((i) => [sourceId, i.locationId, i.bucket, i.typeId, i.quantity]);
 	const divisions = names.divisions && JSON.stringify(names.divisions);
-	const results = await env.DB.batch([
-		env.DB.prepare(REMOVE_ITEMS_SQL).bind(
-			sourceId,
-			JSON.stringify(resolved.items.map((i) => [i.locationId, i.bucket, i.typeId]))
-		),
-		env.DB.prepare(ITEMS_SQL).bind(JSON.stringify(itemRows)),
-		env.DB.prepare(LOCATIONS_SQL).bind(JSON.stringify(locationRows)),
-		env.DB.prepare(REMOVE_LOCATIONS_SQL).bind(
-			sourceId,
-			JSON.stringify(resolved.locations.map((l) => l.locationId))
+	const itemKeys = jsonChunks(
+		resolved.items.map((i) => [i.locationId, i.bucket, i.typeId]),
+		DELETE_KEYS_PER_PARAMETER
+	);
+	const locationIds = jsonChunks(
+		resolved.locations.map((l) => l.locationId),
+		DELETE_KEYS_PER_PARAMETER
+	);
+	// The deletes go first: they only remove rows the inserts never write, and `removed` stays at index 1.
+	const [, removed] = await env.DB.batch([
+		env.DB.prepare(removeItemsSql(itemKeys.length)).bind(sourceId, ...itemKeys),
+		env.DB.prepare(removeLocationsSql(locationIds.length)).bind(sourceId, ...locationIds),
+		...jsonChunks(itemRows, WRITE_ROWS_PER_STATEMENT).map((json) => env.DB.prepare(ITEMS_SQL).bind(json)),
+		...jsonChunks(locationRows, WRITE_ROWS_PER_STATEMENT).map((json) =>
+			env.DB.prepare(LOCATIONS_SQL).bind(json)
 		),
 		env.DB.prepare(FINISH_SQL).bind(
 			sourceId,
@@ -799,19 +712,19 @@ export async function writeInventory(
 			prepared.readerId,
 			prepared.expiresAt
 		),
-		...(rigs.rows.length > 0
-			? [env.DB.prepare(RIGS_SQL).bind(source.userId, JSON.stringify(rigs.rows), now)]
-			: []),
-		...(rigs.changed.length > 0
-			? [env.DB.prepare(FACILITIES_DIRTY_SQL).bind(source.userId, JSON.stringify(rigs.changed))]
-			: [])
+		...jsonChunks(rigs.rows, WRITE_ROWS_PER_STATEMENT).map((json) =>
+			env.DB.prepare(RIGS_SQL).bind(source.userId, json, now)
+		),
+		...jsonChunks(rigs.changed, WRITE_ROWS_PER_STATEMENT).map((json) =>
+			env.DB.prepare(FACILITIES_DIRTY_SQL).bind(source.userId, json)
+		)
 	]);
 	await deleteStaging(env, runId);
 	return {
 		ok: true,
 		locations: locationRows.length,
 		items: itemRows.length,
-		removedLocations: results[3]!.meta.changes
+		removedLocations: removed!.meta.changes
 	};
 }
 
@@ -850,12 +763,19 @@ export class InventorySyncWorkflow extends WorkflowEntrypoint<Env, InventorySync
 				const from = 2 + (k - 1) * INVENTORY_PAGES_PER_STEP;
 				const to = Math.min(prepared.pages, from + INVENTORY_PAGES_PER_STEP - 1);
 				await steps.do(`pages-${k}`, STEP_CONFIG, () =>
-					stageInventoryPages(env, sourceId, runId, prepared.readerId, from, to)
+					stageInventoryPages(env, sourceId, runId, prepared.readerId, from, to, prepared.lastModified)
 				);
 			}
 			if (jobSteps)
 				await steps.do('jobs', STEP_CONFIG, () =>
-					stageInventoryJobPages(env, sourceId, runId, prepared.readerId, prepared.jobPages)
+					stageInventoryJobPages(
+						env,
+						sourceId,
+						runId,
+						prepared.readerId,
+						prepared.jobPages,
+						prepared.jobsLastModified
+					)
 				);
 			const names = await steps.do('names', STEP_CONFIG, () =>
 				nameInventoryLocations(env, sourceId, runId, prepared)
@@ -864,7 +784,7 @@ export class InventorySyncWorkflow extends WorkflowEntrypoint<Env, InventorySync
 				writeInventory(env, sourceId, runId, prepared, names, Date.now())
 			);
 		} catch (error) {
-			await failInventorySync(env, sourceId, runId, syncFailureMessage(error));
+			await failInventorySync(env, sourceId, runId, syncFailureMessage(error, 'inventory'));
 			try {
 				await deleteStaging(env, runId);
 			} catch (cleanup) {

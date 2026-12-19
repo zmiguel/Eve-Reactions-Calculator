@@ -1,5 +1,7 @@
-import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { getCharacter, listCharacters } from '#lib/server/auth/accounts.js';
+import { positiveInt, requireAccount } from '#lib/server/guards.js';
+import { TOO_MANY, throttled } from '#lib/server/ledger-actions.js';
 import {
 	STRUCTURE_LINK_LIMIT,
 	addStructureLink,
@@ -11,36 +13,12 @@ import {
 } from '#lib/server/structures.js';
 import type { Actions, PageServerLoad } from './$types';
 
-const LOGIN_URL = '/auth/login?purpose=login&returnTo=%2Faccount%2Fstructures';
-
-function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user) redirect(303, LOGIN_URL);
-	return { env: locals.env, user: locals.user };
-}
-
-const positiveInt = (value: FormDataEntryValue | null) => {
-	const n = Number(value);
-	return Number.isSafeInteger(n) && n > 0 ? n : null;
-};
-
 /** The posted character, when it is on the session's account. */
 async function postedCharacter(env: Env, userId: string, form: FormData) {
 	const characterId = positiveInt(form.get('characterId'));
 	const character = characterId === null ? undefined : await getCharacter(env, characterId);
 	return character?.userId === userId ? character : null;
 }
-
-/**
- * Structure search and add each refresh an SSO token and make several ESI calls, so they are limited
- * per account (`ACCOUNT_RATE_LIMITER`, 10 per minute); skipped when the binding is absent.
- */
-async function throttled(env: Env, userId: string): Promise<boolean> {
-	const limiter = env.ACCOUNT_RATE_LIMITER as RateLimit | undefined;
-	if (!limiter) return false;
-	return !(await limiter.limit({ key: `structures:${userId}` })).success;
-}
-
-const TOO_MANY = 'Too many requests. Wait a minute and try again.';
 
 export const load: PageServerLoad = async (event) => {
 	const { env, user } = requireAccount(event);
@@ -71,7 +49,8 @@ export const actions: Actions = {
 		const failed = (error: string) => fail(400, { search: { query, characterId, error, results: [] } });
 		if (!character) return failed('Pick one of your characters.');
 		if (query.length < 3) return failed('Type at least 3 characters.');
-		if (await throttled(env, user.userId))
+		// Search and add each refresh an SSO token and make several ESI calls.
+		if (await throttled(env, user.userId, 'structures'))
 			return fail(429, { search: { query, characterId, error: TOO_MANY, results: [] } });
 		const outcome = await searchUserStructures(env, event.fetch, user.userId, character, query);
 		if (!outcome.ok) return failed(outcome.message);
@@ -84,10 +63,13 @@ export const actions: Actions = {
 		const character = await postedCharacter(env, user.userId, form);
 		const structureId = positiveInt(form.get('structureId'));
 		if (!character || structureId === null) return fail(400, { error: 'Pick a structure and a character.' });
-		if (await throttled(env, user.userId)) return fail(429, { error: TOO_MANY });
+		if (await throttled(env, user.userId, 'structures')) return fail(429, { error: TOO_MANY });
 		const outcome = await addStructureLink(env, event.fetch, user.userId, character, structureId);
 		if (!outcome.ok) return fail(400, { error: outcome.message });
-		return { notice: `${outcome.name} added. Prices arrive with the next price refresh.` };
+		const prices = outcome.enabled
+			? 'Prices arrive with the next price refresh.'
+			: 'An admin has disabled this market; its prices are not refreshed.';
+		return { notice: `${outcome.name} added. ${prices}` };
 	},
 
 	share: async (event) => {
