@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import adapter from '@sveltejs/adapter-cloudflare';
+import compression from 'compression';
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Connect } from 'vite';
 
 /**
  * Copies `.dev.vars.<mode>` (or else `.dev.vars`) into `process.env` for `vite dev`, without overriding
@@ -25,6 +26,14 @@ export default defineConfig(({ command, isPreview, mode }) => {
 	if (command === 'serve' && !isPreview) loadDevVars(mode);
 	return {
 		plugins: [
+			{
+				// Cloudflare compresses responses at the edge; `vite preview` (the e2e and Lighthouse server) does
+				// not, so it compresses them itself to measure what visitors download.
+				name: 'preview-compression',
+				// Its types are Express's; the middleware itself only uses Node's request and response.
+				configurePreviewServer: (server) =>
+					void server.middlewares.use(compression() as unknown as Connect.NextHandleFunction)
+			},
 			tailwindcss(),
 			sveltekit({
 				preprocess: vitePreprocess(),
