@@ -1,6 +1,7 @@
 import { TrackingSettings } from '@reactions/engine';
-import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import { getDataset } from '#lib/server/data.js';
+import { requireAccount } from '#lib/server/guards.js';
 import { getAccessibleHubs } from '#lib/server/hubs.js';
 import { TOO_MANY, throttled } from '#lib/server/ledger-actions.js';
 import { rebuildNotice, requestLedgerRebuild } from '#lib/server/ledger-rebuild.js';
@@ -14,13 +15,6 @@ import {
 	type TrackingSettingsPageData
 } from '#lib/server/tracking-settings.js';
 import type { Actions, PageServerLoad } from './$types';
-
-const LOGIN_URL = '/auth/login?purpose=login&returnTo=%2Faccount%2Ftracking';
-
-function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user) redirect(303, LOGIN_URL);
-	return { env: locals.env, user: locals.user };
-}
 
 /**
  * Stores `settings`, then rebuilds the ledger (or marks it for the next pass). Callers check

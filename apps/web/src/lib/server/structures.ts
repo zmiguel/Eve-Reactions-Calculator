@@ -19,7 +19,7 @@ import {
 	searchStructures,
 	type FetchFn
 } from '@reactions/eve';
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, notExists } from 'drizzle-orm';
 import type { CharacterRow } from './auth/accounts.ts';
 import { TOKEN_UNAVAILABLE, getAccessToken } from './auth/tokens.ts';
 import { ensureSystem } from './systems.ts';
@@ -55,18 +55,28 @@ export function canUseStructures(character: Pick<CharacterRow, 'scopes' | 'token
 	return character.tokenStatus === 'ok' && hasFeature(character.scopes, 'structures');
 }
 
+/** No `structure_links` row of the structure (matching `where`, when given) exists. */
+const noLinks = (db: CoreDb, structureId: number, where = eq(structureLinks.structureId, structureId)) =>
+	notExists(db.select({ structureId: structureLinks.structureId }).from(structureLinks).where(where));
+
 /** Hub back to private, unshared, once no link of the structure asks for sharing any more. */
 async function unshareWithoutSharers(db: CoreDb, structureId: number): Promise<boolean> {
-	const [sharing] = await db
-		.select({ n: count() })
-		.from(structureLinks)
-		.where(and(eq(structureLinks.structureId, structureId), eq(structureLinks.shareRequested, true)));
-	if (sharing!.n > 0) return false;
-	await db
+	const updated = await db
 		.update(marketHubs)
 		.set({ visibility: 'private', shareStatus: 'none' })
-		.where(and(eq(marketHubs.hubId, structureHubId(structureId)), eq(marketHubs.kind, 'structure')));
-	return true;
+		.where(
+			and(
+				eq(marketHubs.hubId, structureHubId(structureId)),
+				eq(marketHubs.kind, 'structure'),
+				noLinks(
+					db,
+					structureId,
+					and(eq(structureLinks.structureId, structureId), eq(structureLinks.shareRequested, true))
+				)
+			)
+		)
+		.returning({ hubId: marketHubs.hubId });
+	return updated.length > 0;
 }
 
 export type CleanupResult = 'missing' | 'deleted' | 'disabled' | 'unshared' | 'shared';
@@ -90,15 +100,16 @@ export async function cleanupStructureHub(env: Env, structureId: number): Promis
 		.from(structureLinks)
 		.where(eq(structureLinks.structureId, structureId));
 	if (links!.n > 0) return (await unshareWithoutSharers(db, structureId)) ? 'unshared' : 'shared';
+	// The writes below re-check for links: one added since the count keeps the hub, settled as with links.
 	if (hub.visibility === 'public') {
-		await db
+		const disabled = await db
 			.update(marketHubs)
 			.set({ enabled: false, lastError: NO_CONTRIBUTOR })
-			.where(eq(marketHubs.hubId, hubId));
-		return 'disabled';
+			.where(and(eq(marketHubs.hubId, hubId), noLinks(db, structureId)))
+			.returning({ hubId: marketHubs.hubId });
+		return disabled.length > 0 ? 'disabled' : cleanupStructureHub(env, structureId);
 	}
-	await deleteStructureHub(env, structureId);
-	return 'deleted';
+	return (await deleteHub(env, structureId, false)) ? 'deleted' : cleanupStructureHub(env, structureId);
 }
 
 /**
@@ -106,18 +117,37 @@ export async function cleanupStructureHub(env: Env, structureId: number): Promis
  * and its history rows. Accounts that had linked it fall back as for any hub that is gone.
  */
 export async function deleteStructureHub(env: Env, structureId: number): Promise<void> {
+	await deleteHub(env, structureId, true);
+}
+
+/**
+ * Deletes the hub row and its `latest_prices` in one batch, only while the structure has no link
+ * (`dropLinks` deletes its links first in the same batch), then its history. `false` when a link kept it.
+ */
+async function deleteHub(env: Env, structureId: number, dropLinks: boolean): Promise<boolean> {
 	const db = getCoreDb(env.DB);
 	const hubId = structureHubId(structureId);
-	await db.batch([
-		db.delete(structureLinks).where(eq(structureLinks.structureId, structureId)),
-		db.delete(latestPrices).where(eq(latestPrices.hubId, hubId)),
-		db.delete(marketHubs).where(and(eq(marketHubs.hubId, hubId), eq(marketHubs.kind, 'structure')))
-	]);
+	const prices = db.delete(latestPrices).where(and(eq(latestPrices.hubId, hubId), noLinks(db, structureId)));
+	const hub = db
+		.delete(marketHubs)
+		.where(and(eq(marketHubs.hubId, hubId), eq(marketHubs.kind, 'structure'), noLinks(db, structureId)))
+		.returning({ hubId: marketHubs.hubId });
+	const deleted = dropLinks
+		? (
+				await db.batch([
+					db.delete(structureLinks).where(eq(structureLinks.structureId, structureId)),
+					prices,
+					hub
+				])
+			)[2]
+		: (await db.batch([prices, hub]))[1];
+	if (deleted.length === 0) return false;
 	const history = getHistoryDb(env.HISTORY_DB);
 	await history.batch([
 		history.delete(priceSnapshots).where(eq(priceSnapshots.hubId, hubId)),
 		history.delete(priceDaily).where(eq(priceDaily.hubId, hubId))
 	]);
+	return true;
 }
 
 /**
@@ -224,12 +254,17 @@ export async function searchUserStructures(
 		if (e instanceof EsiError && e.status === 403) return { ok: true, results: [] };
 		return { ok: false, message: esiFailure(e) };
 	}
-	const infos = await Promise.all(
-		ids.slice(0, STRUCTURE_SEARCH_LIMIT).map(async (structureId) => {
-			const info = await fetchStructureInfo(client, structureId, token.accessToken).catch(() => null);
-			return info ? { structureId, ...info } : null;
-		})
-	);
+	let infos;
+	try {
+		infos = await Promise.all(
+			ids.slice(0, STRUCTURE_SEARCH_LIMIT).map(async (structureId) => {
+				const info = await fetchStructureInfo(client, structureId, token.accessToken);
+				return info ? { structureId, ...info } : null;
+			})
+		);
+	} catch (e) {
+		return { ok: false, message: esiFailure(e) };
+	}
 	const found = infos.filter((i) => i !== null);
 	if (found.length === 0) return { ok: true, results: [] };
 	const systemIds = [...new Set(found.map((f) => f.solarSystemId))];
@@ -256,12 +291,14 @@ export async function searchUserStructures(
 	};
 }
 
-export type AddOutcome = { ok: true; hubId: string; name: string } | { ok: false; message: string };
+/** `enabled` is false when an admin has disabled the hub: the link is added, the hub stays disabled. */
+export type AddOutcome =
+	{ ok: true; hubId: string; name: string; enabled: boolean } | { ok: false; message: string };
 
 /**
  * Links a structure market to the account after checking that `character` can read it (first page of
- * `/markets/structures/{id}`). Creates the hub as a private structure hub when absent; re-enables a
- * disabled one (e.g. `NO_CONTRIBUTOR`). Nothing is written when a check fails.
+ * `/markets/structures/{id}`). Creates the hub as a private structure hub when absent; re-enables one
+ * disabled for `NO_CONTRIBUTOR` (an admin's disable stays). Nothing is written when a check fails.
  */
 export async function addStructureLink(
 	env: Env,
@@ -273,14 +310,13 @@ export async function addStructureLink(
 ): Promise<AddOutcome> {
 	if (!canUseStructures(character)) return { ok: false, message: NEEDS_FEATURE };
 	const full = { ok: false, message: `You can link up to ${STRUCTURE_LINK_LIMIT} markets.` } as const;
+	const already = { ok: false, message: 'This market is already on your list.' } as const;
 	const db = getCoreDb(env.DB);
 	const links = await db
 		.select({ structureId: structureLinks.structureId })
 		.from(structureLinks)
 		.where(eq(structureLinks.userId, userId));
-	if (links.some((l) => l.structureId === structureId)) {
-		return { ok: false, message: 'This market is already on your list.' };
-	}
+	if (links.some((l) => l.structureId === structureId)) return already;
 	if (links.length >= STRUCTURE_LINK_LIMIT) return full;
 
 	const token = await structureToken(env, character, fetch);
@@ -311,7 +347,7 @@ export async function addStructureLink(
 
 	const hubId = structureHubId(structureId);
 	const [hub] = await db
-		.select({ enabled: marketHubs.enabled })
+		.select({ enabled: marketHubs.enabled, lastError: marketHubs.lastError })
 		.from(marketHubs)
 		.where(eq(marketHubs.hubId, hubId));
 	// The limit is checked in the insert itself, so two adds at once cannot pass it together. The hub is
@@ -319,23 +355,37 @@ export async function addStructureLink(
 	const link = env.DB.prepare(
 		`INSERT INTO structure_links (user_id, structure_id, character_id, share_requested, access_status, created_at)
 		SELECT ?1, ?2, ?3, 0, 'ok', ?4
-		WHERE (SELECT COUNT(*) FROM structure_links WHERE user_id = ?1) < ?5`
+		WHERE (SELECT COUNT(*) FROM structure_links WHERE user_id = ?1) < ?5
+		ON CONFLICT DO NOTHING`
 	).bind(userId, structureId, character.characterId, now, STRUCTURE_LINK_LIMIT);
 	const linked = 'EXISTS (SELECT 1 FROM structure_links WHERE user_id = ?1 AND structure_id = ?2)';
 	const hubWrite = !hub
 		? env.DB.prepare(
 				`INSERT INTO market_hubs (hub_id, name, kind, region_id, system_id, location_id, fuzzwork_location_id,
 					visibility, share_status, enabled, sort_order, created_at)
-				SELECT ?3, ?4, 'structure', ?5, ?6, ?2, ?2, 'private', 'none', 1, 100, ?7 WHERE ${linked}`
+				SELECT ?3, ?4, 'structure', ?5, ?6, ?2, ?2, 'private', 'none', 1, 100, ?7 WHERE ${linked}
+				ON CONFLICT DO NOTHING`
 			).bind(userId, structureId, hubId, info.name, system.regionId, info.solarSystemId, now)
 		: !hub.enabled
 			? env.DB.prepare(
-					`UPDATE market_hubs SET enabled = 1, last_error = NULL WHERE hub_id = ?3 AND ${linked}`
-				).bind(userId, structureId, hubId)
+					`UPDATE market_hubs SET enabled = 1, last_error = NULL WHERE hub_id = ?3 AND last_error = ?4 AND ${linked}`
+				).bind(userId, structureId, hubId, NO_CONTRIBUTOR)
 			: null;
 	const [added] = hubWrite ? await env.DB.batch([link, hubWrite]) : [await link.run()];
-	if (!added?.meta.changes) return full;
-	return { ok: true, hubId, name: info.name };
+	if (!added?.meta.changes) {
+		// Either the limit or a concurrent add of the same market got there first.
+		const [dup] = await db
+			.select({ structureId: structureLinks.structureId })
+			.from(structureLinks)
+			.where(and(eq(structureLinks.userId, userId), eq(structureLinks.structureId, structureId)));
+		return dup ? already : full;
+	}
+	return {
+		ok: true,
+		hubId,
+		name: info.name,
+		enabled: !hub || hub.enabled || hub.lastError === NO_CONTRIBUTOR
+	};
 }
 
 /**

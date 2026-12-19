@@ -1,7 +1,8 @@
 import { getCoreDb, jobRuns, latestPrices, marketHubs, sdeState } from '@reactions/db';
-import { error, fail, type ActionFailure, type RequestEvent } from '@sveltejs/kit';
+import { fail, type ActionFailure, type RequestEvent } from '@sveltejs/kit';
 import { and, asc, count, desc, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import { JOBS, type UpdaterAction } from '#lib/admin/jobs.js';
+import { requireAdmin } from '#lib/server/guards.js';
 import {
 	triggerUpdater,
 	workflowStatuses,
@@ -13,14 +14,8 @@ import type { Actions, PageServerLoad } from './$types';
 /** Runs per job kind (newest first) loaded for its history; the first one is the job's latest run. */
 const HISTORY_RUNS = 25;
 
-/** Admins only (a character in `ADMIN_CHARACTER_IDS`); everyone else gets a plain 404. */
-function requireAdmin({ locals }: Pick<RequestEvent, 'locals'>): Env {
-	if (!locals.user?.isAdmin) error(404, 'Not Found');
-	return locals.env;
-}
-
 export const load: PageServerLoad = async (event) => {
-	const env = requireAdmin(event);
+	const { env } = requireAdmin(event);
 	const db = getCoreDb(env.DB);
 	const ranked = db
 		.select({
@@ -105,7 +100,7 @@ type TriggerAction = (
 
 function run(action: UpdaterAction): TriggerAction {
 	return async (event) => {
-		const env = requireAdmin(event);
+		const { env } = requireAdmin(event);
 		const notice = await triggerUpdater(env, action, new Date().toISOString().slice(0, 10));
 		return notice.ok ? { notice } : fail(503, { notice });
 	};

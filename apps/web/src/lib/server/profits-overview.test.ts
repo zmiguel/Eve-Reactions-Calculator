@@ -245,6 +245,15 @@ describe('tables', () => {
 		);
 	});
 
+	it("every table endpoint serves the page load's rows", async () => {
+		const { env } = await overviewScenario();
+		const data = await overview(env, '?period=all');
+		for (const table of ['reactions', 'sales', 'unsold', 'running'] as const) {
+			expect(data[table].total).toBeGreaterThan(0);
+			expect(await overviewTable(asEnv(env), u1, table, url('?period=all'), NOW)).toEqual(data[table]);
+		}
+	});
+
 	it('pages 10 rows per table; a table page equals the page load', async () => {
 		const { env, mine, product } = await overviewScenario();
 		for (let i = 0; i < 12; i++) {

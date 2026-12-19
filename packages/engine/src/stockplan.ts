@@ -90,7 +90,10 @@ export interface StockPlanCycle {
 export interface StockPlan {
 	maxCycles: number;
 	cycles: StockPlanCycle[];
-	/** Fuel blocks bought over all cycles (input pricing with market depth), in list order. */
+	/**
+	 * Fuel blocks bought over all cycles (input pricing with market depth), in list order. A line without
+	 * a price (bought where the input hub runs short) counts 0 in `fuelCost`: warned `UNPRICED_FUEL`.
+	 */
 	fuelToBuy: LineItem[];
 	formulasToBuy: { blueprintTypeId: number; name: string; count: number; unitPrice: number | null }[];
 	/** Stock and products held after the last cycle, fuel blocks first, then by name. */
@@ -127,7 +130,7 @@ export interface StockPlan {
 	warnings: string[];
 }
 
-type StockPlanWarning = Warning | 'UNPRICED_STOCK';
+type StockPlanWarning = Warning | 'UNPRICED_STOCK' | 'UNPRICED_FUEL';
 
 interface Candidate {
 	reaction: Reaction;
@@ -653,6 +656,7 @@ export function planFromStock(input: StockPlanInput): StockPlan {
 			fuelBag.addItem(item);
 		}
 		if (sourcing.short) warnings.add('INPUT_VOLUME_SHORT');
+		if (pc.missing.size > 0) warnings.add('UNPRICED_FUEL');
 		const fuelToBuy = inMaterialOrder(sourcing.annotate(fuelBag.list()));
 
 		const cycles: StockPlanCycle[] = rawCycles.map((c) => ({

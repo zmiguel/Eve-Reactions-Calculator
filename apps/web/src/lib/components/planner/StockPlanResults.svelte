@@ -60,7 +60,9 @@
 								.join('; ')}.`
 						: code === 'INPUT_VOLUME_SHORT'
 							? `${inputMarket?.name ?? 'The input hub'} lists fewer fuel blocks than needed; the rest is priced at ${inputMarket?.fallbackName ?? 'the fallback hub'}.`
-							: (PLAN_WARNING_TEXT[code] ?? code)
+							: code === 'UNPRICED_FUEL'
+								? `Some fuel blocks to buy have no price at ${inputMarket?.fallbackName ?? 'the fallback hub'}: the fuel cost leaves them out, so value added is too high.`
+								: (PLAN_WARNING_TEXT[code] ?? code)
 			});
 		return list;
 	});

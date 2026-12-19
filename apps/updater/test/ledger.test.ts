@@ -1234,6 +1234,14 @@ describe('dirty ledgers', () => {
 		expect(await rebuildDirtyLedgers(env, 10)).toEqual({ rebuilt: 0, failed: 0 });
 	});
 
+	it('leaves the ledger of a running tracking sync to that sync', async () => {
+		await markLedgerDirty(env, 'u1');
+		await prepare("UPDATE inventory_sources SET tracking_status = 'running' WHERE user_id = 'u1'").run();
+		expect(await rebuildDirtyLedgers(env, 10)).toEqual({ rebuilt: 0, failed: 0 });
+		await prepare("UPDATE inventory_sources SET tracking_status = 'ok' WHERE user_id = 'u1'").run();
+		expect(await rebuildDirtyLedgers(env, 10)).toEqual({ rebuilt: 1, failed: 0 });
+	});
+
 	it('a rebuild that failed after loading stays dirty until a rebuild succeeds', async () => {
 		await markLedgerDirty(env, 'u1');
 		await env.CACHE.delete(DATASET_KV_KEY);
@@ -1473,6 +1481,9 @@ describe('ledger-rows mapping', () => {
 		const modifier = (c: typeof ctx) => toLedgerJobs([row], c)[0]!.materialModifier;
 		// Nothing known: the composite profile's T1 rig in its lowsec system.
 		expect(modifier(ctx)).toBeCloseTo(0.98, 12);
+		// The dataset's rig bonus, not the engine's default.
+		const constants = { ...DATASET.constants, rig: { ...DATASET.constants.rig, t1: { me: 0.03, te: 0.2 } } };
+		expect(modifier({ ...ctx, dataset: { ...DATASET, constants } })).toBeCloseTo(0.97, 12);
 		// Only the band: the profile rig in nullsec.
 		const nullsec = { typeId: null, rigs: null, band: 'nullsec' };
 		expect(modifier({ ...ctx, facilities: new Map([[FACILITY, nullsec]]) })).toBeCloseTo(0.978, 12);

@@ -1,4 +1,5 @@
 import { getCoreDb, jobRuns } from '@reactions/db';
+import type { JobKind } from '@reactions/db';
 import { and, desc, eq, gte, lte } from 'drizzle-orm';
 import { PRICE_REFRESH_MINUTES, PRICE_RUN_STALE_MINUTES } from '../config.ts';
 import { DAY_MS } from '../dates.ts';
@@ -7,9 +8,10 @@ import { errorMessage, failJobRun, finishJobRun } from '../jobs.ts';
 import { startWorkflowRun } from '../workflows/instances.ts';
 
 /**
- * How far back `running` prices rows are looked for. Every cron tick (10 minutes) settles each such row
- * once it is `PRICE_RUN_STALE_MINUTES` of active time old (ESI's daily downtime of under an hour does
- * not count), so a row older than this was already settled unless the cron did not run for 3 days.
+ * How far back `running` rows are looked for. The cron settles each such row once its instance is
+ * dead (a prices row also once it is `PRICE_RUN_STALE_MINUTES` of active time old; ESI's daily
+ * downtime of under an hour does not count), so a row older than this was already settled unless the
+ * cron did not run for 3 days.
  */
 const RUNNING_LOOKBACK_MS = 3 * DAY_MS;
 
@@ -21,31 +23,38 @@ const LIVE_STATES = new Set(['queued', 'running', 'paused', 'waiting', 'waitingF
  * `null` when the Workflows API failed otherwise: the state is unknown, so the row is left for the
  * next tick.
  */
-async function instanceState(binding: Workflow, id: string): Promise<string | null> {
+async function instanceState(kind: JobKind, binding: Workflow, id: string): Promise<string | null> {
 	try {
 		return (await (await binding.get(id)).status()).status;
 	} catch (error) {
 		if (error instanceof Error && error.message.includes('instance.not_found')) return 'missing';
-		console.error(`[prices] could not read the state of ${id}: ${errorMessage(error)}`);
+		console.error(`[${kind}] could not read the state of ${id}: ${errorMessage(error)}`);
 		return null;
 	}
 }
 
 /**
- * Settles `running` prices rows whose workflow will never record a result: instances that errored,
- * were terminated or vanished are marked `failed` at once; instances still reported as live after
- * `PRICE_RUN_STALE_MINUTES` of active time (ESI's daily downtime does not count) are terminated (best
- * effort) and marked `failed`. The latter happens when the process running the instance died, e.g. a
- * restarted `wrangler dev`. Returns the run id of a run that is still legitimately in progress, if any.
+ * Settles the `running` rows of `kind` whose workflow (`binding`) will never record a result:
+ * instances that errored, were terminated or vanished are marked `failed` at once. With
+ * `staleMinutes`, instances still reported as live after that much active time (ESI's daily downtime
+ * does not count) are terminated (best effort) and marked `failed`; this happens when the process
+ * running the instance died, e.g. a restarted `wrangler dev`. Returns the run id of a run that is
+ * still legitimately in progress, if any.
  */
-async function settleRunningRuns(env: Env, now: number): Promise<string | null> {
+export async function settleRunningRuns(
+	env: Env,
+	kind: JobKind,
+	binding: Workflow,
+	now: number,
+	staleMinutes?: number
+): Promise<string | null> {
 	const db = getCoreDb(env.DB);
 	const rows = await db
 		.select({ runId: jobRuns.runId, startedAt: jobRuns.startedAt })
 		.from(jobRuns)
 		.where(
 			and(
-				eq(jobRuns.kind, 'prices'),
+				eq(jobRuns.kind, kind),
 				gte(jobRuns.startedAt, now - RUNNING_LOOKBACK_MS),
 				eq(jobRuns.status, 'running')
 			)
@@ -54,14 +63,16 @@ async function settleRunningRuns(env: Env, now: number): Promise<string | null> 
 		.all();
 	let inProgress: string | null = null;
 	for (const row of rows) {
-		const state = await instanceState(env.PRICE_REFRESH, row.runId);
+		const state = await instanceState(kind, binding, row.runId);
 		if (state === null) {
 			inProgress ??= row.runId;
 			continue;
 		}
 		// A run that waited out ESI's daily downtime is not stale for that time.
-		const active = now - row.startedAt - (await esiPausedMs(env, row.startedAt, now));
-		const stale = active >= PRICE_RUN_STALE_MINUTES * 60_000;
+		const stale =
+			staleMinutes !== undefined &&
+			LIVE_STATES.has(state) &&
+			now - row.startedAt - (await esiPausedMs(env, row.startedAt, now)) >= staleMinutes * 60_000;
 		if (LIVE_STATES.has(state) && !stale) {
 			inProgress ??= row.runId;
 			continue;
@@ -79,15 +90,15 @@ async function settleRunningRuns(env: Env, now: number): Promise<string | null> 
 		}
 		if (LIVE_STATES.has(state)) {
 			try {
-				await (await env.PRICE_REFRESH.get(row.runId)).terminate();
+				await (await binding.get(row.runId)).terminate();
 			} catch (error) {
-				console.error(`[prices] could not terminate ${row.runId}: ${errorMessage(error)}`);
+				console.error(`[${kind}] could not terminate ${row.runId}: ${errorMessage(error)}`);
 			}
 		}
 		const reason = LIVE_STATES.has(state)
-			? `abandoned: still ${state} after ${PRICE_RUN_STALE_MINUTES} minutes`
+			? `abandoned: still ${state} after ${staleMinutes} minutes`
 			: `instance ${state}`;
-		await failJobRun(env, row.runId, 'prices', row.startedAt, new Error(reason));
+		await failJobRun(env, row.runId, kind, row.startedAt, new Error(reason));
 	}
 	return inProgress;
 }
@@ -99,7 +110,7 @@ async function settleRunningRuns(env: Env, now: number): Promise<string | null> 
  * ticks exactly one interval apart qualify. Returns the log line fragment.
  */
 export async function startPriceRefresh(env: Env, now: number): Promise<string> {
-	const running = await settleRunningRuns(env, now);
+	const running = await settleRunningRuns(env, 'prices', env.PRICE_REFRESH, now, PRICE_RUN_STALE_MINUTES);
 	if (running) return `skipped (${running} still running)`;
 	const interval = PRICE_REFRESH_MINUTES * 60_000;
 	const latest = await getCoreDb(env.DB)
@@ -113,7 +124,8 @@ export async function startPriceRefresh(env: Env, now: number): Promise<string> 
 	if (latest && latest.status !== 'failed' && latest.startedAt > now - interval)
 		return `skipped (${latest.runId} started ${new Date(latest.startedAt).toISOString()})`;
 	const slot = Math.floor(now / interval) * interval;
-	const runId = latest?.runId === `prices-${slot}` ? `prices-${slot}-retry-${now}` : `prices-${slot}`;
+	// A failed `prices-<slot>` or retry of it is retried under a new id: a reused instance id does not run.
+	const runId = latest?.runId.startsWith(`prices-${slot}`) ? `prices-${slot}-retry-${now}` : `prices-${slot}`;
 	const instance = await startWorkflowRun(env, env.PRICE_REFRESH, runId, 'prices', {}, now);
 	return instance.created ? `started ${runId}` : `${runId} already exists`;
 }

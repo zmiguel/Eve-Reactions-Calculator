@@ -29,7 +29,7 @@ export interface LineCandidate {
 export interface ChainLines {
 	/** Chosen number of final-product lines (slots of the top reaction running its runs per cycle). */
 	lines: number;
-	/** Steady-state plan of `lines` lines; its slot budget is exactly its own slot count. */
+	/** Steady-state plan of `lines` lines; its slot budget is exactly its own slot count; no formula to buy. */
 	plan: PlanResult;
 	profitPerCycle: number | null;
 	profitPerSlotDay: number | null;
@@ -101,6 +101,8 @@ function bestLines(
 			: chainable(reaction, ctx.dataset)
 				? Array.from({ length: Math.max(1, Math.floor(opts.maxLines)) }, (_, i) => i + 1)
 				: [1];
+	// Chain allocations price only the jobs: every formula counts as owned.
+	const ownedFormulas = Object.fromEntries(ctx.dataset.reactions.map((r) => [r.blueprintTypeId, Infinity]));
 	const evaluated = counts.map((lines) => {
 		const plan = planReactions({
 			ctx,
@@ -108,7 +110,7 @@ function bestLines(
 			targets: [{ blueprintTypeId: reaction.blueprintTypeId, lines }],
 			buyInsteadOfBuild: [],
 			stock: {},
-			ownedFormulas: {},
+			ownedFormulas,
 			dailyVolumes: {},
 			viaUnrefined
 		});
@@ -231,25 +233,8 @@ export function calculateAllocated(
 				firstCycle: r.firstCycle
 			})),
 			phases: plan.phases,
-			initialInvestment: plan.initialPurchases.some((i) => i.unitPrice === null)
-				? null
-				: plan.totals.initialInvestment - plan.totals.formulaCost,
-			startup: {
-				...plan.startup,
-				buy: {
-					...plan.startup.buy,
-					initialInvestment: withoutFormulas(plan.startup.buy.initialInvestment, plan.totals.formulaCost)
-				},
-				step0: plan.startup.step0 && {
-					...plan.startup.step0,
-					initialInvestment: withoutFormulas(plan.startup.step0.initialInvestment, plan.totals.formulaCost)
-				}
-			}
+			initialInvestment: plan.totals.initialInvestment,
+			startup: plan.startup
 		}
 	};
-}
-
-/** A start-up investment without formulas (chain allocations price only the jobs); `null` stays unknown. */
-function withoutFormulas(investment: number | null, formulaCost: number): number | null {
-	return investment === null ? null : investment - formulaCost;
 }

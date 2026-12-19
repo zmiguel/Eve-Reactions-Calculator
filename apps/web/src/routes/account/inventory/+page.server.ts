@@ -1,6 +1,7 @@
-import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail } from '@sveltejs/kit';
 import type { InventoryPageData } from '#lib/inventory/types.js';
 import { loadCalc } from '#lib/server/context.js';
+import { NOT_YOURS, positiveInt, requireAccount } from '#lib/server/guards.js';
 import {
 	inventoryPage,
 	isInventoryBucket,
@@ -9,19 +10,6 @@ import {
 } from '#lib/server/inventory.js';
 import type { Actions, PageServerLoad } from './$types';
 
-const LOGIN_URL = '/auth/login?purpose=login&returnTo=%2Faccount%2Finventory';
-
-function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user) redirect(303, LOGIN_URL);
-	return { env: locals.env, user: locals.user };
-}
-
-const positiveInt = (value: FormDataEntryValue | null) => {
-	const n = Number(value);
-	return Number.isSafeInteger(n) && n > 0 ? n : null;
-};
-
-const NOT_YOURS = 'That connection is not on your list.';
 const BAD_PLACES = 'Pick places of this inventory.';
 
 export const load: PageServerLoad = async (event): Promise<InventoryPageData> => {

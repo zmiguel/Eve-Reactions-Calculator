@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { asEnv, fakeEnv } from '../../test/fakes';
 import { NOW, defaults, insertUser, loadSde, putKv } from '../../test/fixtures';
 import {
+	ALPHA,
 	CORRECTED_JOB,
 	DAY,
 	FALLBACK_JOB,
@@ -12,7 +13,7 @@ import {
 	ledgerItemScenario
 } from '../../test/ledger-item';
 import { FUEL, JOB, addFuelBlocks, jobsScenario } from '../../test/jobs';
-import { insertJob, insertManualEntry } from '../../test/ledger';
+import { insertContract, insertJob, insertManualEntry } from '../../test/ledger';
 import { loadCalc } from './context';
 import { clearDataMemo } from './data';
 import { ledgerItemBatches, ledgerItemPage, ledgerItemTrades } from './ledger-item';
@@ -205,6 +206,20 @@ describe('ledgerItemTrades', () => {
 		]);
 		expect(page.rows[0]).toMatchObject({ sourceKind: null, sourceText: null, estimatedFees: false });
 		expect(page.rows[1]).toMatchObject({ sourceKind: 'market', sourceText: 'Market trade' });
+	});
+
+	it('lists a contract without prices as a transfer only between own parties, as the ledger does', async () => {
+		const { env, typeId } = await ledgerItemScenario();
+		const mine = env.DB.rows<{ source_id: number }>(
+			"SELECT source_id FROM inventory_sources WHERE user_id = 'u1' AND tracking_enabled = 1"
+		)[0].source_id;
+		const own = { userId: 'u1', sourceId: mine };
+		const items: [number, number][] = [[typeId, 1]];
+		// Neither was priced: one is still outstanding, the other came from an outsider.
+		insertContract(env.DB, { ...own, items, contractId: 804, issuerId: ALPHA.characterId, acceptorId: 0 });
+		insertContract(env.DB, { ...own, items, contractId: 805, acceptorId: ALPHA.characterId });
+		const refs = (await ledgerItemTrades(asEnv(env), 'u1', typeId, 1))!.rows.map((t) => t.ref);
+		expect(refs.filter((ref) => ref.startsWith('contract:'))).toEqual(['contract:802', 'contract:801']);
 	});
 
 	it('marks market trades with an estimated broker fee or sales tax', async () => {

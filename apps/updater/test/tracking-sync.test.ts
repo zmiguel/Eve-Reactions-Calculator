@@ -1,11 +1,16 @@
 import { introspectWorkflowInstance } from 'cloudflare:test';
 import { env } from 'cloudflare:workers';
 import { DATASET_KV_KEY } from '@reactions/db';
+import { DEFAULT_CONSTANTS } from '@reactions/engine';
 import { ESI_FEATURES, encryptToken } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setContractJanice } from '../src/contract-janice.ts';
 import { STALE_TRACKING_ERROR } from '../src/tracking.ts';
-import { fetchTrackingJanice, finishTrackingSync } from '../src/workflows/tracking-sync.ts';
+import {
+	fetchTrackingJanice,
+	finishTrackingSync,
+	syncTrackingStream
+} from '../src/workflows/tracking-sync.ts';
 import { installFetch, json, resetState } from './helpers.ts';
 import type { RecordedCall } from './helpers.ts';
 
@@ -50,7 +55,8 @@ const DATASET = {
 		}
 	],
 	types: {},
-	reprocess: {}
+	reprocess: {},
+	constants: DEFAULT_CONSTANTS
 };
 const MFG_BLUEPRINT = 12619;
 const FUEL_BLUEPRINT = 4313;
@@ -1252,6 +1258,34 @@ describe('tracking ledger step', () => {
 		expect((output as { streams: { stream: string; changes: number }[] }).streams).toContainEqual(
 			expect.objectContaining({ stream: 'transactions', changes: 1 })
 		);
+	});
+
+	it('a stream step retried after its rows were stored still rebuilds the ledger', async () => {
+		const state = personalState();
+		await synced(state);
+		state.transactions = [tx(106, 16663, true), ...state.transactions];
+		await env.DB.prepare(
+			"UPDATE inventory_sources SET tracking_run_id = 'r', tracking_status = 'running' WHERE source_id = 1"
+		).run();
+		// Attempt 1 stores the new row, then its stream update fails.
+		const prepare = env.DB.prepare.bind(env.DB);
+		const spy = vi.spyOn(env.DB, 'prepare').mockImplementation((query: string) => {
+			if (query.includes('cursor = ?4')) throw new Error('D1 unavailable');
+			return prepare(query);
+		});
+		await expect(syncTrackingStream(env, 1, 'r', 1001, 'transactions', Date.now())).rejects.toThrow(
+			'D1 unavailable'
+		);
+		spy.mockRestore();
+
+		const retried = await syncTrackingStream(env, 1, 'r', 1001, 'transactions', Date.now());
+
+		expect(retried).toMatchObject({ status: 'ok', changes: 0 });
+		expect((await ledgerState())?.dirty).toBe(1);
+		expect(await finishTrackingSync(env, 1, 'r', [retried!], 0, null, Date.now())).toMatchObject({
+			ledger: 'rebuilt'
+		});
+		expect((await ledgerState())?.dirty).toBe(0);
 	});
 
 	it('rebuilds when a stored job changed', async () => {

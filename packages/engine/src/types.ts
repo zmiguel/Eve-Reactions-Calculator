@@ -15,6 +15,17 @@ export type Tier =
 
 export type SecurityBand = 'lowsec' | 'nullsec' | 'wormhole';
 
+/**
+ * The band a reaction computes with for a system's security band (`systems.security_band`, or a
+ * facility's): reactions cannot run in highsec, so highsec or an unknown band means `fallback`.
+ */
+export function reactionBand(
+	band: string | null | undefined,
+	fallback: SecurityBand = 'lowsec'
+): SecurityBand {
+	return band === 'lowsec' || band === 'nullsec' || band === 'wormhole' ? band : fallback;
+}
+
 export interface Material {
 	typeId: number;
 	quantity: number;

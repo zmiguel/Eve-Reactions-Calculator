@@ -7,7 +7,6 @@
  */
 import {
 	DEFAULT_BLUEPRINT_ME,
-	DEFAULT_CONSTANTS,
 	DEFAULT_SETTINGS,
 	REACTORS,
 	Settings,
@@ -17,6 +16,7 @@ import {
 	parseFilterIds,
 	parseRigIds,
 	profileFor,
+	reactionBand,
 	resolveFacility,
 	trackedTypeIds,
 	withProductFilters,
@@ -37,8 +37,7 @@ import {
 	type Material,
 	type ReferencePrice,
 	type ReferencePriceFn,
-	type RunLedgerInput,
-	type SecurityBand
+	type RunLedgerInput
 } from '@reactions/engine';
 import { MANUFACTURING_ACTIVITY_ID } from '@reactions/eve';
 import { addDays, utcDate } from './dates.ts';
@@ -202,11 +201,6 @@ export function accountFees(settings: Settings): { brokerFeePct: number; salesTa
 /** Systems of the account's reactor profiles (their security band is the jobs' fallback band). */
 export function profileSystemIds(settings: Settings): number[] {
 	return [...new Set(REACTORS.map((reactor) => profileFor(settings, reactor).systemId))];
-}
-
-/** Reactions are impossible in highsec; such a system counts as lowsec (as the web's profiles do). */
-function engineBand(band: string | undefined): SecurityBand {
-	return band === 'nullsec' || band === 'wormhole' ? band : 'lowsec';
 }
 
 // ---- Rows → engine input ----
@@ -423,7 +417,7 @@ export function toLedgerJobs(
 			meRig: profile.meRig,
 			teRig: profile.teRig,
 			reactionsSkill: profile.reactionsSkill,
-			securityBand: engineBand(ctx.systemBands.get(profile.systemId))
+			securityBand: reactionBand(ctx.systemBands.get(profile.systemId))
 		};
 		return {
 			...job,
@@ -433,7 +427,7 @@ export function toLedgerJobs(
 				reaction?.product.typeId ?? 0,
 				facility,
 				fallback,
-				DEFAULT_CONSTANTS
+				ctx.dataset.constants
 			)
 		};
 	});

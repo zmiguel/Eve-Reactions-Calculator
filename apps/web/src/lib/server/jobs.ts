@@ -48,9 +48,10 @@ export const REACTION_ACTIVITIES = '(9, 11)';
 
 export const SQL = {
 	/**
-	 * Reaction jobs of tracking-on connections with their result; `?2` end date from (null = all), `?3`
-	 * formula, `?4` connection, `?5` one job (null = all), `?6` one more activity id (null = none: the
-	 * job page asks for 1, then keeps it only for a fuel block blueprint).
+	 * Reaction jobs of tracking-on connections with their result; `?2` earliest `endedAt` (as
+	 * {@link toRow}: a cancelled job's completed date, else the end date; null = all), `?3` formula, `?4`
+	 * connection, `?5` one job (null = all), `?6` one more activity id (null = none: the job page asks
+	 * for 1, then keeps it only for a fuel block blueprint).
 	 */
 	jobs: `SELECT j.job_id, j.source_id, j.activity_id, j.blueprint_type_id, j.product_type_id, j.runs, j.status,
 			j.cost, j.facility_id, j.start_date, j.end_date, j.completed_date, s.owner_name, r.job_id AS result_id,
@@ -61,7 +62,8 @@ export const SQL = {
 		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
 		LEFT JOIN job_results r ON r.user_id = j.user_id AND r.job_id = j.job_id
 		WHERE j.user_id = ?1 AND s.tracking_enabled = 1 AND j.activity_id IN (9, 11, ?6)
-			AND (?2 IS NULL OR j.end_date >= ?2)
+			AND (?2 IS NULL OR CASE WHEN j.status IN ('cancelled', 'reverted')
+				THEN COALESCE(j.completed_date, j.end_date) ELSE j.end_date END >= ?2)
 			AND (?3 IS NULL OR j.blueprint_type_id = ?3)
 			AND (?4 IS NULL OR j.source_id = ?4)
 			AND (?5 IS NULL OR j.job_id = ?5)
@@ -443,7 +445,7 @@ function tablePage(rows: readonly JobListRow[], page: number): Paged<JobRow> {
 }
 
 /**
- * Every job of the user's tracking-on connections matching `filters` (period by end date; running jobs
+ * Every job of the user's tracking-on connections matching `filters` (period by `endedAt`; running jobs
  * end in the future, so every period includes them), in `filters.sort` order, before paging: the jobs
  * page totals are computed over exactly these. `value` is the memoized net unit value of output today
  * with the visitor's settings (`stockUnitValue`), the one expected profit uses.

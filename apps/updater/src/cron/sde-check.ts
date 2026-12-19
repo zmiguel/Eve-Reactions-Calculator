@@ -4,6 +4,7 @@ import { desc, eq, like, or } from 'drizzle-orm';
 import { SDE_CHECK_MAX_MINUTE, SDE_MAX_TRIES } from '../config.ts';
 import { getHttpCache, httpFetch, saveHttpCache, touchHttpCache, userAgent } from '../http.ts';
 import { createWorkflowInstance } from '../workflows/instances.ts';
+import { settleRunningRuns } from './prices.ts';
 
 /** Build number of the imported SDE, `null` before the first import. */
 export async function importedSdeBuild(env: Env): Promise<number | null> {
@@ -18,12 +19,14 @@ export async function importedSdeBuild(env: Env): Promise<number | null> {
 /**
  * Cron step 4: during minutes 0–9 of every hour, conditional GET of the SDE `latest.jsonl`; a build
  * newer than `sde_state` (or no state) starts `SdeSyncWorkflow` instance `sde-<build>`. When that
- * build's latest cron run failed, starts `sde-<build>-retry-<n>` instead, up to `SDE_MAX_TRIES` runs.
+ * build's latest cron run failed (also one whose instance errored, was terminated or vanished without
+ * recording it: `settleRunningRuns`), starts `sde-<build>-retry-<n>` instead, up to `SDE_MAX_TRIES` runs.
  * The ETag is stored only once the build is imported (or given up on), so a pending import keeps
  * being checked every hour. Returns the log line fragment.
  */
 export async function checkSdeUpdate(env: Env, scheduledTime: number, now: number): Promise<string> {
 	if (new Date(scheduledTime).getUTCMinutes() > SDE_CHECK_MAX_MINUTE) return 'skipped (checked hourly)';
+	await settleRunningRuns(env, 'sde', env.SDE_SYNC, now);
 	const cached = await getHttpCache(env, SDE_LATEST_URL);
 	const latest = await fetchSdeLatest(httpFetch, userAgent(env), { etag: cached?.etag ?? null });
 	if (latest.notModified || latest.data === null) {

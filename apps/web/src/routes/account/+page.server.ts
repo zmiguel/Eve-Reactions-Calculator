@@ -1,5 +1,5 @@
 import { getCoreDb, users } from '@reactions/db';
-import { fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { FEATURE_LABELS, OFFERED_FEATURES, parseFeatureList } from '#lib/account/features.js';
 import {
@@ -10,14 +10,8 @@ import {
 } from '#lib/server/auth/accounts.js';
 import { heldFeatures } from '#lib/server/auth/feature-change.js';
 import { SESSION_COOKIE, deleteCookie } from '#lib/server/cookies.js';
+import { requireAccount } from '#lib/server/guards.js';
 import type { Actions, PageServerLoad } from './$types';
-
-const LOGIN_URL = '/auth/login?purpose=login&returnTo=%2Faccount';
-
-function requireAccount({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user) redirect(303, LOGIN_URL);
-	return { env: locals.env, user: locals.user };
-}
 
 /** The success notice named by the query string (`notice=removed|permissions`), else null. */
 function noticeOf(params: URLSearchParams, rows: readonly CharacterRow[]): string | null {

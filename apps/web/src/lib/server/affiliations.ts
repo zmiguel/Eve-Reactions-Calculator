@@ -12,7 +12,7 @@ export interface StoredAffiliation {
 	affiliationUpdatedAt: number;
 }
 
-/** Longest a login waits for the affiliation lookup of its new characters (both ESI calls). */
+/** Longest a login (or the connections page) waits for an affiliation lookup (both ESI calls). */
 export const LOGIN_AFFILIATION_TIMEOUT_MS = 3000;
 
 /**
@@ -61,9 +61,10 @@ export async function lookUpAffiliations(
 	}
 	try {
 		const db = getCoreDb(env.DB);
-		for (const [characterId, affiliation] of found) {
-			await db.update(characters).set(affiliation).where(eq(characters.characterId, characterId));
-		}
+		const [first, ...rest] = [...found].map(([characterId, affiliation]) =>
+			db.update(characters).set(affiliation).where(eq(characters.characterId, characterId))
+		);
+		if (first) await db.batch([first, ...rest]);
 	} catch {
 		// Not stored: the daily affiliations job looks them up again; the caller still gets the lookup.
 	}

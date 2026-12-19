@@ -85,7 +85,8 @@ export const FOREIGN_JOB = 6001;
  * 4. corrected input of job 5002, 25 at 9, used by it;
  * 5. made by job 5003, 10 at 20, all left;
  * 6. from the tracking-off connection (`transaction:903`), also "used" by job 5002: left out.
- * Contract 802 is a transfer (no ledger price); 803 belongs to the tracking-off connection.
+ * Contract 802 is a transfer between u1's characters (no ledger price); 803 belongs to the tracking-off
+ * connection.
  */
 export async function ledgerItemScenario(env = fakeEnv()) {
 	const sde = await loadSde();
@@ -105,7 +106,14 @@ export async function ledgerItemScenario(env = fakeEnv()) {
 	insertTransaction(db, { ...own, transactionId: 902, quantity: 10, isBuy: false, date: NOW - 2 * DAY });
 	insertTransaction(db, { ...own, sourceId: off, transactionId: 903, quantity: 1000, date: NOW - 8 * DAY });
 	insertContract(db, { ...own, contractId: 801, items: [[typeId, 50]], dateIssued: NOW - 9 * DAY });
-	insertContract(db, { ...own, contractId: 802, items: [[typeId, 5]], dateIssued: NOW - DAY });
+	insertContract(db, {
+		...own,
+		contractId: 802,
+		items: [[typeId, 5]],
+		issuerId: ALPHA.characterId,
+		acceptorId: BETA.characterId,
+		dateIssued: NOW - DAY
+	});
 	insertContract(db, { ...own, sourceId: off, contractId: 803, items: [[typeId, 6]], dateIssued: NOW - DAY });
 
 	const lot = { typeId, acquiredAt: NOW - 10 * DAY };

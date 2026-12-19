@@ -8,7 +8,7 @@
 /** Any failure without a better user-facing sentence. */
 export const ERROR_INTERNAL = 'Something went wrong on our side; it will be retried.';
 
-/** `characters.last_error`: refresh token revoked, expired or unreadable (`token_status = 'invalid'`). */
+/** `characters.last_error`: refresh token revoked, expired or missing (`token_status = 'invalid'`). */
 export const TOKEN_ERROR_REVOKED =
 	'The login of this character expired or was revoked; enable the feature again.';
 /** `characters.last_error`: token issued by an EVE SSO application this deployment has no credentials for. */

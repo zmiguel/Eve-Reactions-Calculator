@@ -118,13 +118,13 @@ export function refreshAccessToken(
 }
 
 /**
- * The user-facing `characters.last_error` of a failed {@link refreshAccessToken}: `invalid_grant` or a
- * 401 mean the token can never be used again (`invalid`); a 4xx answer names its status; 5xx, 429,
- * malformed answers and network errors are EVE not answering.
+ * The user-facing `characters.last_error` of a failed {@link refreshAccessToken}: only `invalid_grant`
+ * means the token can never be used again (`invalid`); other 4xx answers (a 401 `invalid_client` is a
+ * bad app secret, not a bad token) name their status; 5xx, 429, malformed answers and network errors
+ * are EVE not answering.
  */
 export function tokenRefreshFailure(error: unknown): { invalid: boolean; message: string } {
-	if (error instanceof SsoInvalidGrantError || (error instanceof SsoError && error.status === 401))
-		return { invalid: true, message: TOKEN_ERROR_REVOKED };
+	if (error instanceof SsoInvalidGrantError) return { invalid: true, message: TOKEN_ERROR_REVOKED };
 	if (error instanceof SsoError && error.status >= 400 && error.status < 500 && error.status !== 429)
 		return { invalid: false, message: tokenErrorHttp(error.status) };
 	return { invalid: false, message: TOKEN_ERROR_SSO_DOWN };
@@ -200,9 +200,10 @@ export type StoredTokenRefresh =
 /**
  * Refreshes a character's stored refresh token with the SSO app that issued it and stores the rotated
  * token (encrypted with `TOKEN_ENCRYPTION_KEY`; `last_refreshed_at`, `last_error` cleared). A missing
- * key or primary app credentials only record `ERROR_INTERNAL`; no stored token, an undecryptable one,
- * a token of an app without credentials (`SSO_APP_UNKNOWN`), `invalid_grant` and HTTP 401 mark the
- * character `token_status = 'invalid'`; other SSO failures only record `last_error`. Causes are logged.
+ * key, primary app credentials or a token that does not decrypt with the key only record
+ * `ERROR_INTERNAL`; no stored token, a token of an app without credentials (`SSO_APP_UNKNOWN`) and
+ * `invalid_grant` mark the character `token_status = 'invalid'`; other SSO failures only record
+ * `last_error`. Causes are logged.
  *
  * Every write only applies while the character still holds the token read (`refresh_token_enc IS` it):
  * a newer grant stored meanwhile (a login) is kept, and this call's access token is still returned.
@@ -241,12 +242,13 @@ export async function refreshStoredToken(options: {
 			app.kind === 'unknown' ? TOKEN_ERROR_APP_RETIRED : ERROR_INTERNAL,
 			app.message
 		);
+	if (character.refreshTokenEnc === null) return fail(true, TOKEN_ERROR_REVOKED, 'no stored refresh token');
 	let refreshToken: string;
 	try {
-		if (character.refreshTokenEnc === null) throw new Error('no stored refresh token');
 		refreshToken = await decryptToken(character.refreshTokenEnc, key);
 	} catch (error) {
-		return fail(true, TOKEN_ERROR_REVOKED, error);
+		// A wrong or malformed TOKEN_ENCRYPTION_KEY fails every token; that is not the tokens' fault.
+		return fail(false, ERROR_INTERNAL, error);
 	}
 	let token: TokenResponse;
 	try {

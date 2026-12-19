@@ -12,13 +12,13 @@ import {
 import type { MarketOrder, OrderFilter } from '@reactions/eve';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { DAY_MS } from '../dates.ts';
-import { ESI_CONCURRENCY, PRICE_ARCHIVE_KEY, PRIVATE_HUB_ACTIVE_DAYS, STEP_CONFIG } from '../config.ts';
+import { ESI_CONCURRENCY, PRIVATE_HUB_ACTIVE_DAYS, STEP_CONFIG } from '../config.ts';
 import { esiClient, userAgent } from '../http.ts';
 import { errorMessage, failJobRun, finishJobRun, startJobRun } from '../jobs.ts';
 import { publishMarketSnapshot } from '../market-snapshot.ts';
 import { forEachConcurrent } from '../pool.ts';
 import { StepTracker } from '../progress.ts';
-import { fuzzworkRows, writePrices } from '../prices.ts';
+import { ARCHIVE_COLUMNS, archivePrices, fuzzworkRows, writePrices } from '../prices.ts';
 import type { PriceCounts, PriceRow, PriceSource } from '../prices.ts';
 import { refreshCharacterToken, withRunTokens } from '../tokens.ts';
 import type { StoredToken } from '../tokens.ts';
@@ -255,11 +255,6 @@ export async function refreshStructureHub(
 	};
 }
 
-async function gzip(text: string): Promise<Uint8Array> {
-	const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-	return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
 /**
  * Step `publish`: KV `market:v1`, the prices of this refresh gzipped to R2
  * `prices/raw/YYYY/MM/DD/<snapshotAt>.json.gz`, `job_runs` → `ok` (or `partial` when any price came
@@ -277,23 +272,18 @@ export async function publishPrices(
 ): Promise<PublishCounts> {
 	await publishMarketSnapshot(env);
 	const { results } = await env.DB.prepare(
-		`SELECT ?1 AS snapshotAt, hub_id AS hubId, type_id AS typeId, buy_max AS buyMax,
-			sell_min AS sellMin, buy_p5 AS buyP5, sell_p5 AS sellP5, buy_volume AS buyVolume,
-			sell_volume AS sellVolume, source
+		`SELECT ?1 AS snapshotAt, ${ARCHIVE_COLUMNS}
 		FROM latest_prices
 		WHERE hub_id IN (SELECT value FROM json_each(?2)) AND type_id IN (SELECT value FROM json_each(?3))
 		ORDER BY hub_id, type_id`
 	)
 		.bind(snapshotAt, JSON.stringify(hubIds), JSON.stringify(typeIds))
 		.all();
-	const body = await gzip(JSON.stringify(results));
-	await env.ARCHIVE.put(PRICE_ARCHIVE_KEY(snapshotAt), body, {
-		httpMetadata: { contentType: 'application/gzip' }
-	});
+	const bytes = await archivePrices(env, snapshotAt, results);
 	const sum = (key: keyof PriceCounts) => steps.reduce((total, s) => total + s[key], 0);
 	const totals = { esi: sum('esi'), fuzzwork: sum('fuzzwork'), missing: sum('missing') };
 	const status = totals.fuzzwork + totals.missing > 0 ? 'partial' : 'ok';
-	const counts: PublishCounts = { status, ...totals, archived: results.length, bytes: body.byteLength };
+	const counts: PublishCounts = { status, ...totals, archived: results.length, bytes };
 	await finishJobRun(env, runId, status, { snapshotAt, ...counts, steps: steps.length });
 	return counts;
 }

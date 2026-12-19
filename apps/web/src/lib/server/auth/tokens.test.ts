@@ -1,4 +1,5 @@
 import {
+	ERROR_INTERNAL,
 	TOKEN_ERROR_APP_RETIRED,
 	TOKEN_ERROR_REVOKED,
 	TOKEN_ERROR_SSO_DOWN,
@@ -103,12 +104,13 @@ describe('getAccessToken', () => {
 		expect(stored(env).last_error).toBe(TOKEN_ERROR_REVOKED);
 	});
 
-	it('a token that does not decrypt is invalid; other SSO failures only record the error', async () => {
-		const { env } = await pilot();
-		env.DB.sqlite.prepare("UPDATE characters SET refresh_token_enc = 'garbage'").run();
-		const wrongKey = (await getCharacter(asEnv(env), 90000001))!;
-		expect(await getAccessToken(asEnv(env), wrongKey, fakeEve().fetch)).toMatchObject({ invalid: true });
-		expect(stored(env).token_status).toBe('invalid');
+	it('a token that does not decrypt (wrong key) and SSO failures only record the error', async () => {
+		const { env, character } = await pilot();
+		const eve = fakeEve();
+		const wrongKey = { ...env, TOKEN_ENCRYPTION_KEY: btoa('x'.repeat(32)) };
+		expect(await getAccessToken(asEnv(wrongKey), character, eve.fetch)).toMatchObject({ invalid: false });
+		expect(eve.calls).toEqual([]);
+		expect(stored(env)).toMatchObject({ token_status: 'ok', last_error: ERROR_INTERNAL });
 
 		const again = await pilot();
 		const down = vi.fn(async () => new Response('bad gateway', { status: 502 }));

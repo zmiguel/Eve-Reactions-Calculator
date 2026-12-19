@@ -267,6 +267,26 @@ describe('planFromStock', () => {
 		expectValid(plan, given);
 	});
 
+	it('warns when fuel bought at the fallback hub has no price there', () => {
+		// The input hub lists one block; Jita, the fallback, has no price for the rest.
+		const jita = Object.fromEntries(
+			Object.entries(jitaPrices).filter(([typeId]) => Number(typeId) !== OXYGEN_FUEL_BLOCK)
+		);
+		const local = { [OXYGEN_FUEL_BLOCK]: { buy: 18_000, sell: 19_000, sellVolume: 1 } };
+		const given = input({
+			ctx: makeCtx({
+				profile: { market: { inputHub: 'local' } },
+				inputPrices: priceBook({ jita, local }),
+				outputPrices: priceBook()
+			}),
+			stock: { ...SEED_STOCK, [OXYGEN_FUEL_BLOCK]: 500 }
+		});
+		const plan = planFromStock(given);
+		expect(plan.fuelToBuy).toMatchObject([{ typeId: OXYGEN_FUEL_BLOCK, unitPrice: null }]);
+		expect(plan.warnings).toEqual(expect.arrayContaining(['INPUT_VOLUME_SHORT', 'UNPRICED_FUEL']));
+		expect(planFromStock(input({ stock: given.stock })).warnings).not.toContain('UNPRICED_FUEL');
+	});
+
 	describe('intermediates left at the end count at production cost', () => {
 		// Titanium Chromide sells well on its own; held Silicon Diborite feeds about 10 Titanium Carbide runs.
 		const chain = (maxCycles: number) =>

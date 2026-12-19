@@ -7,7 +7,6 @@ import {
 	trackedJobs
 } from '@reactions/db';
 import {
-	DEFAULT_CONSTANTS,
 	isMaterialBlueprint,
 	jobMaterialBonus,
 	manufacturingNames,
@@ -74,7 +73,7 @@ async function materialBonusView(
 			reactionsSkill: profile.reactionsSkill,
 			securityBand: profile.securityBand
 		},
-		DEFAULT_CONSTANTS
+		c.dataset.constants
 	);
 	return {
 		facility: place?.name ?? 'Unknown structure',
@@ -82,11 +81,7 @@ async function materialBonusView(
 		source: bonus.source,
 		reactorSettingsSystem: place?.systemId != null && place.systemId === profile.systemId,
 		parts: bonus.parts.map(({ kind, name, reduction }) => ({ kind, name, reduction })),
-		profileRig: bonus.profileRig && {
-			...bonus.profileRig,
-			// The engine's rule: the facility's band, unless unknown or highsec (no reaction band there).
-			band: facility.band === null || facility.band === 'highsec' ? profile.securityBand : facility.band
-		},
+		profileRig: bonus.profileRig,
 		reduction: 1 - bonus.multiplier
 	};
 }

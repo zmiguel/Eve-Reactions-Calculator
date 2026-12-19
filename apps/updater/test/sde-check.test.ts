@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { SDE_LATEST_URL } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkSdeUpdate } from '../src/cron/sde-check.ts';
-import { failJobRun } from '../src/jobs.ts';
+import { failJobRun, startJobRun } from '../src/jobs.ts';
 import {
 	completedInstanceCount,
 	installFetch,
@@ -78,16 +78,28 @@ describe('checkSdeUpdate', () => {
 		expect(await completedInstanceCount(introspector)).toBe(0);
 	});
 
-	it('waits for a sync of the build that is still running', async () => {
-		await using introspector = await mockedSdeWorkflow();
+	it('waits for a running sync of the build and retries one whose instance errored', async () => {
 		installFetch(() => sdeLatest(5004));
-		await env.SDE_SYNC.create({ id: 'sde-5004', params: { build: 5004 } });
-		// The mocked publish leaves the run's row `running`.
-		expect(await completedInstanceCount(introspector)).toBe(1);
+		const states: Record<string, string> = { 'sde-5004': 'running' };
+		const created: string[] = [];
+		// A stand-in `SDE_SYNC` binding (the prototype keeps every other binding of the real env).
+		const testEnv = Object.create(env, {
+			SDE_SYNC: {
+				value: {
+					get: async (id: string) => ({ status: async () => ({ status: states[id] }) }),
+					create: async ({ id }: { id: string }) => {
+						created.push(id);
+					}
+				}
+			}
+		}) as Env;
+		await startJobRun(env, 'sde-5004', 'sde', T0 - 5 * 60_000);
 
-		expect(await checkSdeUpdate(env, T0, T0)).toBe('build 5004 sync sde-5004 running');
-
-		expect(await completedInstanceCount(introspector)).toBe(1);
+		expect(await checkSdeUpdate(testEnv, T0, T0)).toBe('build 5004 sync sde-5004 running');
+		// The instance errored without recording it: the next check fails the row and retries.
+		states['sde-5004'] = 'errored';
+		expect(await checkSdeUpdate(testEnv, T0 + HOUR, T0 + HOUR)).toContain('started sde-5004-retry-1');
+		expect(created).toEqual(['sde-5004-retry-1']);
 	});
 
 	it('retries a failed import as sde-<build>-retry-<n>, up to 3 runs, then stores the ETag', async () => {

@@ -81,6 +81,26 @@ describe('addStructureLink', () => {
 		expect(env.DB.rows('SELECT count(*) AS n FROM structure_links')).toEqual([{ n: STRUCTURE_LINK_LIMIT }]);
 		expect(hub(env)).toBeUndefined();
 	});
+
+	it('answers "already on your list" when a double submit linked the market first', async () => {
+		const env = ssoEnv();
+		insertSystems(env.DB);
+		insertUser(env.DB, { userId: 'u1' }, [{ characterId: 1, name: 'Alpha' }]);
+		await grantStructures(env.DB, 1);
+		const eve = fakeEve({ structures: { 1001: { name: 'Market', solarSystemId: 30000142 } } });
+		const racing = (input: string | URL | Request, init?: RequestInit) => {
+			if (String(input instanceof Request ? input.url : input).includes('/markets/structures/')) {
+				linkStructure(env.DB, 'u1', 1001, 1);
+			}
+			return eve.fetch(input, init);
+		};
+		const character = (await getCharacter(asEnv(env), 1))!;
+		expect(await addStructureLink(asEnv(env), racing, 'u1', character, 1001)).toEqual({
+			ok: false,
+			message: 'This market is already on your list.'
+		});
+		expect(env.DB.rows('SELECT count(*) AS n FROM structure_links')).toEqual([{ n: 1 }]);
+	});
 });
 
 describe('cleanupStructureHub', () => {
@@ -128,6 +148,22 @@ describe('cleanupStructureHub', () => {
 		env.DB.sqlite.exec('UPDATE structure_links SET share_requested = 0');
 		expect(await cleanupStructureHub(asEnv(env), 1001)).toBe('unshared');
 		expect(hub(env)).toMatchObject({ visibility: 'private', share_status: 'none', enabled: 1 });
+	});
+
+	it('keeps a private hub and its data when a link is added while it is cleaned up', async () => {
+		const env = twoUsers();
+		insertStructureHub(env.DB, { structureId: 1001, name: 'Market' });
+		withHistory(env);
+		const batch = env.DB.batch.bind(env.DB);
+		env.DB.batch = async (statements) => {
+			env.DB.batch = batch;
+			linkStructure(env.DB, 'u1', 1001, 1);
+			return batch(statements);
+		};
+		expect(await cleanupStructureHub(asEnv(env), 1001)).toBe('unshared');
+		expect(hub(env)).toMatchObject({ visibility: 'private', enabled: 1 });
+		expect(env.DB.rows('SELECT hub_id FROM latest_prices WHERE hub_id = ?', HUB)).toHaveLength(1);
+		expect(env.HISTORY_DB.rows('SELECT hub_id FROM price_daily WHERE hub_id = ?', HUB)).toHaveLength(1);
 	});
 
 	it('never touches NPC hubs or unknown ids', async () => {

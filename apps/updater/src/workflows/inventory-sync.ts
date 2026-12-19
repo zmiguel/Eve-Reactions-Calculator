@@ -1,18 +1,10 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import {
-	characters,
-	DATASET_KV_KEY,
-	getCoreDb,
-	inventorySourceReaders,
-	inventorySources,
-	jsonInsertSql
-} from '@reactions/db';
+import { getCoreDb, inventorySources, jsonInsertSql } from '@reactions/db';
 import { inventoryTypeIds } from '@reactions/engine';
 import type { Dataset } from '@reactions/engine';
 import {
-	fetchAffiliations,
 	fetchCharacterAssets,
 	fetchCharacterIndustryJobs,
 	fetchCorporationAssets,
@@ -36,7 +28,7 @@ import type {
 	InventoryLocation,
 	ResolvedInventory
 } from '@reactions/eve';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
 	ESI_CONCURRENCY,
 	INVENTORY_MAX_PAGES,
@@ -46,19 +38,19 @@ import {
 	INVENTORY_STAGING_PREFIX,
 	STEP_CONFIG
 } from '../config.ts';
-import { writeAffiliations } from '../cron/affiliations.ts';
 import { esiClient } from '../http.ts';
 import { claimInventorySource, failInventorySync } from '../inventory.ts';
 import { errorMessage } from '../jobs.ts';
+import { publishedDataset } from '../ledger.ts';
 import { forEachConcurrent } from '../pool.ts';
 import { StepTracker } from '../progress.ts';
 import {
 	accessToken,
+	corporationReaders,
 	esiFailure,
 	esiUpdated,
 	jsonChunks,
 	loadReader,
-	READER_COLUMNS,
 	readerToken,
 	syncFailureMessage
 } from '../sync.ts';
@@ -244,36 +236,6 @@ function loadSource(env: Env, sourceId: number): Promise<SyncSource | undefined>
 		.get();
 }
 
-/**
- * The corporation source's reader pool (`inventory_source_readers`, only characters of the source's
- * account): the preferred reader (`character_id`) first, then in the order they were added. `notes` say
- * why pool members without Corporation assets are left out.
- */
-async function corporationReaders(
-	env: Env,
-	source: SyncSource
-): Promise<{ readers: Reader[]; notes: string[] }> {
-	const pool = await getCoreDb(env.DB)
-		.select(READER_COLUMNS)
-		.from(inventorySourceReaders)
-		.innerJoin(characters, eq(characters.characterId, inventorySourceReaders.characterId))
-		.where(and(eq(inventorySourceReaders.sourceId, source.sourceId), eq(characters.userId, source.userId)))
-		.orderBy(
-			sql`${characters.characterId} = ${source.characterId} DESC`,
-			asc(inventorySourceReaders.createdAt),
-			asc(characters.characterId)
-		)
-		.all();
-	const notes: string[] = [];
-	if (pool.length === 0) notes.push('no character is set to read it');
-	const readers = pool.filter((c) => {
-		if (hasFeature(c.scopes, 'corp_assets')) return true;
-		notes.push(`${c.name} has not allowed Corporation assets`);
-		return false;
-	});
-	return { readers, notes };
-}
-
 /** The source while run `runId` holds it; a removed or superseded source stops the run. */
 async function ownedSource(env: Env, sourceId: number, runId: string): Promise<SyncSource> {
 	const source = await loadSource(env, sourceId);
@@ -376,13 +338,6 @@ async function deleteStaging(env: Env, runId: string): Promise<void> {
 	if (listed.objects.length > 0) await env.ARCHIVE.delete(listed.objects.map((o) => o.key));
 }
 
-/** The published dataset (KV `dataset:v1`); throws when none is published yet. */
-export async function publishedDataset(env: Env): Promise<Dataset> {
-	const dataset = await env.CACHE.get<Dataset>(DATASET_KV_KEY, 'json');
-	if (!dataset) throw new Error(`no SDE dataset published yet (KV ${DATASET_KV_KEY})`);
-	return dataset;
-}
-
 /** Asset page 1 read by `reader`; `notes` say why earlier readers were skipped. */
 interface FirstPage {
 	reader: Reader;
@@ -411,8 +366,7 @@ async function readPersonalPage(
 
 /**
  * Corporation source: tries the source's reader pool (`corporationReaders`) in order and keeps the
- * first whose asset page 1 succeeds. One bulk `/characters/affiliation` call looks up every pool
- * member's corporation (stored on `characters`); a reader is skipped, with a note, when it is not in
+ * first whose asset page 1 succeeds; a reader is skipped, with a note, when it is not in
  * the corporation (it left; no ESI asset call), its token is invalid or cannot be refreshed, or the
  * assets answer 403 (no Director role). No reader left: `denied` with every note, or a thrown error
  * (step retried, then `error` keeping the items) when a token refresh failed for a reason other than
@@ -425,28 +379,7 @@ async function readCorporationPage(
 	runId: string,
 	now: number
 ): Promise<FirstPage | InventorySyncEnded> {
-	const { readers, notes } = await corporationReaders(env, source);
-	const members = new Set<number>();
-	if (readers.length > 0) {
-		const affiliations = await fetchAffiliations(
-			client,
-			readers.map((r) => r.characterId)
-		);
-		const refused = affiliations.failedChunks[0];
-		if (refused) throw new Error(esiFailure(refused.status, 'the corporation lookup'));
-		await writeAffiliations(
-			env,
-			affiliations.items.map((a) => ({
-				id: a.characterId,
-				c: a.corporationId,
-				cn: a.corporationId === source.ownerId ? source.ownerName : null,
-				a: a.allianceId,
-				an: null
-			})),
-			now
-		);
-		for (const a of affiliations.items) if (a.corporationId === source.ownerId) members.add(a.characterId);
-	}
+	const { readers, members, notes } = await corporationReaders(env, source, 'corp_assets', now);
 	let retry = false;
 	for (const reader of readers) {
 		if (!members.has(reader.characterId)) {

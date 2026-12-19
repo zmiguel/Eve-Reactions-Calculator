@@ -40,7 +40,8 @@ export function legacyRedirect(
 	legacyType: string,
 	productTypeId: number
 ): string {
-	const target = LEGACY_TYPES[reactor][legacyType];
+	const types = LEGACY_TYPES[reactor];
+	const target = Object.hasOwn(types, legacyType) ? types[legacyType] : undefined;
 	const reaction = dataset?.reactions.find((r) => r.product.typeId === productTypeId);
 	if (!target || !reaction) return `/${reactor}`;
 	return `/${reaction.reactor}/${reaction.slug}${target.query}`;

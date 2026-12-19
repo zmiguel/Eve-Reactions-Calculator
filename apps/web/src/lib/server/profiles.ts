@@ -2,9 +2,9 @@ import { costIndices, getCoreDb, systems } from '@reactions/db';
 import {
 	REACTORS,
 	profileFor,
+	reactionBand,
 	type Reactor,
 	type ResolvedProfile,
-	type SecurityBand,
 	type Settings
 } from '@reactions/engine';
 import { inArray } from 'drizzle-orm';
@@ -32,11 +32,6 @@ export async function getSystems(env: Pick<Env, 'DB'>, ids: number[]): Promise<M
 	for (const s of rows)
 		result.set(s.systemId, { ...s, reactionCostIndex: indexBySystem.get(s.systemId) ?? null });
 	return result;
-}
-
-/** Reactions are impossible in highsec; such a system is computed with the lowsec modifier. */
-function engineBand(band: string | undefined): SecurityBand {
-	return band === 'nullsec' || band === 'wormhole' ? band : 'lowsec';
 }
 
 export interface ResolvedProfiles {
@@ -70,7 +65,7 @@ export async function resolveProfiles(
 		profiles[reactor] = {
 			...p,
 			market,
-			securityBand: engineBand(system?.securityBand),
+			securityBand: reactionBand(system?.securityBand),
 			costIndex: p.costIndexOverridePct !== null ? p.costIndexOverridePct / 100 : (fromIndex ?? 0),
 			systemName: system?.name ?? `System ${p.systemId}`,
 			costIndexMissing: p.costIndexOverridePct === null && fromIndex === null

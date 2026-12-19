@@ -150,7 +150,11 @@ describe('cron step 3: prices', () => {
 
 		const now = slot + 10 * MINUTE;
 		expect(await startPriceRefresh(testEnv, now)).toBe(`started prices-${slot}-retry-${now}`);
-		expect(created).toEqual([`prices-${slot}-retry-${now}`]);
+		// The retry failed too: the next tick does not fall back to the used `prices-<slot>`.
+		await finishJobRun(env, `prices-${slot}-retry-${now}`, 'failed', { error: 'boom' });
+		const later = slot + 20 * MINUTE;
+		expect(await startPriceRefresh(testEnv, later)).toBe(`started prices-${slot}-retry-${later}`);
+		expect(created).toEqual([`prices-${slot}-retry-${now}`, `prices-${slot}-retry-${later}`]);
 	});
 
 	it('ignores an instance id that already exists', async () => {
@@ -233,5 +237,20 @@ describe('cron step 5: daily', () => {
 			'daily-2026-11-06-retry-1',
 			'daily-2026-11-06-retry-2'
 		]);
+	});
+
+	it('fails a running daily row whose instance is gone and retries', async () => {
+		await using introspector = await mockedDailyWorkflow();
+		await env.DB.prepare(`INSERT INTO sde_state VALUES (1, 3421648, '2026-01-01', 1, '{}', '[]')`).run();
+		// The instance vanished before it could record a result (e.g. local state reset).
+		await startJobRun(env, 'daily-2026-11-06', 'daily', Date.UTC(2026, 10, 6, 11, 20));
+
+		expect(await startDaily(env, Date.UTC(2026, 10, 6, 11, 30))).toBe('started daily-2026-11-06-retry-1');
+		expect(await completedInstanceCount(introspector)).toBe(1);
+		const stuck = await env.DB.prepare('SELECT status, detail_json FROM job_runs WHERE run_id = ?')
+			.bind('daily-2026-11-06')
+			.first<{ status: string; detail_json: string }>();
+		expect(stuck?.status).toBe('failed');
+		expect(stuck?.detail_json).toContain('instance missing');
 	});
 });

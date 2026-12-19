@@ -16,7 +16,7 @@ import type {
 } from '#lib/inventory/types.js';
 import type { CharacterRow } from './auth/accounts.ts';
 import { handOverPreferredReader } from './auth/accounts.ts';
-import { lookUpAffiliations } from './affiliations.ts';
+import { LOGIN_AFFILIATION_TIMEOUT_MS, lookUpAffiliations } from './affiliations.ts';
 import type { UpdaterApi, UpdaterNotice } from './updater.ts';
 
 /** Connections one account may add. */
@@ -177,7 +177,9 @@ export async function resolveCorporations(
 		env,
 		fetch,
 		missing.map((c) => c.characterId),
-		now
+		now,
+		// Same bound as login: an ESI Retry-After must not hold up the page load.
+		{ timeoutMs: LOGIN_AFFILIATION_TIMEOUT_MS }
 	);
 	return rows.map((c) => ({ ...c, ...found.get(c.characterId) }));
 }

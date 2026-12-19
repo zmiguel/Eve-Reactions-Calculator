@@ -482,19 +482,23 @@ export function priceTrades(input: PriceTradesInput): {
 		sales.forEach((tx, index) => journalTax.set(tx.transactionId, roundCents(units[index] * tx.quantity)));
 	}
 
-	// Broker fees: match each transaction to the latest order issued at or before it.
+	// Broker fees: match each transaction to the latest order at its price issued at or before it, at its
+	// place. A ranged buy order fills at the seller's station: a buy without an order there takes a buy
+	// order of any place.
+	// shortcut: order `range` is not stored, so an instant buy at the exact price of a station-range buy order
+	// elsewhere takes that order's fee; store `range` (orders stream + migration) if that shows up in ledgers.
 	const ordersByKey = new Map<string, LedgerOrder[]>();
-	for (const order of input.orders) {
-		const key = `${walletKey(order.sourceId, order.division)}|${order.typeId}|${order.isBuy}|${order.locationId}`;
+	const addOrder = (key: string, order: LedgerOrder) => {
 		const group = ordersByKey.get(key);
 		if (group) group.push(order);
 		else ordersByKey.set(key, [order]);
+	};
+	for (const order of input.orders) {
+		const key = `${walletKey(order.sourceId, order.division)}|${order.typeId}|${order.isBuy}`;
+		addOrder(`${key}|${order.locationId}`, order);
+		if (order.isBuy) addOrder(key, order);
 	}
-	const matchedOrder = new Map<number, LedgerOrder>();
-	const matchedQuantity = new Map<number, number>();
-	const matchedOrders = new Map<number, LedgerOrder>();
-	for (const tx of transactions) {
-		const key = `${walletKey(tx.sourceId, tx.division)}|${tx.typeId}|${tx.isBuy}|${tx.locationId}`;
+	const latestOrder = (key: string, tx: LedgerTransaction): LedgerOrder | null => {
 		let best: LedgerOrder | null = null;
 		for (const order of ordersByKey.get(key) ?? []) {
 			if (order.price !== tx.unitPrice || order.issued > tx.date) continue;
@@ -506,6 +510,14 @@ export function priceTrades(input: PriceTradesInput): {
 				best = order;
 			}
 		}
+		return best;
+	};
+	const matchedOrder = new Map<number, LedgerOrder>();
+	const matchedQuantity = new Map<number, number>();
+	const matchedOrders = new Map<number, LedgerOrder>();
+	for (const tx of transactions) {
+		const key = `${walletKey(tx.sourceId, tx.division)}|${tx.typeId}|${tx.isBuy}`;
+		const best = latestOrder(`${key}|${tx.locationId}`, tx) ?? (tx.isBuy ? latestOrder(key, tx) : null);
 		if (!best) continue;
 		matchedOrder.set(tx.transactionId, best);
 		matchedOrders.set(best.orderId, best);

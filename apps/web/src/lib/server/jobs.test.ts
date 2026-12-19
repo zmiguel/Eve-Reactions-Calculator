@@ -372,6 +372,21 @@ describe('jobsPage', () => {
 		);
 	});
 
+	it('puts a cancelled job in the period it was cancelled in (as the Overview), not its scheduled end', async () => {
+		const { env } = await jobsScenario();
+		for (const status of ['cancelled', 'reverted']) {
+			// A 20-day job started 9 days ago and cancelled on its first day.
+			env.DB.sqlite
+				.prepare(
+					`UPDATE tracked_jobs SET status = ?, start_date = ?, end_date = ?, completed_date = ?
+					WHERE user_id = 'u1' AND job_id = ?`
+				)
+				.run(status, NOW - 9 * DAY, NOW + 11 * DAY, NOW - 8 * DAY, JOB.cancelled);
+			expect(ids(await page(env, { period: '7' }))).not.toContain(JOB.cancelled);
+			expect(ids(await page(env, { period: '30' }))).toContain(JOB.cancelled);
+		}
+	});
+
 	it('pages by 10 with totals over every page; jobsTable serves the same pages', async () => {
 		const { env, mine } = await jobsScenario();
 		for (let i = 0; i < 20; i++) {

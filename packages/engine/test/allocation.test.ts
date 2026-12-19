@@ -152,8 +152,12 @@ describe('calculateAllocated', () => {
 			]
 		});
 		expect(result.allocation!.reactions[1].slotDurations[0]).toBeCloseTo(123 * RUN_TIME, 6);
+		// Formulas excluded: the chain plan buys none.
+		expect(best.plan.formulasToBuy).toEqual([]);
+		const cost = (items: { total: number; fees: number; shipping: number }[]) =>
+			items.reduce((a, i) => a + i.total + i.fees + i.shipping, 0);
 		expect(result.allocation!.initialInvestment).toBeCloseTo(
-			best.plan.totals.initialInvestment - best.plan.totals.formulaCost,
+			cost(best.plan.initialPurchases) + best.plan.phases.reduce((a, p) => a + p.jobCost, 0),
 			4
 		);
 	});

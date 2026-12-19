@@ -1,6 +1,7 @@
 import { jsonInsertSql, upsertClause } from '@reactions/db';
 import { fetchFuzzworkAggregates } from '@reactions/eve';
 import type { HubAggregate } from '@reactions/eve';
+import { PRICE_ARCHIVE_KEY } from './config.ts';
 import { DAY_MS } from './dates.ts';
 import { httpFetch } from './http.ts';
 import { errorMessage } from './jobs.ts';
@@ -105,6 +106,20 @@ export async function writePrices(env: Env, rows: readonly PriceRow[], snapshotA
 	const dayStartAt = Math.floor(snapshotAt / DAY_MS) * DAY_MS;
 	await env.HISTORY_DB.prepare(SNAPSHOT_SQL).bind(JSON.stringify(snapshots), snapshotAt, dayStartAt).run();
 	await env.DB.prepare(LATEST_SQL).bind(JSON.stringify(latest)).run();
+}
+
+/** Price archive row columns after `snapshotAt`, selected from `latest_prices` or `price_snapshots`. */
+export const ARCHIVE_COLUMNS = `hub_id AS hubId, type_id AS typeId, buy_max AS buyMax, sell_min AS sellMin,
+	buy_p5 AS buyP5, sell_p5 AS sellP5, buy_volume AS buyVolume, sell_volume AS sellVolume, source`;
+
+/** Writes the rows of the refresh at `snapshotAt` gzipped to R2 (`PRICE_ARCHIVE_KEY`); returns its bytes. */
+export async function archivePrices(env: Env, snapshotAt: number, rows: readonly unknown[]): Promise<number> {
+	const stream = new Blob([JSON.stringify(rows)]).stream().pipeThrough(new CompressionStream('gzip'));
+	const body = new Uint8Array(await new Response(stream).arrayBuffer());
+	await env.ARCHIVE.put(PRICE_ARCHIVE_KEY(snapshotAt), body, {
+		httpMetadata: { contentType: 'application/gzip' }
+	});
+	return body.byteLength;
 }
 
 /**

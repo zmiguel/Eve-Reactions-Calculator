@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { asEnv, fakeEnv, type FakeEnv } from '../../test/fakes';
 import { NOW, insertUser } from '../../test/fixtures';
 import { addReader, grantInventory, insertSource, poolOf } from '../../test/inventory';
+import { LOGIN_AFFILIATION_TIMEOUT_MS } from './affiliations';
 import { getCharacter } from './auth/accounts';
 import {
 	INVENTORY_SOURCE_LIMIT,
@@ -150,6 +151,27 @@ describe('addSource corporation lookup', () => {
 				alpha.characterId
 			)
 		).toEqual([{ corporation_id: 98000042, corporation_name: 'Moon Corp' }]);
+	});
+
+	it('a hanging ESI is abandoned after the login timeout', async () => {
+		const timeout = AbortSignal.timeout.bind(AbortSignal);
+		const timeouts: number[] = [];
+		// The real 3 s, shortened so the test does not wait for it.
+		vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+			timeouts.push(ms);
+			return timeout(10);
+		});
+		const fetch = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
+			const { promise, reject } = Promise.withResolvers<Response>();
+			init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+			return promise;
+		});
+		const { env } = accounts();
+		const outcome = await addSource(asEnv(env), fetch, 'u1', await corpCharacter(env), 'corporation');
+		vi.restoreAllMocks();
+		expect(outcome).toMatchObject({ ok: false });
+		expect(timeouts).toEqual([LOGIN_AFFILIATION_TIMEOUT_MS]);
+		expect(env.DB.rows('SELECT count(*) AS n FROM inventory_sources')).toEqual([{ n: 0 }]);
 	});
 
 	/** Beta joins account u1, in Moon Corp with corporation assets. */

@@ -133,6 +133,22 @@ describe('phases', () => {
 });
 
 describe('purchases and investment', () => {
+	it('has no initial investment while a formula to buy has no price', () => {
+		const prices = { ...jitaPrices };
+		delete prices[46205];
+		const given = input({
+			ctx: makeCtx({ outputPrices: priceBook({ jita: prices }) }),
+			targets: [{ blueprintTypeId: 46205, lines: 1 }]
+		});
+		const plan = planReactions(given);
+		expect(plan.formulasToBuy).toContainEqual({ blueprintTypeId: 46205, count: 1, unitPrice: null });
+		expect(plan.totals.initialInvestment).toBeNull();
+		expect(plan.startup.buy.initialInvestment).toBeNull();
+		// Owned, it is not bought: the investment is known again.
+		const owned = planReactions({ ...given, ownedFormulas: { 46205: 1 } });
+		expect(owned.totals.initialInvestment).toBeGreaterThan(0);
+	});
+
 	it('initial purchases cover every cycle up to the first steady one, minus stock', () => {
 		const base = planReactions(input({ targets: [{ blueprintTypeId: 46205, lines: 1 }] }));
 		const cobalt = base.purchasesPerCycle.find((p) => p.typeId === 16640)!;
@@ -150,7 +166,7 @@ describe('purchases and investment', () => {
 		expect(stocked.initialPurchases.find((p) => p.typeId === 16643)).toBeUndefined();
 		expect(stocked.purchasesPerCycle).toEqual(base.purchasesPerCycle);
 		expect(stocked.totals.recurringInvestment).toBe(base.totals.recurringInvestment);
-		expect(stocked.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment);
+		expect(stocked.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment!);
 		// Stock of bought types changes no schedule; Cadmium beyond the 2 × ⌈62 × 100 × 0.9736⌉ = 12,074 the
 		// two start-up cycles of Crystallite Alloy buy is unused, all the Cobalt is used.
 		const schedule = (plan: PlanResult) => plan.phases.map((p) => [p.cycle, p.label, p.blueprintTypeIds]);
@@ -248,7 +264,7 @@ describe('stock of built types feeds the earliest cycles', () => {
 		);
 		expect(plan.startup.buy.cycles).toBe(1);
 		expect(plan.unusedStock).toEqual([]);
-		expect(plan.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment);
+		expect(plan.totals.initialInvestment).toBeLessThan(base.totals.initialInvestment!);
 		expectSameSteady(plan);
 	});
 
@@ -333,7 +349,7 @@ describe('stock of built types feeds the earliest cycles', () => {
 		expect([reaction(plan, 46235).firstCycle, reaction(plan, 46251).firstCycle]).toEqual([2, 2]);
 		expect(plan.unusedStock).toEqual([]);
 		expect(plan.totals.profitPerCycle).toBe(before.totals.profitPerCycle);
-		expect(plan.totals.initialInvestment).toBeLessThan(before.totals.initialInvestment);
+		expect(plan.totals.initialInvestment).toBeLessThan(before.totals.initialInvestment!);
 	});
 });
 

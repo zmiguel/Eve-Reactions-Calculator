@@ -71,6 +71,7 @@ describe('legacy redirects', () => {
 	it.each([
 		['composite', 'simple', '99999999'],
 		['composite', 'nonsense', '16663'],
+		['composite', 'toString', '16663'],
 		['hybrid', 'simple', '30306']
 	])('unknown /%s/%s/%s → reactor listing', async (r, type, id) => {
 		const result = await call(legacyGet as Handler, {

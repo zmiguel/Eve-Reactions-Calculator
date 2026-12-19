@@ -1,17 +1,12 @@
 import { characters, getCoreDb, marketHubs, structureLinks, systems } from '@reactions/db';
-import { error, fail, type RequestEvent } from '@sveltejs/kit';
+import { fail, type RequestEvent } from '@sveltejs/kit';
 import { asc, eq } from 'drizzle-orm';
 import type { AdminHub } from '#lib/components/admin/HubsAdminTable.svelte';
+import { requireAdmin } from '#lib/server/guards.js';
 import { adminCharacterIds } from '#lib/server/session.js';
 import { deleteStructureHub } from '#lib/server/structures.js';
 import { publishMarket } from '#lib/server/updater.js';
 import type { Actions, PageServerLoad } from './$types';
-
-/** Admins only (a character in `ADMIN_CHARACTER_IDS`); everyone else gets a plain 404. */
-function requireAdmin({ locals }: Pick<RequestEvent, 'locals'>) {
-	if (!locals.user?.isAdmin) error(404, 'Not Found');
-	return { env: locals.env, user: locals.user };
-}
 
 export const load: PageServerLoad = async (event) => {
 	const db = getCoreDb(requireAdmin(event).env.DB);
@@ -110,7 +105,11 @@ async function move(env: Env, hub: HubRow, by: -1 | 1): Promise<string | { error
 
 async function setEnabled(env: Env, hub: HubRow, enabled: boolean): Promise<string | { error: string }> {
 	if (hub.visibility !== 'public') return notPublic;
-	await getCoreDb(env.DB).update(marketHubs).set({ enabled }).where(eq(marketHubs.hubId, hub.hubId));
+	// An admin decision replaces NO_CONTRIBUTOR, which would otherwise let a user's link re-enable the hub.
+	await getCoreDb(env.DB)
+		.update(marketHubs)
+		.set({ enabled, lastError: null })
+		.where(eq(marketHubs.hubId, hub.hubId));
 	return `${hub.name} ${enabled ? 'enabled' : 'disabled'}.`;
 }
 

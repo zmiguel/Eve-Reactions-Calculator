@@ -41,6 +41,10 @@ const CONTRACTS = `SELECT c.contract_id, lp.type_id, lp.incoming, lp.quantity, l
 	WHERE lp.user_id = ?1 AND lp.ref GLOB 'contract:*' AND lp.needs_review = 1
 	ORDER BY lp.at DESC, c.contract_id DESC, lp.incoming DESC, lp.type_id`;
 
+/** How many rows of `INPUTS` and `CONTRACTS` (same binds) have no saved price yet. */
+const MISSING = `SELECT (SELECT COUNT(*) FROM (${INPUTS}) WHERE saved_ref IS NULL)
+	+ (SELECT COUNT(*) FROM (${CONTRACTS}) WHERE saved_ref IS NULL) AS n`;
+
 /**
  * "Use buy value for all" of item `?2`: a correction equal to the estimate (note `?3`, time `?4`) for each
  * of the item's estimated inputs (`?5` = `materialBlueprintIds`); inputs the user already saved a price
@@ -87,21 +91,13 @@ interface ContractRow extends Saved {
 /** A job input row before paging (the item heading fields are added per page). */
 type LoadedInput = Omit<ReconcileInputRow, 'first' | 'itemRows' | 'itemQuantity' | 'itemConfirmable'>;
 
-interface Loaded {
-	inputs: LoadedInput[];
-	contracts: ReconcileContractRow[];
-}
-
-/** Every reconcile row of the user (inputs by item name then job start, contracts newest first). */
-async function loadAll(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<Loaded> {
-	const db = env.DB;
-	// Plain statements, not a batch: the ledger page runs this next to its own batch.
+/** Every job input of the user without a purchase, by item name then job start. */
+async function loadInputs(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<LoadedInput[]> {
 	const dataset = await getDataset(env);
-	const [inputsRes, contractsRes] = await Promise.all([
-		db.prepare(INPUTS).bind(userId, materialBlueprintIds(dataset)).all<InputRow>(),
-		db.prepare(CONTRACTS).bind(userId).all<ContractRow>()
-	]);
-	const inputs = inputsRes.results
+	const { results } = await env.DB.prepare(INPUTS)
+		.bind(userId, materialBlueprintIds(dataset))
+		.all<InputRow>();
+	return results
 		.map((r): LoadedInput => {
 			const name = ledgerJobName(dataset, r.blueprint_type_id);
 			return {
@@ -127,7 +123,18 @@ async function loadAll(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<
 				a.startedAt - b.startedAt ||
 				a.jobId - b.jobId
 		);
-	const contracts = contractsRes.results.map((r): ReconcileContractRow => ({
+}
+
+/** Every contract item of the user needing review, newest first. */
+async function loadContracts(
+	env: Pick<Env, 'DB' | 'CACHE'>,
+	userId: string
+): Promise<ReconcileContractRow[]> {
+	const [dataset, { results }] = await Promise.all([
+		getDataset(env),
+		env.DB.prepare(CONTRACTS).bind(userId).all<ContractRow>()
+	]);
+	return results.map((r): ReconcileContractRow => ({
 		ref: `contract:${r.contract_id}:${r.type_id}`,
 		item: {
 			typeId: r.type_id,
@@ -143,7 +150,6 @@ async function loadAll(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<
 		sourceText: r.source_text,
 		saved: r.saved_ref === null ? null : { unitPrice: r.saved_price ?? 0, note: r.saved_note }
 	}));
-	return { inputs, contracts };
 }
 
 /** One page of `inputs` with the item headings: totals per item over every page, `first` per page. */
@@ -172,11 +178,11 @@ function pageInputs(inputs: LoadedInput[], page: number): Paged<ReconcileInputRo
 	};
 }
 
-function countsOf(all: Loaded): ReconcileCounts {
-	const open = all.inputs.filter((r) => !r.saved);
+function countsOf(inputs: LoadedInput[], contractRows: ReconcileContractRow[]): ReconcileCounts {
+	const open = inputs.filter((r) => !r.saved);
 	const estimated = open.filter((r) => r.estimate !== null).length;
 	const unpriced = open.length - estimated;
-	const contracts = all.contracts.filter((r) => !r.saved).length;
+	const contracts = contractRows.filter((r) => !r.saved).length;
 	return {
 		estimated,
 		unpriced,
@@ -192,7 +198,7 @@ export async function reconcileInputs(
 	userId: string,
 	page: number
 ): Promise<Paged<ReconcileInputRow>> {
-	return pageInputs((await loadAll(env, userId)).inputs, page);
+	return pageInputs(await loadInputs(env, userId), page);
 }
 
 /** One page of the contract items needing review (the reconcile page and `/profits/data/reconcile-contracts`). */
@@ -201,15 +207,16 @@ export async function reconcileContracts(
 	userId: string,
 	page: number
 ): Promise<Paged<ReconcileContractRow>> {
-	return paginate((await loadAll(env, userId)).contracts, page);
+	return paginate(await loadContracts(env, userId), page);
 }
 
-/** What `/profits/ledger/reconcile` still asks for (the ledger's "Missing prices (N)"). */
-export async function reconcileCounts(
-	env: Pick<Env, 'DB' | 'CACHE'>,
-	userId: string
-): Promise<ReconcileCounts> {
-	return countsOf(await loadAll(env, userId));
+/** How many prices `/profits/ledger/reconcile` still asks for: the ledger's "Missing prices (N)". */
+export async function missingPriceCount(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<number> {
+	const dataset = await getDataset(env);
+	const row = await env.DB.prepare(MISSING)
+		.bind(userId, materialBlueprintIds(dataset))
+		.first<{ n: number }>();
+	return row?.n ?? 0;
 }
 
 /** The `/profits/ledger/reconcile` page: counts, one page of each list and the recalculation state. */
@@ -218,16 +225,17 @@ export async function reconcilePage(
 	userId: string,
 	pages: { inputs: number; contracts: number }
 ): Promise<ReconcilePageData> {
-	const [all, state] = await Promise.all([
-		loadAll(env, userId),
+	const [inputs, contracts, state] = await Promise.all([
+		loadInputs(env, userId),
+		loadContracts(env, userId),
 		env.DB.prepare('SELECT dirty FROM ledger_state WHERE user_id = ?1')
 			.bind(userId)
 			.first<{ dirty: number }>()
 	]);
 	return {
-		counts: countsOf(all),
-		inputs: pageInputs(all.inputs, pages.inputs),
-		contracts: paginate(all.contracts, pages.contracts),
+		counts: countsOf(inputs, contracts),
+		inputs: pageInputs(inputs, pages.inputs),
+		contracts: paginate(contracts, pages.contracts),
 		dirty: Boolean(state?.dirty)
 	};
 }

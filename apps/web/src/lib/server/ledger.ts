@@ -19,7 +19,8 @@ import { LEDGER_PERIODS } from '#lib/ledger/types.js';
 import { pageParam, paginate, type Paged } from '#lib/paging.js';
 import { isUserJanice } from './contract-janice.ts';
 import { getDataset } from './data.ts';
-import { reconcileCounts } from './ledger-reconcile.ts';
+import { transferContractSql } from './ledger-item.ts';
+import { missingPriceCount } from './ledger-reconcile.ts';
 
 const DAY_MS = 86_400_000;
 
@@ -27,19 +28,12 @@ const DAY_MS = 86_400_000;
  * One row per ledger entry of the user (`?1`), from connections with Profit tracking on only:
  * - `market`: a priced trade (`ledger_prices` ref `transaction:<id>`);
  * - `contract` with prices: its `ledger_prices` rows (ref `contract:<id>`) folded into one entry;
- * - `contract` transfer: both sides are own parties (the engine's rule: issuer or, for a corporation
- *   contract, the issuer's corporation; and the acceptor, or anyone accepting a contract assigned to an
- *   own corporation), which the rebuild writes no prices for.
+ * - `contract` transfer: both sides are own parties ({@link transferContractSql}).
  * - `manual`: a purchase the user entered (`manual_entries`), with no connection.
  * `has_in`/`has_out`: an item came to / left the user outside a transfer; `review`: any price needs review.
  */
 const ENTRIES = `WITH src AS (
 	SELECT source_id FROM inventory_sources WHERE user_id = ?1 AND tracking_enabled = 1
-), own_corp AS (
-	SELECT owner_id AS id FROM inventory_sources WHERE user_id = ?1 AND kind = 'corporation'
-), own AS (
-	SELECT character_id AS id FROM characters WHERE user_id = ?1
-	UNION SELECT id FROM own_corp
 ), entries AS (
 	SELECT 'market' AS kind, t.transaction_id AS id, lp.at AS at, t.source_id AS source_id, lp.type_id AS type_id,
 		lp.needs_review AS review, lp.incoming = 1 AND lp.transfer = 0 AS has_in,
@@ -58,12 +52,7 @@ const ENTRIES = `WITH src AS (
 	UNION ALL
 	SELECT 'contract', c.contract_id, COALESCE(c.date_completed, c.date_issued), c.source_id, NULL, 0, 0, 0, 1
 	FROM tracked_contracts c
-	WHERE c.user_id = ?1 AND c.source_id IN (SELECT source_id FROM src)
-		AND (c.issuer_id IN (SELECT id FROM own)
-			OR (c.for_corporation = 1 AND c.issuer_corporation_id IN (SELECT id FROM own)))
-		AND (c.acceptor_id IN (SELECT id FROM own)
-			OR (c.acceptor_id <> 0 AND c.assignee_id IN (SELECT id FROM own_corp)))
-		AND NOT EXISTS (SELECT 1 FROM ledger_prices lp WHERE lp.user_id = ?1 AND lp.ref = 'contract:' || c.contract_id)
+	WHERE c.user_id = ?1 AND c.source_id IN (SELECT source_id FROM src) AND ${transferContractSql('c', '?1')}
 	UNION ALL
 	SELECT 'manual', m.entry_id, m.date, NULL, m.type_id, 0, 1, 0, 0
 	FROM manual_entries m
@@ -485,10 +474,10 @@ export async function ledgerPage(
 	]);
 	const sources = sourcesRes.results as unknown as SourceRow[];
 	const types = typesRes.results as { type_id: number | null }[];
-	const [rows, dataset, missing] = await Promise.all([
+	const [rows, dataset, missingCount] = await Promise.all([
 		ledgerRows(env, userId, filters, page, now, sources),
 		getDataset(env),
-		reconcileCounts(env, userId)
+		missingPriceCount(env, userId)
 	]);
 	const sums = summaryRes.results[0] as unknown as SummaryRow;
 	const otherMarketFees = withOtherFees ? ((otherRes.results[0] as { n: number } | undefined)?.n ?? 0) : 0;
@@ -514,7 +503,7 @@ export async function ledgerPage(
 		rows,
 		rebuiltAt: state?.rebuilt_at ?? null,
 		dirty: Boolean(state?.dirty),
-		missingCount: missing.total,
+		missingCount,
 		types: types
 			.flatMap((t) => (t.type_id === null ? [] : [itemType(dataset, formulas, t.type_id)]))
 			.sort((a, b) => a.name.localeCompare(b.name) || a.typeId - b.typeId),

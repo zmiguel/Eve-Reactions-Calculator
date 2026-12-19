@@ -199,7 +199,7 @@ export async function rebuildLedger(
 	env: Env,
 	userId: string,
 	now: number,
-	dataset: () => Promise<Dataset> = () => readDataset(env)
+	dataset: () => Promise<Dataset> = () => publishedDataset(env)
 ): Promise<LedgerRebuildSummary> {
 	const db = env.DB;
 	const [, user, characters, corporations, ordersAvailable, ...rest] = await db.batch([
@@ -306,8 +306,8 @@ export async function rebuildLedger(
 	return { rebuiltAt: now, lots: out.lots.length, jobs: out.jobs.length, needsReview: out.needsReview };
 }
 
-/** The published SDE dataset; throws when none is published yet. */
-async function readDataset(env: Env): Promise<Dataset> {
+/** The published SDE dataset (KV `dataset:v1`); throws when none is published yet. */
+export async function publishedDataset(env: Env): Promise<Dataset> {
 	const dataset = await env.CACHE.get<Dataset>(DATASET_KV_KEY, 'json');
 	if (!dataset) throw new Error(`no SDE dataset published yet (KV ${DATASET_KV_KEY})`);
 	return dataset;
@@ -333,7 +333,9 @@ export async function rebuildDirtyLedgers(
 	limit: number
 ): Promise<{ rebuilt: number; failed: number }> {
 	const { results } = await env.DB.prepare(
-		`SELECT user_id FROM ledger_state WHERE dirty <> 0
+		`SELECT user_id FROM ledger_state l WHERE dirty <> 0
+			-- A running tracking sync rebuilds the ledger itself at its end.
+			AND NOT EXISTS (SELECT 1 FROM inventory_sources s WHERE s.user_id = l.user_id AND s.tracking_status = 'running')
 		ORDER BY dirty = ${DIRTY_LOADING}, rebuilt_at IS NOT NULL, rebuilt_at, user_id LIMIT ?1`
 	)
 		.bind(limit)
@@ -341,7 +343,7 @@ export async function rebuildDirtyLedgers(
 	let rebuilt = 0;
 	let failed = 0;
 	let dataset: Promise<Dataset> | undefined;
-	const sharedDataset = () => (dataset ??= readDataset(env));
+	const sharedDataset = () => (dataset ??= publishedDataset(env));
 	for (const { user_id: userId } of results) {
 		try {
 			await rebuildLedger(env, userId, Date.now(), sharedDataset);

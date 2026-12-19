@@ -69,7 +69,7 @@ async function status(promise: unknown) {
 
 const hub = (env: FakeEnv, hubId: string) =>
 	env.DB.rows(
-		'SELECT visibility, share_status, share_reviewed_by, share_reviewed_at, enabled, sort_order FROM market_hubs WHERE hub_id = ?',
+		'SELECT visibility, share_status, share_reviewed_by, share_reviewed_at, enabled, sort_order, last_error FROM market_hubs WHERE hub_id = ?',
 		hubId
 	)[0];
 
@@ -201,6 +201,16 @@ describe('/admin/hubs', () => {
 			expect(isActionFailure(await act(name, env, `structure-${PRIVATE}`))).toBe(true);
 		}
 		expect(hub(env, `structure-${PRIVATE}`)).toMatchObject({ enabled: 1, sort_order: 100 });
+	});
+
+	it('disabling a hub left without contributors drops the NO_CONTRIBUTOR marker', async () => {
+		const env = seeded();
+		env.DB.sqlite.exec(
+			`UPDATE market_hubs SET visibility = 'public', share_status = 'approved', enabled = 1,
+				last_error = 'NO_CONTRIBUTOR' WHERE hub_id = 'structure-${PENDING}'`
+		);
+		await act('disable', env, `structure-${PENDING}`);
+		expect(hub(env, `structure-${PENDING}`)).toMatchObject({ enabled: 0, last_error: null });
 	});
 
 	it('an unreachable updater still saves and says the change shows after the next price refresh', async () => {

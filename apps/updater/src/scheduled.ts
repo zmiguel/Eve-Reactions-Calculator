@@ -14,12 +14,15 @@ import { errorMessage } from './jobs.ts';
  * Cron `*\/10 * * * *`. Every step runs isolated (a failure is logged and the next step still runs)
  * and logs exactly one line `[scheduled] <step>: <outcome>`. From 10:55 UTC until ESI is back after the
  * daily downtime (`esiAvailable`), the steps that send ESI requests or start a workflow that does are
- * skipped and catch up on a later tick.
+ * skipped and catch up on a later tick; so are they when the gate itself fails (e.g. a KV error).
  */
 export async function scheduled(controller: ScheduledController, env: Env): Promise<void> {
 	const at = controller.scheduledTime;
 	console.log(`[scheduled] cron=${controller.cron} at=${new Date(at).toISOString()}`);
-	const open = await esiAvailable(env, Date.now());
+	const open = await esiAvailable(env, Date.now()).catch((error: unknown) => {
+		console.error(`[scheduled] esi-gate: failed — ${errorMessage(error)}`);
+		return false;
+	});
 	const steps: [name: string, esi: boolean, run: () => Promise<string>][] = [
 		['adjusted-prices', true, () => refreshAdjustedPrices(env, Date.now())],
 		['cost-indices', true, () => refreshCostIndices(env, Date.now())],

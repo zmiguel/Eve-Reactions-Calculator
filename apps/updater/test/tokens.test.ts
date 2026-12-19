@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { TOKEN_ERROR_SSO_DOWN, decryptToken, encryptToken } from '@reactions/eve';
+import { TOKEN_ERROR_REVOKED, TOKEN_ERROR_SSO_DOWN, decryptToken, encryptToken } from '@reactions/eve';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { refreshCharacterToken } from '../src/tokens.ts';
 import { installFetch, json, resetState } from './helpers.ts';
@@ -106,5 +106,19 @@ describe('refreshCharacterToken', () => {
 			message: TOKEN_ERROR_SSO_DOWN
 		});
 		expect(await stored()).toMatchObject({ token_status: 'ok', last_error: TOKEN_ERROR_SSO_DOWN });
+	});
+
+	it('a character without a stored refresh token is invalid without a request', async () => {
+		const character = await seedCharacter();
+		await env.DB.prepare('UPDATE characters SET refresh_token_enc = NULL').run();
+		const calls = sso(() => new Response('unexpected', { status: 500 }));
+
+		expect(await refreshCharacterToken(env, { ...character, refreshTokenEnc: null })).toEqual({
+			ok: false,
+			invalid: true,
+			message: TOKEN_ERROR_REVOKED
+		});
+		expect(calls).toEqual([]);
+		expect(await stored()).toMatchObject({ token_status: 'invalid', last_error: TOKEN_ERROR_REVOKED });
 	});
 });

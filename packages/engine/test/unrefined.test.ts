@@ -235,7 +235,8 @@ const planInput = (c: CalcContext, overrides: Partial<PlanInput> = {}): PlanInpu
 	targets: [{ blueprintTypeId: FINAL.blueprintTypeId, lines: 1 }],
 	buyInsteadOfBuild: [],
 	stock: {},
-	ownedFormulas: {},
+	// The test books price no formula: owned, none is bought (an unpriced one leaves investments unknown).
+	ownedFormulas: Object.fromEntries(c.dataset.reactions.map((r) => [r.blueprintTypeId, Infinity])),
 	dailyVolumes: {},
 	...overrides
 });

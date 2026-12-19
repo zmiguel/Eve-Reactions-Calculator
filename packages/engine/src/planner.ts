@@ -178,7 +178,7 @@ export interface PlanPhase {
 
 /**
  * One way to reach the steady cycle; `initialInvestment` as in `PlanResult.totals`, `null` when a
- * start-up purchase has no price (the sum would understate it).
+ * start-up purchase or a formula to buy has no price (the sum would understate it).
  */
 export interface StartupOption {
 	initialInvestment: number | null;
@@ -281,8 +281,11 @@ export interface PlanResult {
 	}[];
 	totals: {
 		recurringInvestment: number;
-		/** Purchases (minus stock) and job costs of the chosen start-up up to the first steady cycle, plus formulas. */
-		initialInvestment: number;
+		/**
+		 * Purchases (minus stock) and job costs of the chosen start-up up to the first steady cycle, plus
+		 * formulas; null when a purchase or a formula to buy has no price.
+		 */
+		initialInvestment: number | null;
 		/** Formulas to buy, priced (part of `initialInvestment`). */
 		formulaCost: number;
 		jobCostPerCycle: number;
@@ -782,6 +785,7 @@ export function planReactions(input: PlanInput): PlanResult {
 		})
 		.filter((f) => f.count > 0);
 	const formulaCost = formulasToBuy.reduce((acc, f) => acc + f.count * (f.unitPrice ?? 0), 0);
+	const formulasPriced = formulasToBuy.every((f) => f.unitPrice !== null);
 
 	// Steady cycle: every job runs in it and in the cycle before.
 	const steadyNeeds = cycleNeeds(steadyJobs, steadyJobs);
@@ -913,7 +917,7 @@ export function planReactions(input: PlanInput): PlanResult {
 	// Unpriced purchases would make an option look cheaper than it is: compare only fully priced options.
 	const chosen =
 		step0 && step0.priced && buyFirst.priced && step0.investment < buyFirst.investment ? step0 : buyFirst;
-	const investmentOf = (o: PricedStartup) => (o.priced ? o.investment + formulaCost : null);
+	const investmentOf = (o: PricedStartup) => (o.priced && formulasPriced ? o.investment + formulaCost : null);
 	for (const typeId of chosen.missing) pc.missing.add(typeId);
 	const prerun = new Set(chosen === step0 ? step0.jobs.map((j) => j.node) : []);
 
@@ -1178,7 +1182,7 @@ export function planReactions(input: PlanInput): PlanResult {
 		surplusPerCycle: sortMaterials(surplus.list(), dataset),
 		totals: {
 			recurringInvestment,
-			initialInvestment: chosen.investment + formulaCost,
+			initialInvestment: investmentOf(chosen),
 			formulaCost,
 			jobCostPerCycle: jobCostTotal.total,
 			outputNetPerCycle,

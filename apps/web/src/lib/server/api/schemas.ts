@@ -537,7 +537,7 @@ const StartupOption = z.object({
 	initialInvestment: z
 		.number()
 		.nullable()
-		.meta({ description: 'Null when a start-up purchase has no price.' }),
+		.meta({ description: 'Null when a start-up purchase or a formula to buy has no price.' }),
 	cycles: z.number().int().meta({ description: 'Cycles up to and including the first steady one.' })
 });
 const PlanStartup = z
@@ -773,7 +773,10 @@ export const PlanResultResponse = z
 			}),
 		totals: z.object({
 			recurringInvestment: z.number(),
-			initialInvestment: z.number(),
+			initialInvestment: z
+				.number()
+				.nullable()
+				.meta({ description: 'Null when a start-up purchase or a formula to buy has no price.' }),
 			formulaCost: z.number(),
 			jobCostPerCycle: z.number(),
 			outputNetPerCycle: z.number(),
