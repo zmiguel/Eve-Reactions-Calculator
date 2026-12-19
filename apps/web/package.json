@@ -1,16 +1,15 @@
 {
 	"name": "@reactions/web",
-	"version": "3.2.14",
+	"version": "3.2.15",
 	"private": true,
 	"type": "module",
 	"scripts": {
 		"prepare": "svelte-kit sync || echo \"\"",
 		"dev": "vite dev",
 		"build": "vite build",
-		"serve:build": "wrangler dev --port 8788 --persist-to ../../.wrangler/state",
-		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
-		"types": "wrangler types src/worker-configuration.d.ts",
-		"db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to ../../.wrangler/state && wrangler d1 migrations apply HISTORY_DB --local --persist-to ../../.wrangler/state",
+		"serve:build": "vite preview --port 8788 --strictPort",
+		"check": "cf workers types --mode development && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"types": "cf workers types --mode development",
 		"test:e2e": "playwright test",
 		"lhci": "lhci autorun --config=./lighthouserc.cjs"
 	},
@@ -19,24 +18,25 @@
 		"@reactions/engine": "*",
 		"@reactions/eve": "*",
 		"@reactions/sde": "*",
-		"@scalar/api-reference": "^1.76.0",
+		"@scalar/api-reference": "^1.89.0",
 		"zod": "^4.6.7"
 	},
 	"devDependencies": {
 		"@flowbite-svelte-plugins/chart": "^0.2.4",
-		"@lhci/cli": "^0.15.1",
-		"@playwright/test": "^1.64.1",
-		"@sveltejs/adapter-cloudflare": "^8.0.1",
-		"@sveltejs/kit": "^3.1.0",
-		"@sveltejs/vite-plugin-svelte": "^7.3.1",
-		"@tailwindcss/vite": "^4.3.3",
-		"flowbite": "^4.0.2",
+		"@lhci/cli": "^0.18.0",
+		"@playwright/test": "^1.66.1",
+		"@sveltejs/adapter-cloudflare": "^10.0.1",
+		"@sveltejs/kit": "^3.5.3",
+		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@tailwindcss/vite": "^4.3.5",
+		"cf": "^1.2.0",
+		"flowbite": "^5.0.0",
 		"flowbite-svelte": "^1.33.1",
 		"flowbite-svelte-icons": "^3.1.0",
-		"svelte": "^5.57.2",
-		"svelte-check": "^4.7.7",
-		"tailwindcss": "^4.3.3",
-		"vite": "^8.3.5"
+		"svelte": "^5.62.0",
+		"svelte-check": "^4.8.1",
+		"tailwindcss": "^4.3.5",
+		"vite": "^8.4.4"
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"

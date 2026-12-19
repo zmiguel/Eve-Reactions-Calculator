@@ -45,8 +45,10 @@
 					class="text-gray-900 tabular-nums dark:text-white"
 					title="{formatDuration(a.slotSecondsBusy)} busy of {formatDuration(
 						a.slotsUsed * a.cycleDays * 86400
-					)}">{formatPct(a.utilisation * 100)}</strong
-				> utilisation
+					)}"
+				>
+					{formatPct(a.utilisation * 100)}
+				</strong> utilisation
 			</p>
 			<p data-allocation-investment>
 				Initial investment
@@ -55,8 +57,9 @@
 					title="{formatIskFull(
 						a.initialInvestment
 					)}: purchases and job costs of the build-up cycles and the first steady cycle"
-					>{formatIsk(a.initialInvestment)}</strong
 				>
+					{formatIsk(a.initialInvestment)}
+				</strong>
 			</p>
 		</div>
 
@@ -82,14 +85,16 @@
 						>
 							<td class="px-3 py-1 font-medium whitespace-nowrap" data-field="name">{r.name}</td>
 							<td class={td} data-field="slots">{formatNumber(r.slots)}</td>
-							<td class={td} title={runsPerSlotTitle(r.runsPerSlot)} data-field="runs"
-								>{formatRunsPerSlot(r.runsPerSlot)}</td
-							>
+							<td class={td} title={runsPerSlotTitle(r.runsPerSlot)} data-field="runs">
+								{formatRunsPerSlot(r.runsPerSlot)}
+							</td>
 							<td
 								class={td}
 								title="{formatNumber(Math.max(...r.runsPerSlot))} runs × {formatDuration(r.runTimeSeconds)}"
-								data-field="duration">{formatDuration(Math.max(...r.slotDurations))}</td
+								data-field="duration"
 							>
+								{formatDuration(Math.max(...r.slotDurations))}
+							</td>
 							<td class={td} data-field="firstCycle">{r.firstCycle}</td>
 						</tr>
 					{/each}
@@ -103,9 +108,10 @@
 					{i > 0 ? ' · ' : ''}{phase.label === 'step_0'
 						? 'Step 0'
 						: `Cycle ${phase.cycle}${phase.label === 'steady' ? '+' : ''}`}:
-					<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200"
-						>{phase.slots} {phase.slots === 1 ? 'slot' : 'slots'}</span
-					>
+					<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200">
+						{phase.slots}
+						{phase.slots === 1 ? 'slot' : 'slots'}
+					</span>
 					{phase.label === 'steady'
 						? '(steady state)'
 						: phase.label === 'step_0'

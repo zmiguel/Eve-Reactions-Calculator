@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import { actionHref } from '#lib/ledger/forms.js';
 	import type { ReconcileActionResult } from '#lib/ledger/types.js';
@@ -28,13 +28,13 @@
 	action={actionHref(page.url, 'correct')}
 	class="flex flex-wrap items-center gap-1"
 	data-price-form={ref}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		saving = true;
 		return async ({ update }) => {
 			await update({ reset: false, navigate: false });
 			saving = false;
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="kind" value={kind} />
 	<input type="hidden" name="ref" value={ref} />

@@ -41,7 +41,7 @@
 			Synced more than 2 days ago: your stock may have changed since.
 		</p>
 	{/if}
-	<a href="/account/inventory" class="text-primary-700 dark:text-primary-400 text-xs hover:underline"
-		>Places on your inventory page</a
-	>
+	<a href="/account/inventory" class="text-primary-700 dark:text-primary-400 text-xs hover:underline">
+		Places on your inventory page
+	</a>
 </div>

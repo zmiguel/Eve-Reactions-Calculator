@@ -140,7 +140,7 @@ describe('/profits/ledger/add page', () => {
 		const add = container.querySelector<HTMLFormElement>('form[action="?/import"]')!;
 		expect(add.querySelector<HTMLInputElement>('input[name="text"]')?.value).toBe(text);
 		const button = add.querySelector<HTMLButtonElement>('[data-import-submit]')!;
-		expect(button.textContent?.trim()).toBe('Add 1 purchase');
+		expect(button.textContent?.replace(/\s+/g, ' ').trim()).toBe('Add 1 purchase');
 		expect(button.disabled).toBe(false);
 	});
 

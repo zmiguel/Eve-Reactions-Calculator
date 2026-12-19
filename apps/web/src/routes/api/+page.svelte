@@ -128,8 +128,9 @@
 							<code
 								bind:this={codes[i]}
 								class="min-w-0 flex-1 rounded bg-gray-100 px-2 py-1 font-mono text-xs break-all select-all dark:bg-gray-800"
-								>{s.formula}</code
 							>
+								{s.formula}
+							</code>
 							<button
 								type="button"
 								class="shrink-0 cursor-pointer rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"

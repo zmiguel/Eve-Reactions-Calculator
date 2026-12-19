@@ -35,15 +35,15 @@
 </header>
 
 {#if data.listing}
-	{@const listing = data.listing}
+	{const listing = $derived(data.listing)}
 	<div class="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 		<SettingsSummary settings={listing.settings} warnings={listing.warnings} />
 		<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 			<p class="text-sm text-gray-600 dark:text-gray-400">
 				{#if data.date}
-					Daily average prices of <strong class="font-semibold text-gray-800 dark:text-gray-200"
-						>{data.date}</strong
-					>
+					Daily average prices of <strong class="font-semibold text-gray-800 dark:text-gray-200">
+						{data.date}
+					</strong>
 				{:else}
 					Live prices, updated {listing.pricesAge}
 				{/if}
@@ -62,16 +62,17 @@
 	{/if}
 	{#if listing.sections.length > 1}
 		<nav class="mt-4 flex flex-wrap items-center gap-2 text-sm" aria-label="Tiers">
-			<span class="text-xs font-semibold tracking-wide text-gray-600 uppercase dark:text-gray-400"
-				>Jump to</span
-			>
+			<span class="text-xs font-semibold tracking-wide text-gray-600 uppercase dark:text-gray-400">
+				Jump to
+			</span>
 			{#each listing.sections as section (section.tier)}
 				<a
 					href={`#${section.tier}`}
 					class="inline-flex items-center gap-1.5 rounded border border-gray-300 px-2 py-0.5 text-gray-700 hover:bg-gray-200 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700"
-					>{section.title}
-					<span class="text-xs text-gray-600 tabular-nums dark:text-gray-400">{section.rows.length}</span></a
 				>
+					{section.title}
+					<span class="text-xs text-gray-600 tabular-nums dark:text-gray-400">{section.rows.length}</span>
+				</a>
 			{/each}
 		</nav>
 	{/if}

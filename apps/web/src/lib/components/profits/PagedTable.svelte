@@ -103,21 +103,22 @@
 			aria-label="{label} pages"
 			data-pager={param}
 		>
-			<span data-range
-				>{formatNumber(first)} to {formatNumber(last)} of {formatNumber(view.total)} {noun}</span
-			>
+			<span data-range>
+				{formatNumber(first)} to {formatNumber(last)} of {formatNumber(view.total)}
+				{noun}
+			</span>
 			<span class="flex gap-2">
 				{#if view.page > 1}
-					<a href={href(view.page - 1)} rel="prev" class={pagerLink} onclick={(e) => go(e, view.page - 1)}
-						>Previous</a
-					>
+					<a href={href(view.page - 1)} rel="prev" class={pagerLink} onclick={(e) => go(e, view.page - 1)}>
+						Previous
+					</a>
 				{:else}
 					<span class={pagerOff} aria-disabled="true">Previous</span>
 				{/if}
 				{#if view.page < view.pageCount}
-					<a href={href(view.page + 1)} rel="next" class={pagerLink} onclick={(e) => go(e, view.page + 1)}
-						>Next</a
-					>
+					<a href={href(view.page + 1)} rel="next" class={pagerLink} onclick={(e) => go(e, view.page + 1)}>
+						Next
+					</a>
 				{:else}
 					<span class={pagerOff} aria-disabled="true">Next</span>
 				{/if}

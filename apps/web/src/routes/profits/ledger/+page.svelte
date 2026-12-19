@@ -54,8 +54,10 @@
 				<a
 					href="/profits/ledger/reconcile"
 					class="{button} {data.missingCount > 0 ? 'border-amber-300 dark:border-amber-600' : ''}"
-					data-missing-prices={data.missingCount}>Missing prices ({data.missingCount})</a
+					data-missing-prices={data.missingCount}
 				>
+					Missing prices ({data.missingCount})
+				</a>
 			</div>
 			<p class="text-xs {muted}" data-rebuilt>
 				{#if data.dirty}
@@ -88,8 +90,10 @@
 				Profit tracking syncs your connections every hour. At the first sync, trades and contracts reach back
 				30 days, so your recent history shows up here shortly. See how each connection is doing on <a
 					href="/account/connections"
-					class={link}>Connections</a
-				>.
+					class={link}
+				>
+					Connections
+				</a>.
 			</p>
 		</section>
 	{:else}

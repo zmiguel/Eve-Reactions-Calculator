@@ -100,10 +100,10 @@
 </script>
 
 {#snippet row(target: PlanTarget, i: number)}
-	{@const reaction = byId.get(target.blueprintTypeId)}
-	{@const reactor = reaction?.reactor ?? 'composite'}
-	{@const size = footprint?.(target)}
-	{@const byQuantity = target.quantity !== undefined}
+	{const reaction = $derived(byId.get(target.blueprintTypeId))}
+	{const reactor = $derived(reaction?.reactor ?? 'composite')}
+	{const size = $derived(footprint?.(target))}
+	{const byQuantity = $derived(target.quantity !== undefined)}
 	<li
 		class="space-y-1 rounded-md border border-gray-200 p-1.5 dark:border-gray-600"
 		data-target-row={i}
@@ -113,22 +113,24 @@
 			<p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-600 dark:text-gray-300">
 				<span
 					class="rounded bg-primary-100 px-1.5 py-0.5 font-medium text-primary-800 dark:bg-primary-900 dark:text-primary-300"
-					>Auto-fill</span
 				>
+					Auto-fill
+				</span>
 				{#if byQuantity}
-					<span data-field="autoAmount"
-						><strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100"
-							>+{formatNumber(target.quantity)} / cycle</strong
-						>
-						of {reaction?.name ?? 'the product'}, filling the slot time left in its slots</span
-					>
+					<span data-field="autoAmount">
+						<strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100">
+							+{formatNumber(target.quantity)} / cycle
+						</strong>
+						of {reaction?.name ?? 'the product'}, filling the slot time left in its slots
+					</span>
 				{:else}
-					<span data-field="autoAmount"
-						><strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100"
-							>+{target.lines} {target.lines === 1 ? 'line' : 'lines'}</strong
-						>
-						of {reaction?.name ?? 'the product'} in empty slots</span
-					>
+					<span data-field="autoAmount">
+						<strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100">
+							+{target.lines}
+							{target.lines === 1 ? 'line' : 'lines'}
+						</strong>
+						of {reaction?.name ?? 'the product'} in empty slots
+					</span>
 				{/if}
 			</p>
 		{/if}
@@ -184,15 +186,19 @@
 					type="button"
 					class="px-2 py-1 {segment(!byQuantity)}"
 					aria-pressed={!byQuantity}
-					onclick={() => update(i, { quantity: undefined })}>Lines</button
+					onclick={() => update(i, { quantity: undefined })}
 				>
+					Lines
+				</button>
 				<button
 					type="button"
 					class="border-l border-gray-200 px-2 py-1 dark:border-gray-600 {segment(byQuantity)}"
 					aria-pressed={byQuantity}
 					title="Units per cycle"
-					onclick={() => !byQuantity && toQuantity(i)}>Qty / cycle</button
+					onclick={() => !byQuantity && toQuantity(i)}
 				>
+					Qty / cycle
+				</button>
 			</span>
 			{#if byQuantity}
 				<input
@@ -273,9 +279,9 @@
 		</section>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
-		<button type="button" class={button} onclick={add} data-rybbit-event="planner_add_target"
-			>+ Add target</button
-		>
+		<button type="button" class={button} onclick={add} data-rybbit-event="planner_add_target">
+			+ Add target
+		</button>
 		{@render actions?.()}
 	</div>
 </div>

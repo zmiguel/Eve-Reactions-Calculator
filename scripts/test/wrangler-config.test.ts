@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { convertToWranglerConfig, loadAndParseConfig } from '@cloudflare/config';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -10,7 +11,12 @@ interface WranglerConfig {
 	vars?: Record<string, string>;
 	triggers?: { crons?: string[] };
 	preview_urls?: boolean;
-	routes?: { pattern: string; custom_domain?: boolean; previews_enabled?: boolean; enabled?: boolean }[];
+	routes?: {
+		pattern: string;
+		custom_domain?: boolean;
+		previews_enabled?: boolean;
+		enabled?: boolean;
+	}[];
 	observability?: {
 		enabled?: boolean;
 		logs?: { enabled?: boolean; invocation_logs?: boolean };
@@ -23,20 +29,28 @@ interface WranglerConfig {
 	services?: { binding: string; service: string; entrypoint?: string }[];
 	ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[];
 	workflows?: { name: string; binding: string; class_name: string }[];
-	/** Cloudflare Worker Previews Base (`npx wrangler preview`): the same binding fields as the top level. */
-	previews?: Omit<WranglerConfig, 'name' | 'previews'>;
+	secrets?: { required?: string[] };
 }
 
-/** Parses a `wrangler.jsonc` with TypeScript's JSONC reader (comments and trailing commas allowed). */
-function readConfig(app: 'web' | 'updater'): WranglerConfig {
-	const path = fileURLToPath(new URL(`../../apps/${app}/wrangler.jsonc`, import.meta.url));
+/** Parses the updater's `wrangler.jsonc` with TypeScript's JSONC reader (comments and trailing commas allowed). */
+function readUpdaterConfig(): WranglerConfig {
+	const path = fileURLToPath(new URL('../../apps/updater/wrangler.jsonc', import.meta.url));
 	const { config, error } = ts.parseConfigFileTextToJson(path, readFileSync(path, 'utf8'));
 	if (error) throw new Error(`${path}: ${ts.flattenDiagnosticMessageText(error.messageText, '\n')}`);
 	return config as WranglerConfig;
 }
 
-const web = readConfig('web');
-const updater = readConfig('updater');
+/** The web app's `cloudflare.config.ts` loaded and validated like `cf` does, in Wrangler's field names. */
+async function readWebConfig(isPreview: boolean, mode: string | undefined): Promise<WranglerConfig> {
+	const path = fileURLToPath(new URL('../../apps/web/cloudflare.config.ts', import.meta.url));
+	const { config } = await loadAndParseConfig(path, { isPreview, mode });
+	return convertToWranglerConfig(config) as WranglerConfig;
+}
+
+const web = await readWebConfig(false, 'production');
+/** The web app deployed as a Preview (`cf previews deploy`). */
+const previews = await readWebConfig(true, 'production');
+const updater = readUpdaterConfig();
 const CONFIGS = { web, updater };
 
 const D1 = [
@@ -61,18 +75,21 @@ const d1 = (config: Pick<WranglerConfig, 'd1_databases'>, binding: string) =>
 const kv = (config: Pick<WranglerConfig, 'kv_namespaces'>) =>
 	config.kv_namespaces?.find((k) => k.binding === 'CACHE');
 
-describe.each(Object.entries(CONFIGS))('%s wrangler.jsonc', (_, config) => {
-	it.each(D1)('binds D1 $binding to $database_name', (expected) => {
-		expect(d1(config, expected.binding)).toMatchObject(expected);
+describe.each(Object.entries(CONFIGS))('%s config', (app, config) => {
+	it.each(D1)('binds D1 $binding to $database_name', ({ migrations_dir, ...expected }) => {
+		// `cloudflare.config.ts` has no migrations: the updater applies them (`npm run db:migrate:local`).
+		expect(d1(config, expected.binding)).toMatchObject(
+			app === 'updater' ? { ...expected, migrations_dir } : expected
+		);
 	});
 
 	it('binds KV CACHE', () => {
 		expect(kv(config)?.id).toEqual(expect.any(String));
 	});
 
-	it('has no DEV_LOGIN in the production or preview vars', () => {
+	it('has no DEV_LOGIN in the production vars or secrets', () => {
 		expect(config.vars ?? {}).not.toHaveProperty('DEV_LOGIN');
-		expect(config.previews?.vars ?? {}).not.toHaveProperty('DEV_LOGIN');
+		expect(config.secrets?.required ?? []).not.toContain('DEV_LOGIN');
 	});
 
 	it('keeps logs (with invocation logs), traces and Issues on', () => {
@@ -98,9 +115,7 @@ describe.each(Object.entries(CONFIGS))('%s wrangler.jsonc', (_, config) => {
 const CUTOVER_DONE = true;
 const productionRoute = () => web.routes?.find((r) => r.pattern === 'reactions.coalition.space');
 
-describe('web Previews Base (preview.reactions.coalition.space)', () => {
-	const previews = web.previews!;
-
+describe('web Previews (preview.reactions.coalition.space)', () => {
 	it('reads the same live databases and KV as production (only the production updater writes them)', () => {
 		for (const { binding } of D1)
 			expect(d1(previews, binding)?.database_id).toBe(d1(web, binding)?.database_id);
@@ -109,6 +124,15 @@ describe('web Previews Base (preview.reactions.coalition.space)', () => {
 
 	it('calls the production updater', () => {
 		expect(previews.services).toEqual(web.services);
+	});
+
+	it('has no DEV_LOGIN in its vars or secrets', () => {
+		expect(previews.vars ?? {}).not.toHaveProperty('DEV_LOGIN');
+		expect(previews.secrets?.required ?? []).not.toContain('DEV_LOGIN');
+	});
+
+	it('declares the production secrets', () => {
+		expect(previews.secrets).toEqual(web.secrets);
 	});
 
 	it('has the production vars with its own callback URL and DEPLOY_ENV', () => {
@@ -153,6 +177,7 @@ describe('web Previews Base (preview.reactions.coalition.space)', () => {
 			expect(productionRoute()).toEqual({
 				pattern: 'reactions.coalition.space',
 				custom_domain: true,
+				enabled: true,
 				previews_enabled: true
 			});
 			expect(web.preview_urls).toBe(false);
@@ -219,6 +244,35 @@ describe('web bindings', () => {
 		);
 	});
 
+	it('declares the secrets the deployments have', () => {
+		expect(web.secrets?.required?.toSorted()).toEqual(
+			[
+				'EVE_SSO_CLIENT_SECRET',
+				'EVE_SSO_EXTRA_CLIENT_SECRET',
+				'SESSION_SECRET',
+				'TOKEN_ENCRYPTION_KEY'
+			].sort()
+		);
+	});
+
+	it.each([
+		['development', 'reactions-updater'],
+		['e2e', 'reactions-updater-e2e'],
+		['seeded', 'reactions-updater-seeded']
+	])('binds UPDATER in the %s mode to %s, with /auth/dev-login allowed', async (mode, service) => {
+		const local = await readWebConfig(false, mode);
+		expect(local.services).toEqual([{ binding: 'UPDATER', service, entrypoint: 'UpdaterRpc' }]);
+		expect(local.secrets?.required).toContain('DEV_LOGIN');
+		// Local runs take every deployed var from `.dev.vars`, which cannot override a var.
+		expect(Object.keys(local.vars ?? {})).toEqual(['DEPLOY_ENV']);
+	});
+
+	it.each([undefined, 'staging'])('treats the mode %s as deployed, never local', async (mode) => {
+		const config = await readWebConfig(false, mode);
+		expect(config.vars).toEqual(web.vars);
+		expect(config.secrets).toEqual(web.secrets);
+	});
+
 	it('has no R2 binding (the archive belongs to the updater)', () => {
 		expect(web.r2_buckets ?? []).toEqual([]);
 	});
@@ -247,10 +301,12 @@ describe.runIf(process.env.CHECK_PROD_IDS === '1')('production values (CHECK_PRO
 	const ids = Object.entries(CONFIGS).flatMap(([app, config]) => [
 		...(config.d1_databases ?? []).map((d) => [`${app} D1 ${d.binding}`, d.database_id] as const),
 		...(config.kv_namespaces ?? []).map((k) => [`${app} KV ${k.binding}`, k.id] as const),
-		...(config.previews?.d1_databases ?? []).map(
+		...(app === 'web' ? (previews.d1_databases ?? []) : []).map(
 			(d) => [`${app} preview D1 ${d.binding}`, d.database_id] as const
 		),
-		...(config.previews?.kv_namespaces ?? []).map((k) => [`${app} preview KV ${k.binding}`, k.id] as const)
+		...(app === 'web' ? (previews.kv_namespaces ?? []) : []).map(
+			(k) => [`${app} preview KV ${k.binding}`, k.id] as const
+		)
 	]);
 
 	it.each(ids)('%s id is not a 00000000 placeholder', (_, id) => {
@@ -273,6 +329,6 @@ describe.runIf(process.env.CHECK_PROD_IDS === '1')('production values (CHECK_PRO
 
 	it('web preview vars are filled in like production', () => {
 		for (const name of ['EVE_SSO_CLIENT_ID', 'ADMIN_CHARACTER_IDS', 'USER_AGENT_URL', 'USER_AGENT_CONTACT'])
-			expect(web.previews?.vars?.[name], name).toMatch(/\S/);
+			expect(previews.vars?.[name], name).toMatch(/\S/);
 	});
 });

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import { actionHref } from '#lib/ledger/forms.js';
 	import type { LedgerActionResult, LedgerContractRow } from '#lib/ledger/types.js';
@@ -41,7 +41,7 @@
 			method="POST"
 			action={actionHref(page.url, 'contractJanice')}
 			class="flex w-full flex-wrap items-end gap-2"
-			use:enhance={submit}
+			{@attach enhance(submit)}
 			data-janice-apply
 		>
 			<input type="hidden" name="ref" value={ref} />
@@ -64,7 +64,7 @@
 				method="POST"
 				action={actionHref(page.url, 'removeContractJanice')}
 				class="flex flex-wrap items-center gap-2"
-				use:enhance={submit}
+				{@attach enhance(submit)}
 				data-janice-remove
 			>
 				<input type="hidden" name="ref" value={ref} />

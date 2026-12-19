@@ -105,24 +105,25 @@
 
 {#snippet date(at: number, owner: LedgerOwnerView)}
 	<td class="{cell} whitespace-nowrap">
-		<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(at)} data-date={at}
-			>{formatRelative(at, now)}</span
-		>
+		<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(at)} data-date={at}>
+			{formatRelative(at, now)}
+		</span>
 		<span class="block {muted}">{owner.division ? `${owner.name} · ${owner.division}` : owner.name}</span>
 	</td>
 {/snippet}
 
 {#snippet direction(key: string)}
-	{@const badge = DIRECTION_BADGE[key]}
+	{const badge = $derived(DIRECTION_BADGE[key])}
 	<td class={cell} data-direction={key}><Pill tone={badge.tone}>{badge.label}</Pill></td>
 {/snippet}
 
 {#snippet trade(row: LedgerTradeRow)}
-	{@const untracked = row.price.sourceKind === UNTRACKED}
-	{@const estimated =
+	{const untracked = $derived(row.price.sourceKind === UNTRACKED)}
+	{const estimated = $derived(
 		!untracked &&
-		row.direction !== 'transfer' &&
-		(row.taxSource === 'estimated' || row.brokerFeeSource === 'estimated')}
+			row.direction !== 'transfer' &&
+			(row.taxSource === 'estimated' || row.brokerFeeSource === 'estimated')
+	)}
 	<tr class={rowClass} data-trade={row.transactionId} data-untracked={untracked || undefined}>
 		{@render date(row.at, row.owner)}
 		<td class={cell}>{@render item(row, untracked)}</td>
@@ -135,8 +136,10 @@
 				<span
 					class="cursor-help"
 					title={[`Before tax and fees: ${formatIskFull(row.grossUnitPrice)}`, ...feeLines(row)].join('\n')}
-					data-unit-price>{formatIsk(row.price.unitPrice)}</span
-				>{#if estimated}<Estimated
+					data-unit-price
+				>
+					{formatIsk(row.price.unitPrice)}
+				</span>{#if estimated}<Estimated
 						reason="Broker fee or sales tax estimated from your settings: no matching wallet journal row."
 					/>{/if}
 			{/if}
@@ -166,24 +169,28 @@
 {/snippet}
 
 {#snippet contract(row: LedgerContractRow)}
-	{@const source = contractSource(row)}
+	{const source = $derived(contractSource(row))}
 	<tr class={rowClass} data-contract={row.contractId}>
 		{@render date(row.at, row.owner)}
 		<td class={cell}>
-			<span class="font-medium whitespace-nowrap text-gray-900 dark:text-gray-100" data-contract-label
-				>Contract · {formatNumber(row.itemCount)} {row.itemCount === 1 ? 'item' : 'items'}</span
-			>
-			{#if row.title}<span class="block max-w-xs truncate {muted}" title={row.title} data-title
-					>{row.title}</span
-				>{/if}
+			<span class="font-medium whitespace-nowrap text-gray-900 dark:text-gray-100" data-contract-label>
+				Contract · {formatNumber(row.itemCount)}
+				{row.itemCount === 1 ? 'item' : 'items'}
+			</span>
+			{#if row.title}<span class="block max-w-xs truncate {muted}" title={row.title} data-title>
+					{row.title}
+				</span>{/if}
 			{#if row.janiceCode}
 				<a
 					href="https://janice.e-351.com/a/{row.janiceCode}"
 					class="block text-xs {link}"
 					rel="noopener noreferrer"
 					target="_blank"
-					data-janice>{row.janiceOwn ? 'Your Janice appraisal' : 'Janice appraisal'} {row.janiceCode}</a
+					data-janice
 				>
+					{row.janiceOwn ? 'Your Janice appraisal' : 'Janice appraisal'}
+					{row.janiceCode}
+				</a>
 			{/if}
 		</td>
 		{@render direction(row.direction)}
@@ -213,9 +220,9 @@
 				class="rounded-md bg-gray-50 dark:bg-gray-900/40"
 				data-items
 			>
-				<summary class="cursor-pointer px-2 py-1 text-xs {link}"
-					>Items of this contract ({formatNumber(row.itemCount)})</summary
-				>
+				<summary class="cursor-pointer px-2 py-1 text-xs {link}">
+					Items of this contract ({formatNumber(row.itemCount)})
+				</summary>
 				<div class="relative overflow-x-auto">
 					<table class="w-full text-left text-sm">
 						<thead class="text-xs text-gray-600 dark:text-gray-400">
@@ -231,7 +238,7 @@
 						</thead>
 						<tbody>
 							{#each row.items as line (`${line.typeId}:${line.incoming}`)}
-								{@const untracked = line.price?.sourceKind === UNTRACKED}
+								{const untracked = $derived(line.price?.sourceKind === UNTRACKED)}
 								<tr class={rowClass} data-contract-item={line.typeId} data-untracked={untracked || undefined}>
 									<td class={cell}>{@render item(line, untracked)}</td>
 									{@render direction(line.incoming === null ? 'transfer' : line.incoming ? 'in' : 'out')}
@@ -297,9 +304,9 @@
 			/>
 		</td>
 		<td class={cell}>
-			<a href="/profits/ledger/add" class="text-xs whitespace-nowrap {link}" data-manual-manage
-				>Manage on Add purchases</a
-			>
+			<a href="/profits/ledger/add" class="text-xs whitespace-nowrap {link}" data-manual-manage>
+				Manage on Add purchases
+			</a>
 		</td>
 	</tr>
 {/snippet}

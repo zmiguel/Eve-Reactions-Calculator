@@ -40,7 +40,7 @@
 		</tr>
 	{/snippet}
 	{#snippet row(r: ReconcileContractRow)}
-		{@const badge = DIRECTION_BADGE[r.incoming ? 'in' : 'out']}
+		{const badge = $derived(DIRECTION_BADGE[r.incoming ? 'in' : 'out'])}
 		<tr class="border-t border-gray-200 dark:border-gray-600" data-contract-item={r.ref}>
 			<td class="{cell} whitespace-nowrap" data-contract-label>
 				<span class="text-gray-900 dark:text-gray-100">Contract of {formatUtc(r.at)}</span>
@@ -69,9 +69,9 @@
 			<td class="{cell} max-w-xs text-xs text-gray-600 dark:text-gray-400">{r.sourceText}</td>
 			<td class={cell}>
 				{#if r.saved}
-					<span class="text-xs text-gray-700 dark:text-gray-300" data-saved
-						>Saved, recalculating: {formatIskFull(r.saved.unitPrice)}</span
-					>
+					<span class="text-xs text-gray-700 dark:text-gray-300" data-saved>
+						Saved, recalculating: {formatIskFull(r.saved.unitPrice)}
+					</span>
 				{:else}
 					<UnitPriceForm kind="contract_item" ref={r.ref} {form} />
 				{/if}

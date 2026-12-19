@@ -7,22 +7,24 @@ Two stages, in order:
 
 **Status: both done on 2026-10-08.** The configs in the repo are the post-cutover state: production on `https://reactions.coalition.space`, the preview on `https://preview.reactions.coalition.space`, nothing on `workers.dev`. Steps 0 to 11 describe the first setup as it was run (preview on `workers.dev` because v2 still held the domain); for routine work see [Routine operations](#routine-operations).
 
+**The web Worker is configured in `apps/web/cloudflare.config.ts` and deployed with the Cloudflare CLI (`cf`).** Steps 0 to 12 were run with Wrangler and the former `apps/web/wrangler.jsonc`, whose top level is now the default branch of `cloudflare.config.ts` and whose `previews` block is its `isPreview` branch. The updater still uses Wrangler and `apps/updater/wrangler.jsonc`. `cf` has its own login: `npx cf auth login` (from `apps/web`) before the first web deploy.
+
 Values you must fill in are written as `<FILL: description>`. Commands use bash syntax; on Windows run them in Git Bash or WSL, or see the PowerShell notes where given.
 
 ## What gets deployed
 
-| Piece           | Name                                                                                                                                                                                                         | Defined in                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
-| Updater worker  | `reactions-updater` (cron `*/10 * * * *`), production only                                                                                                                                                   | `apps/updater/wrangler.jsonc`       |
-| Web worker      | `reactions-web`: production on `reactions.coalition.space`; the Preview `preview` on `https://preview.reactions.coalition.space` (on `https://preview-reactions-web.zmiguel.workers.dev` before the cutover) | `apps/web/wrangler.jsonc`           |
-| D1 databases    | `reactions-core` (`DB`), `reactions-history` (`HISTORY_DB`)                                                                                                                                                  | both configs and the web `previews` |
-| KV namespace    | `reactions-cache` (`CACHE`)                                                                                                                                                                                  | both configs and the web `previews` |
-| R2 bucket       | `reactions-archive` (`ARCHIVE`)                                                                                                                                                                              | updater config                      |
-| Workflows       | `reactions-price-refresh`, `reactions-daily`, `reactions-sde-sync`, `reactions-history-backfill`                                                                                                             | updater config (created by deploy)  |
-| Service binding | web `UPDATER` to `reactions-updater`, entrypoint `UpdaterRpc` (production and preview both call the production updater)                                                                                      | web config                          |
-| Rate limiters   | `API_RATE_LIMITER` (120 per 60 s per IP) and `ACCOUNT_RATE_LIMITER` (per account: 30 per 60 s in production, 10 in the preview); namespaces `3001`/`3002` in production, `3101`/`3102` in the preview        | web config (created by deploy)      |
+| Piece           | Name                                                                                                                                                                                                         | Defined in                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| Updater worker  | `reactions-updater` (cron `*/10 * * * *`), production only                                                                                                                                                   | `apps/updater/wrangler.jsonc`        |
+| Web worker      | `reactions-web`: production on `reactions.coalition.space`; the Preview `preview` on `https://preview.reactions.coalition.space` (on `https://preview-reactions-web.zmiguel.workers.dev` before the cutover) | `apps/web/cloudflare.config.ts`      |
+| D1 databases    | `reactions-core` (`DB`), `reactions-history` (`HISTORY_DB`)                                                                                                                                                  | both configs (web: also its preview) |
+| KV namespace    | `reactions-cache` (`CACHE`)                                                                                                                                                                                  | both configs (web: also its preview) |
+| R2 bucket       | `reactions-archive` (`ARCHIVE`)                                                                                                                                                                              | updater config                       |
+| Workflows       | `reactions-price-refresh`, `reactions-daily`, `reactions-sde-sync`, `reactions-history-backfill`                                                                                                             | updater config (created by deploy)   |
+| Service binding | web `UPDATER` to `reactions-updater`, entrypoint `UpdaterRpc` (production and preview both call the production updater)                                                                                      | web config                           |
+| Rate limiters   | `API_RATE_LIMITER` (120 per 60 s per IP) and `ACCOUNT_RATE_LIMITER` (per account: 30 per 60 s in production, 10 in the preview); namespaces `3001`/`3002` in production, `3101`/`3102` in the preview        | web config (created by deploy)       |
 
-**How the preview works.** It is a Cloudflare [Worker Preview](https://developers.cloudflare.com/workers/previews/) of `reactions-web`: the same Worker with the settings of the `previews` block ("Previews Base") in `apps/web/wrangler.jsonc`. Since the cutover it is served on `https://preview.reactions.coalition.space`: the web route `reactions.coalition.space` has `"previews_enabled": true`, so Previews answer on `<preview name>.reactions.coalition.space` (Cloudflare manages the wildcard DNS record and certificate), and `"preview_urls": false` keeps them off `workers.dev`. Before the cutover it was served on `https://preview-reactions-web.zmiguel.workers.dev`, because **a route on `reactions.coalition.space` cannot be deployed while another Worker holds the domain**: deploying one, even with `"enabled": false` and `"previews_enabled": true`, moves the domain to `reactions-web` (on 2026-10-08 this served the empty v3 site on `reactions.coalition.space` for about three minutes, until the domain was reattached to `eve-reactions`). The config gate pins the route through `CUTOVER_DONE`. Cron triggers and Workflows only run in production and a Preview's service binding always calls the production updater, so the updater has no preview: it is deployed to production from the start and fills the production D1/KV with live data. The preview reads the same databases and KV (same ids in `previews`), so what you check on the preview is exactly the data production will serve, and the cutover moves no data. The preview differs in its vars (its own EVE SSO application and callback, `DEPLOY_ENV=preview`, which adds `X-Robots-Tag: noindex, nofollow` on custom domains), its secrets and its rate-limit counters. Logins on the preview create real accounts in the production database.
+**How the preview works.** It is a Cloudflare [Worker Preview](https://developers.cloudflare.com/workers/previews/) of `reactions-web`: the same Worker with the settings of the `isPreview` branch in `apps/web/cloudflare.config.ts` (`npx cf previews deploy` builds with it). Since the cutover it is served on `https://preview.reactions.coalition.space`: the web domain `reactions.coalition.space` has `previews: true`, so Previews answer on `<preview name>.reactions.coalition.space` (Cloudflare manages the wildcard DNS record and certificate), and `previewUrls: false` keeps them off `workers.dev`. Before the cutover it was served on `https://preview-reactions-web.zmiguel.workers.dev`, because **a route on `reactions.coalition.space` cannot be deployed while another Worker holds the domain**: deploying one, even with `"enabled": false` and `"previews_enabled": true`, moves the domain to `reactions-web` (on 2026-10-08 this served the empty v3 site on `reactions.coalition.space` for about three minutes, until the domain was reattached to `eve-reactions`). The config gate pins the route through `CUTOVER_DONE`. Cron triggers and Workflows only run in production and a Preview's service binding always calls the production updater, so the updater has no preview: it is deployed to production from the start and fills the production D1/KV with live data. The preview reads the same databases and KV (the same ids in the `isPreview` branch), so what you check on the preview is exactly the data production will serve, and the cutover moves no data. The preview differs in its vars (its own EVE SSO application and callback, `DEPLOY_ENV=preview`, which adds `X-Robots-Tag: noindex, nofollow` on custom domains), its secrets and its rate-limit counters. Logins on the preview create real accounts in the production database.
 
 **Never use test data.** Only migrations (schema plus the six NPC hubs) and the live jobs of step 9 write to the remote resources. `npm run seed:local`, `npm run e2e:server` and `npm run test:e2e` only touch local state (`--local`/`--persist-to`); never point them, or any other command with seed data, at remote resources. Never set `DEV_LOGIN` in either config. Step 10 checks that no seed rows exist.
 
@@ -109,10 +111,10 @@ The `git grep` must print nothing; the vitest run checks among other things that
 
 ## 3. Apply the migrations to the remote databases
 
-Run in `apps/web` (the updater config points at the same migration folders, so either app directory works):
+Run in `apps/updater` (its config points at the migration folders):
 
 ```bash
-cd apps/web
+cd apps/updater
 npx wrangler d1 migrations apply reactions-core --remote
 npx wrangler d1 migrations apply reactions-history --remote
 cd ../..
@@ -162,13 +164,13 @@ Login and the structure-market feature need EVE SSO applications: one for produc
    - `esi-wallet.read_corporation_wallets.v1`
 5. Save, then note `<FILL: EVE SSO client id>` and `<FILL: EVE SSO client secret>`.
 
-## 5. Vars in wrangler.jsonc
+## 5. Vars in the configs
 
 Vars live in the config files (a deploy overwrites vars set in the dashboard). Every value to fill is marked with a `// FILL:` comment (database and KV ids, client id, admin ids, User-Agent URL and contact, optionally `account_id`), and each file lists its secrets in a comment next to `vars`. Edit and commit:
 
-`apps/web/wrangler.jsonc`, top-level `vars` (production) and `previews.vars` (the preview):
+`apps/web/cloudflare.config.ts`, `worker.env` (production, and the preview through `isPreview`):
 
-| Var                       | Production (`vars`)                                                                            | Preview (`previews.vars`)                                     |
+| Var                       | Production                                                                                     | Preview (`isPreview`)                                         |
 | ------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `EVE_SSO_CLIENT_ID`       | `<FILL: production application client id>`                                                     | `<FILL: preview application client id>`                       |
 | `EVE_SSO_EXTRA_CLIENT_ID` | the preview application's client id                                                            | the production application's client id                        |
@@ -235,7 +237,7 @@ Optional: watch the logs with `npx wrangler tail reactions-updater`, or in the d
 
 ## 8. Deploy the web Worker and its preview
 
-1. Run the deploy gate. It checks both `wrangler.jsonc` files: every binding present, identical ids in both workers and the `previews` block, identical client id and User-Agent vars, no `DEV_LOGIN`, logs/traces/Issues on, the preview's callback, `DEPLOY_ENV` and own rate-limit namespaces; with `CHECK_PROD_IDS=1` also no placeholder id and every FILL value set (production and preview vars):
+1. Run the deploy gate. It checks `apps/updater/wrangler.jsonc` and `apps/web/cloudflare.config.ts` (production and preview): every binding present, identical ids in both workers and the preview, identical client id and User-Agent vars, no `DEV_LOGIN`, logs/traces/Issues on, the preview's callback, `DEPLOY_ENV` and own rate-limit namespaces; with `CHECK_PROD_IDS=1` also no placeholder id and every FILL value set (production and preview vars):
 
    ```bash
    CHECK_PROD_IDS=1 npx vitest run --project scripts
@@ -246,35 +248,36 @@ Optional: watch the logs with `npx wrangler tail reactions-updater`, or in the d
 2. Build and deploy the production version once. It has no route and no `workers.dev` URL, so it serves no traffic yet; the deploy creates the Worker, turns on `workers.dev` Preview URLs and creates the rate limiters:
 
    ```bash
-   npm run build -w apps/web
    cd apps/web
-   npx wrangler deploy --dry-run
-   npx wrangler deploy
-   npx wrangler secret put EVE_SSO_CLIENT_SECRET         # production application
-   npx wrangler secret put EVE_SSO_EXTRA_CLIENT_SECRET   # preview application
-   npx wrangler secret put SESSION_SECRET
-   npx wrangler secret put TOKEN_ENCRYPTION_KEY
+   npx cf deploy --dry-run
+   npx cf deploy
+   npx cf workers secrets update EVE_SSO_CLIENT_SECRET --worker reactions-web         # production application
+   npx cf workers secrets update EVE_SSO_EXTRA_CLIENT_SECRET --worker reactions-web   # preview application
+   npx cf workers secrets update SESSION_SECRET --worker reactions-web
+   npx cf workers secrets update TOKEN_ENCRYPTION_KEY --worker reactions-web
    ```
 
-   On Windows, if the build fails with `EPERM`, stop `npm run dev`, delete `apps/web/.svelte-kit/cloudflare` and build again. Never deploy after a failed build: the server code in `.svelte-kit/output` is already new while `.svelte-kit/cloudflare` keeps the previous client files, so pages render but their scripts answer 404.
+   `cf deploy` builds the app itself (`vite build`, output in `apps/web/.cloudflare/output`) and stops before uploading when the build fails.
 
 3. Set the preview's secrets (Previews Base; every new Preview receives them):
 
    ```bash
-   npx wrangler preview base-config secret put EVE_SSO_CLIENT_SECRET         # preview application
-   npx wrangler preview base-config secret put EVE_SSO_EXTRA_CLIENT_SECRET   # production application
-   npx wrangler preview base-config secret put SESSION_SECRET
-   npx wrangler preview base-config secret put TOKEN_ENCRYPTION_KEY
+   npx wrangler preview base-config secret put EVE_SSO_CLIENT_SECRET --worker-name reactions-web         # preview application
+   npx wrangler preview base-config secret put EVE_SSO_EXTRA_CLIENT_SECRET --worker-name reactions-web   # production application
+   npx wrangler preview base-config secret put SESSION_SECRET --worker-name reactions-web
+   npx wrangler preview base-config secret put TOKEN_ENCRYPTION_KEY --worker-name reactions-web
    ```
 
-4. Deploy the preview (still in `apps/web`, from the same build):
+   `cf` has no Preview secret commands; these Wrangler commands need only the Worker name.
+
+4. Deploy the preview (still in `apps/web`):
 
    ```bash
-   npx wrangler preview --name preview
+   npx cf previews deploy --preview-name preview
    cd ../..
    ```
 
-   It prints the Preview URL (`https://preview.reactions.coalition.space`; `https://preview-reactions-web.zmiguel.workers.dev` before the cutover) and a unique deployment URL. Base secrets set after a Preview exists do not reach it: set them on the existing preview with `npx wrangler preview secret put <NAME> --name preview`.
+   It prints the Preview URL (`https://preview.reactions.coalition.space`; `https://preview-reactions-web.zmiguel.workers.dev` before the cutover) and a unique deployment URL. Base secrets set after a Preview exists do not reach it: set them on the existing preview with `npx wrangler preview secret put <NAME> --name preview --worker-name reactions-web`.
 
 Until the first data load finishes, pages show "Market data is not available yet" and the API answers 503.
 
@@ -463,12 +466,11 @@ Keep both v2 workers deployed but unrouted for 14 days, for rollback.
 ### Bad deploy of a v3 worker
 
 ```bash
-cd apps/web            # or apps/updater
-npx wrangler deployments list
-npx wrangler rollback  # previous version; or: npx wrangler rollback <version id>
+npx wrangler deployments list --name reactions-web            # or reactions-updater
+npx wrangler rollback --name reactions-web                    # previous version; or: npx wrangler rollback <version id> --name reactions-web
 ```
 
-A bad preview deployment: run `npx wrangler preview --name preview` again from a good commit.
+A bad preview deployment: run `npx cf previews deploy --preview-name preview` (in `apps/web`) again from a good commit.
 
 Rollback does not undo D1 migrations. To restore a database to a point in time (whole database):
 
@@ -478,7 +480,7 @@ npx wrangler d1 time-travel restore reactions-core --timestamp=<FILL: ISO timest
 
 ### Back to v2 (within the 14 days)
 
-1. Give the domain back to `eve-reactions`: dashboard, `eve-reactions`, Settings, Domains & Routes, Add, Custom domain `reactions.coalition.space` (it moves the domain off `reactions-web`); then remove the route from `apps/web/wrangler.jsonc`, set `"preview_urls": true` and the preview callback back to `https://preview-reactions-web.zmiguel.workers.dev/auth/callback` (and in the EVE developer portal), and set `CUTOVER_DONE = false` so no later deploy takes the domain back.
+1. Give the domain back to `eve-reactions`: dashboard, `eve-reactions`, Settings, Domains & Routes, Add, Custom domain `reactions.coalition.space` (it moves the domain off `reactions-web`); then remove the domain from `apps/web/cloudflare.config.ts`, set `previewUrls: true` and the preview callback back to `https://preview-reactions-web.zmiguel.workers.dev/auth/callback` (and in the EVE developer portal), and set `CUTOVER_DONE = false` so no later deploy takes the domain back.
 2. Re-add the cron `*/30 * * * *` to `eve-reactions-updater`.
 3. The v3 updater can keep running; it writes only to the v3 resources.
 
@@ -489,10 +491,9 @@ npx wrangler d1 time-travel restore reactions-core --timestamp=<FILL: ISO timest
 ```bash
 npm run lint && npm run check && npm test
 cd apps/updater && npx wrangler deploy && cd ../..
-npm run build -w apps/web
 cd apps/web
-npx wrangler preview --name preview   # try the change on the preview first
-npx wrangler deploy                    # then production
+npx cf previews deploy --preview-name preview   # try the change on the preview first
+npx cf deploy                                   # then production
 cd ../..
 ```
 
@@ -590,12 +591,12 @@ Until now manufacturing jobs of blueprints that use no reaction product were not
 
 | Secret                                                  | How                                                                                                                                                                                                                                                                              | Effect                                                                                                                               |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `SESSION_SECRET`                                        | `npx wrangler secret put SESSION_SECRET` in `apps/web`; preview: `npx wrangler preview secret put SESSION_SECRET --name preview`                                                                                                                                                 | Logins in progress (10-minute state cookie) fail and must be retried; sessions stay valid                                            |
+| `SESSION_SECRET`                                        | `npx cf workers secrets update SESSION_SECRET --worker reactions-web`; preview: `npx wrangler preview secret put SESSION_SECRET --name preview --worker-name reactions-web`                                                                                                      | Logins in progress (10-minute state cookie) fail and must be retried; sessions stay valid                                            |
 | `EVE_SSO_CLIENT_SECRET` / `EVE_SSO_EXTRA_CLIENT_SECRET` | Regenerate in the developer application, then set the new value wherever that application appears: `EVE_SSO_CLIENT_SECRET` where it is the own app, `EVE_SSO_EXTRA_CLIENT_SECRET` where it is the other one (both apps, and `preview secret put --name preview` for the preview) | None, once every deployment has the new value                                                                                        |
 | `TOKEN_ENCRYPTION_KEY`                                  | `secret put` with one new value in both apps and the preview                                                                                                                                                                                                                     | All stored refresh tokens become unreadable; characters are marked invalid at next use and users must enable structure markets again |
 | `JANICE_API_KEY`                                        | `npx wrangler secret put JANICE_API_KEY` in `apps/updater`                                                                                                                                                                                                                       | None; appraisals resume at the next contracts sync                                                                                   |
 
-`wrangler secret put` deploys a new version of the worker at once. `preview base-config secret put` only affects Previews created later; `preview secret put --name preview` changes the existing preview.
+`cf workers secrets update` and `wrangler secret put` deploy a new version of the worker at once. `preview base-config secret put` only affects Previews created later; `preview secret put --name preview` changes the existing preview.
 
 ### SDE updates
 
@@ -603,7 +604,7 @@ Automatic: the cron checks `latest.jsonl` every hour and imports a newer build. 
 
 ### Admin list
 
-Edit `ADMIN_CHARACTER_IDS` in `apps/web/wrangler.jsonc` (top-level `vars` and `previews.vars`), build and deploy the web app and the preview. Admin rights belong to the character id: remove a character from the list before it is transferred or sold.
+Edit `ADMIN_CHARACTER_IDS` in `apps/web/cloudflare.config.ts` (production and preview share it), then deploy the web app and the preview. Admin rights belong to the character id: remove a character from the list before it is transferred or sold.
 
 ### Logs, traces and Issues
 

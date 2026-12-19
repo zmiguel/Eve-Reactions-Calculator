@@ -36,7 +36,8 @@
 </script>
 
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { formatRelative, formatUtc } from '#lib/format.js';
 	import { userFacingError } from '@reactions/eve/errors';
 
@@ -64,17 +65,17 @@
 <tr class="border-t border-gray-200 align-middle dark:border-gray-700" data-structure={link.structureId}>
 	<td class="px-3 py-2">
 		<span class="block font-semibold text-gray-900 dark:text-gray-100">{link.name}</span>
-		<span class="block text-xs text-gray-500 dark:text-gray-400"
-			>{link.systemName ?? 'Unknown system'}{link.regionName ? ` · ${link.regionName}` : ''}</span
-		>
+		<span class="block text-xs text-gray-500 dark:text-gray-400">
+			{link.systemName ?? 'Unknown system'}{link.regionName ? ` · ${link.regionName}` : ''}
+		</span>
 	</td>
 	<td class="px-3 py-2 text-xs" data-status>
 		{#if !link.enabled}
 			<span class="text-red-600 dark:text-red-400">Disabled</span>
 		{:else if link.lastSuccessAt}
-			<span class="text-gray-700 dark:text-gray-300" title={formatUtc(link.lastSuccessAt)}
-				>Prices {formatRelative(link.lastSuccessAt, now)}</span
-			>
+			<span class="text-gray-700 dark:text-gray-300" title={formatUtc(link.lastSuccessAt)}>
+				Prices {formatRelative(link.lastSuccessAt, now)}
+			</span>
 		{:else}
 			<span class="text-gray-500 dark:text-gray-400">Prices pending</span>
 		{/if}
@@ -82,17 +83,17 @@
 			<span class="block text-red-600 dark:text-red-400">{link.characterName} lost access</span>
 		{/if}
 		{#if link.lastError}
-			{@const error = userFacingError(link.lastError)}
+			{const error = $derived(userFacingError(link.lastError))}
 			<span class="block max-w-xs truncate text-red-600 dark:text-red-400" title={error}>{error}</span>
 		{/if}
 	</td>
 	<td class="px-3 py-2">
-		<span class="inline-block rounded px-1.5 py-0.5 text-xs font-medium {badge.class}" data-badge
-			>{badge.label}</span
-		>
+		<span class="inline-block rounded px-1.5 py-0.5 text-xs font-medium {badge.class}" data-badge>
+			{badge.label}
+		</span>
 	</td>
 	<td class="px-3 py-2">
-		<form method="POST" action="?/share" use:enhance={settle} onsubmit={() => (pending = true)}>
+		<form method="POST" action="?/share" {@attach enhance(settle)} onsubmit={() => (pending = true)}>
 			<input type="hidden" name="structureId" value={link.structureId} />
 
 			<input type="hidden" name="share" value={link.shareRequested ? '0' : '1'} />
@@ -121,7 +122,7 @@
 	</td>
 	<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">{link.characterName}</td>
 	<td class="px-3 py-2 text-right">
-		<form method="POST" action="?/remove" use:enhance={settle} onsubmit={() => (pending = true)}>
+		<form method="POST" action="?/remove" {@attach enhance(settle)} onsubmit={() => (pending = true)}>
 			<input type="hidden" name="structureId" value={link.structureId} />
 
 			<button type="submit" disabled={pending} class="{button} text-red-600 dark:text-red-400">Remove</button>

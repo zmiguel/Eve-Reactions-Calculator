@@ -54,9 +54,9 @@
 		<div class="mb-3 flex items-baseline gap-2">
 			<h2 class={heading}>Places</h2>
 			{#if data.refreshing}
-				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh
-					>Updating every {REFRESH_SECONDS} s</span
-				>
+				<span class="text-xs text-gray-500 dark:text-gray-400" data-refresh>
+					Updating every {REFRESH_SECONDS} s
+				</span>
 			{/if}
 		</div>
 		{#if data.sources.length}
@@ -70,9 +70,9 @@
 						<div class="mb-3">
 							<h3 class="font-semibold text-gray-900 dark:text-gray-100">
 								{source.ownerName}
-								<span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400"
-									>{source.kind === 'corporation' ? 'Corporation assets' : 'Personal assets'}</span
-								>
+								<span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">
+									{source.kind === 'corporation' ? 'Corporation assets' : 'Personal assets'}
+								</span>
 							</h3>
 							<p class="text-xs text-gray-500 dark:text-gray-400" data-status>
 								{sourceStatusText(source)} ·

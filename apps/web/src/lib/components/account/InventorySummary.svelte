@@ -55,9 +55,9 @@
 											{formula.name}
 										</span>
 									</td>
-									<td class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200"
-										>{formatNumber(formula.count)}</td
-									>
+									<td class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200">
+										{formatNumber(formula.count)}
+									</td>
 									<td class="px-3 py-2 text-xs text-gray-600 dark:text-gray-400">
 										{#each formula.places as place (place)}
 											<span class="block">{place}</span>
@@ -75,9 +75,9 @@
 			<div data-group={group.role}>
 				<h3 class={subheading}>
 					{group.title}
-					<span class="ml-1 font-normal tracking-normal text-gray-500 normal-case dark:text-gray-400"
-						>{group.hint}</span
-					>
+					<span class="ml-1 font-normal tracking-normal text-gray-500 normal-case dark:text-gray-400">
+						{group.hint}
+					</span>
 				</h3>
 				<div class="overflow-x-auto">
 					<table class={table}>
@@ -107,26 +107,33 @@
 											{item.name}
 										</span>
 									</td>
-									<td class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200" data-quantity
-										>{formatNumber(item.quantity)}</td
+									<td
+										class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200"
+										data-quantity
 									>
+										{formatNumber(item.quantity)}
+									</td>
 									<td
 										class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200"
 										title={formatIskFull(item.value)}
-										data-value>{formatIsk(item.value)}</td
+										data-value
 									>
+										{formatIsk(item.value)}
+									</td>
 									{#if summary.showPaid}
 										<td class="px-3 py-2 text-right tabular-nums" data-paid>
 											{#if item.paid}
 												<a
 													href="/profits/ledger/{item.typeId}"
 													class="text-primary-700 hover:underline dark:text-primary-400"
-													title={formatIskFull(item.paid.unitCost)}>{formatIsk(item.paid.unitCost)}</a
+													title={formatIskFull(item.paid.unitCost)}
 												>
+													{formatIsk(item.paid.unitCost)}
+												</a>
 												{#if item.paid.covered < item.quantity}
-													<span class="block text-xs text-gray-500 dark:text-gray-400" data-paid-covered
-														>for {formatNumber(item.paid.covered)}, rest unknown</span
-													>
+													<span class="block text-xs text-gray-500 dark:text-gray-400" data-paid-covered>
+														for {formatNumber(item.paid.covered)}, rest unknown
+													</span>
 												{/if}
 											{:else}
 												<span class="text-gray-500 dark:text-gray-400">unknown</span>
@@ -151,9 +158,12 @@
 						first.
 					{/if}
 				</span>
-				<span class="font-semibold text-gray-800 dark:text-gray-200" title={formatIskFull(summary.totalValue)}
-					>Total value <span class="tabular-nums" data-total>{formatIsk(summary.totalValue)}</span></span
+				<span
+					class="font-semibold text-gray-800 dark:text-gray-200"
+					title={formatIskFull(summary.totalValue)}
 				>
+					Total value <span class="tabular-nums" data-total>{formatIsk(summary.totalValue)}</span>
+				</span>
 			</p>
 		{/if}
 	</div>

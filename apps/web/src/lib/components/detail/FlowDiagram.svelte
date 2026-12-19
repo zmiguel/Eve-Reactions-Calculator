@@ -119,15 +119,17 @@
 						stroke-width="3"
 						paint-order="stroke"
 						class="fill-gray-700 stroke-white tabular-nums dark:fill-gray-200 dark:stroke-gray-700"
-						data-edge-label>{formatNumber(edge.quantity)}</text
+						data-edge-label
 					>
+						{formatNumber(edge.quantity)}
+					</text>
 				</g>
 			{/each}
 			{#each layout.backEdges as edge (edge.id)}
 				<g data-flow-back-edge={edge.id} data-from={edge.from} data-to={edge.to}>
-					<title
-						>{`${formatNumber(edge.quantity)} ${edge.material} from reprocessing ${names[edge.from]}, used next cycle instead of buying it`}</title
-					>
+					<title>
+						{`${formatNumber(edge.quantity)} ${edge.material} from reprocessing ${names[edge.from]}, used next cycle instead of buying it`}
+					</title>
 					<path
 						d={edge.path}
 						fill="none"
@@ -145,8 +147,11 @@
 						stroke-width="3"
 						paint-order="stroke"
 						class="fill-emerald-700 stroke-white tabular-nums dark:fill-emerald-300 dark:stroke-gray-700"
-						data-edge-label>{formatNumber(edge.quantity)} {edge.material} reused next cycle</text
+						data-edge-label
 					>
+						{formatNumber(edge.quantity)}
+						{edge.material} reused next cycle
+					</text>
 				</g>
 			{/each}
 			{#each layout.nodes as node (node.id)}
@@ -178,8 +183,10 @@
 							font-size="12"
 							font-weight="600"
 							class="fill-gray-900 dark:fill-gray-100"
-							data-node-name>{line}</text
+							data-node-name
 						>
+							{line}
+						</text>
 					{/each}
 					<text
 						x={node.x + 48}
@@ -188,8 +195,10 @@
 						class="tabular-nums {node.unpriced
 							? 'fill-amber-700 dark:fill-amber-300'
 							: 'fill-gray-600 dark:fill-gray-300'}"
-						data-node-detail>{detail(node)}{node.unpriced ? ' · no price' : ''}</text
+						data-node-detail
 					>
+						{detail(node)}{node.unpriced ? ' · no price' : ''}
+					</text>
 				</g>
 			{/each}
 		</svg>
@@ -220,8 +229,8 @@
 		</span>
 		{#if layout.backEdges.length > 0}
 			<span class="flex items-center gap-1.5">
-				<svg width="20" height="6" aria-hidden="true"
-					><line
+				<svg width="20" height="6" aria-hidden="true">
+					<line
 						x1="0"
 						y1="3"
 						x2="20"
@@ -229,8 +238,8 @@
 						stroke-width="1.5"
 						stroke-dasharray="5 3"
 						class="stroke-emerald-500 dark:stroke-emerald-400"
-					/></svg
-				>
+					/>
+				</svg>
 				Reprocessing byproduct reused next cycle
 			</span>
 		{/if}

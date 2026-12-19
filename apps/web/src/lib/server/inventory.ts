@@ -594,7 +594,7 @@ export async function requestInventorySync(
 	if (source.dataExpiresAt !== null && source.dataExpiresAt > now) {
 		return notBeforeNotice(source.ownerName, source.dataExpiresAt, now);
 	}
-	// `wrangler types` declares the binding as an untyped `Service`; its RPC surface is `UpdaterApi`.
+	// The generated types declare the binding by the updater's name only (untyped); its RPC surface is `UpdaterApi`.
 	const updater = env.UPDATER as unknown as UpdaterApi | undefined;
 	if (!updater) {
 		console.error('UPDATER binding missing: inventory sync not started');

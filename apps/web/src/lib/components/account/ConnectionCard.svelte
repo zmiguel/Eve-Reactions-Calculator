@@ -39,7 +39,8 @@
 </script>
 
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { formatUtc } from '#lib/format.js';
 	import type { ConnectionView, InventorySourceStatus } from '#lib/inventory/types.js';
 
@@ -77,7 +78,7 @@
 </script>
 
 {#snippet toggle(feature: 'inventory' | 'tracking', label: string, on: boolean)}
-	<form method="POST" action="?/switch" use:enhance={settle}>
+	<form method="POST" action="?/switch" {@attach enhance(settle)}>
 		<input type="hidden" name="sourceId" value={source.sourceId} />
 		<input type="hidden" name="feature" value={feature} />
 		<input type="hidden" name="on" value={on ? '0' : '1'} />
@@ -113,9 +114,9 @@
 		<div>
 			<h3 class="font-semibold text-gray-900 dark:text-gray-100">
 				{source.ownerName}
-				<span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400"
-					>{source.kind === 'corporation' ? 'Corporation' : 'Character'}</span
-				>
+				<span class="ml-1 text-xs font-normal text-gray-500 dark:text-gray-400">
+					{source.kind === 'corporation' ? 'Corporation' : 'Character'}
+				</span>
 			</h3>
 			{#if source.kind === 'corporation'}
 				<div class={muted} data-readers>
@@ -127,11 +128,12 @@
 							<ul class="mt-1 flex flex-wrap gap-2">
 								{#each [{ characterId: source.characterId, name: source.characterName }, ...source.otherReaders] as reader (reader.characterId)}
 									<li>
-										<form method="POST" action="?/removeReader" use:enhance={settle}>
+										<form method="POST" action="?/removeReader" {@attach enhance(settle)}>
 											<input type="hidden" name="sourceId" value={source.sourceId} />
 											<input type="hidden" name="characterId" value={reader.characterId} />
-											<button type="submit" class={button} disabled={pending}>Stop using {reader.name}</button
-											>
+											<button type="submit" class={button} disabled={pending}>
+												Stop using {reader.name}
+											</button>
 										</form>
 									</li>
 								{/each}
@@ -142,11 +144,11 @@
 			{/if}
 		</div>
 		<details>
-			<summary class="{button} list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden"
-				>Remove…</summary
-			>
+			<summary class="{button} list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden">
+				Remove…
+			</summary>
 
-			<form method="POST" action="?/remove" use:enhance={settle} class="mt-2 space-y-2">
+			<form method="POST" action="?/remove" {@attach enhance(settle)} class="mt-2 space-y-2">
 				<input type="hidden" name="sourceId" value={source.sourceId} />
 
 				<p class="text-xs font-semibold text-red-700 dark:text-red-400">
@@ -157,8 +159,9 @@
 					type="submit"
 					disabled={pending}
 					class="cursor-pointer rounded-md bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-wait disabled:opacity-50"
-					>Yes, remove</button
 				>
+					Yes, remove
+				</button>
 			</form>
 		</details>
 	</div>
@@ -187,11 +190,11 @@
 					{#if source.dataAsOf}
 						<span class="block">Data from ESI as of {formatUtc(source.dataAsOf)}</span>
 					{/if}
-					<span class="block"
-						>{source.lastSyncedAt ? `Synced ${formatUtc(source.lastSyncedAt)}` : 'Not synced yet'}</span
-					>
+					<span class="block">
+						{source.lastSyncedAt ? `Synced ${formatUtc(source.lastSyncedAt)}` : 'Not synced yet'}
+					</span>
 				</p>
-				<form method="POST" action="?/sync" use:enhance={settle} class="mt-2">
+				<form method="POST" action="?/sync" {@attach enhance(settle)} class="mt-2">
 					<input type="hidden" name="sourceId" value={source.sourceId} />
 					<button type="submit" class={button} disabled={pending || syncing(source.status)}>Sync now</button>
 				</form>
@@ -209,14 +212,14 @@
 				{#if tracking.status || tracking.lastError}
 					<p class="text-xs" data-tracking-status>
 						{#if tracking.status}
-							<span class={statusClass(tracking.status)}
-								>{sourceStatusText({ ...source, status: tracking.status })}</span
-							>
+							<span class={statusClass(tracking.status)}>
+								{sourceStatusText({ ...source, status: tracking.status })}
+							</span>
 						{/if}
 						{#if tracking.lastError}
-							<span class={noteClass(tracking.status)} data-tracking-error
-								>{userFacingError(tracking.lastError)}</span
-							>
+							<span class={noteClass(tracking.status)} data-tracking-error>
+								{userFacingError(tracking.lastError)}
+							</span>
 						{/if}
 					</p>
 				{/if}
@@ -233,18 +236,20 @@
 									: stream.status === 'pending'
 										? 'text-gray-500 dark:text-gray-400'
 										: 'text-red-600 dark:text-red-400'}
-								data-stream-status>{streamStatusText(stream)}</span
+								data-stream-status
 							>
+								{streamStatusText(stream)}
+							</span>
 						</li>
 					{/each}
 				</ul>
 				{#if tracking.walletDivisions.length}
 					<details class="mt-2" data-divisions>
-						<summary class="cursor-pointer text-xs text-gray-600 hover:underline dark:text-gray-400"
-							>Wallet divisions…</summary
-						>
+						<summary class="cursor-pointer text-xs text-gray-600 hover:underline dark:text-gray-400">
+							Wallet divisions…
+						</summary>
 
-						<form method="POST" action="?/walletDivisions" use:enhance={settle} class="mt-1 space-y-1">
+						<form method="POST" action="?/walletDivisions" {@attach enhance(settle)} class="mt-1 space-y-1">
 							<input type="hidden" name="sourceId" value={source.sourceId} />
 
 							<fieldset>
@@ -268,10 +273,11 @@
 						</form>
 					</details>
 				{/if}
-				<form method="POST" action="?/syncTracking" use:enhance={settle} class="mt-2">
+				<form method="POST" action="?/syncTracking" {@attach enhance(settle)} class="mt-2">
 					<input type="hidden" name="sourceId" value={source.sourceId} />
-					<button type="submit" class={button} disabled={pending || syncing(tracking.status)}>Sync now</button
-					>
+					<button type="submit" class={button} disabled={pending || syncing(tracking.status)}>
+						Sync now
+					</button>
 				</form>
 			{:else}
 				<p class={muted}>Off: jobs, blueprints, wallet, orders and contracts are not read.</p>

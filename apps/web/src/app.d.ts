@@ -2,18 +2,8 @@
 import type { Settings } from '@reactions/engine';
 import type { AccountFacts, SessionUser } from '#lib/server/session.js';
 
+// `Env` (the Worker bindings) is generated from cloudflare.config.ts into .cloudflare/types.
 declare global {
-	/** Secrets and optional vars not present in wrangler.jsonc `vars` (see `.dev.vars.example`). */
-	interface Env {
-		EVE_SSO_CLIENT_SECRET?: string;
-		/** Optional second SSO app whose stored refresh tokens this deployment also refreshes. */
-		EVE_SSO_EXTRA_CLIENT_ID?: string;
-		EVE_SSO_EXTRA_CLIENT_SECRET?: string;
-		SESSION_SECRET?: string;
-		TOKEN_ENCRYPTION_KEY?: string;
-		DEV_LOGIN?: string;
-	}
-
 	namespace App {
 		interface Locals {
 			settings: Settings;

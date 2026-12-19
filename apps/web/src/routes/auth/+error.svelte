@@ -25,8 +25,9 @@
 				href={loggedIn ? '/account' : '/auth/login?purpose=login'}
 				data-sveltekit-reload
 				class="text-primary-700 hover:underline dark:text-primary-400"
-				>{loggedIn ? 'Back to your account' : 'Log in again'}</a
 			>
+				{loggedIn ? 'Back to your account' : 'Log in again'}
+			</a>
 		{/if}
 		<a href="/" class="text-primary-700 hover:underline dark:text-primary-400">Home</a>
 	</p>

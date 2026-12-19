@@ -23,5 +23,7 @@
 		tone
 	]} {title ? 'cursor-help' : ''}"
 	{title}
-	data-pill={tone}>{@render children()}</span
+	data-pill={tone}
 >
+	{@render children()}
+</span>

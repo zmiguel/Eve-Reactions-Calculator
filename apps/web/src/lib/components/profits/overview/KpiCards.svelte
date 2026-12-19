@@ -29,8 +29,9 @@
 		<span
 			class={title}
 			title="Profit of what your jobs made and you sold in this period, counted on the day of the sale: sale price after tax and fees minus what the units cost you. Output used by your manufacturing jobs counts on the day the manufacturing job started. Cancelled jobs count as a loss on the day they were cancelled."
-			>Realized profit</span
 		>
+			Realized profit
+		</span>
 		<span class={big}><Isk value={kpis.realized} profit /></span>
 		{#if change === null}
 			<span class={sub}>All time</span>
@@ -41,9 +42,9 @@
 			</span>
 		{/if}
 		{#if kpis.manufacturedQty > 0}
-			<span class={sub} data-manufactured
-				>Includes {plural(kpis.manufacturedQty, 'unit')} used in manufacturing</span
-			>
+			<span class={sub} data-manufactured>
+				Includes {plural(kpis.manufacturedQty, 'unit')} used in manufacturing
+			</span>
 		{/if}
 	</div>
 
@@ -51,28 +52,29 @@
 		<span
 			class={title}
 			title="Jobs that ended in this period: their realized profit plus their unsold output at today's value, the same as the Jobs tab."
-			>Expected profit</span
 		>
-		<span class={big}
-			><Isk
+			Expected profit
+		</span>
+		<span class={big}>
+			<Isk
 				value={kpis.expected}
 				profit
 				estimated={kpis.expectedHasUnsold ? `Includes unsold output. ${TODAY}` : null}
-			/></span
-		>
+			/>
+		</span>
 		<span class={sub}>
 			{plural(kpis.endedJobs, 'job')} ended{#if kpis.unvaluedJobs > 0}
-				<span class="text-amber-700 dark:text-amber-400" data-unvalued
-					>({formatNumber(kpis.unvaluedJobs)} without a value today, left out)</span
-				>
+				<span class="text-amber-700 dark:text-amber-400" data-unvalued>
+					({formatNumber(kpis.unvaluedJobs)} without a value today, left out)
+				</span>
 			{/if}
 		</span>
 	</div>
 
 	<div class={card} data-kpi="sales">
-		<span class={title} title="Everything you sold in this period, after sales tax and broker fees."
-			>Sales income</span
-		>
+		<span class={title} title="Everything you sold in this period, after sales tax and broker fees.">
+			Sales income
+		</span>
 		<span class={big}><Isk value={kpis.salesIncome} /></span>
 		<span class={sub}>{plural(kpis.sales, 'sale')}, after tax and fees</span>
 	</div>
@@ -81,21 +83,23 @@
 		<span
 			class={title}
 			title="Purchases and job costs paid in this period: market, contract and entered purchases (fees included) plus the job costs of reaction and fuel block jobs started in it."
-			>Paid out</span
 		>
+			Paid out
+		</span>
 		<span class={big}><Isk value={kpis.spent} /></span>
-		<span class={sub}
-			>Purchases <span title={formatIskFull(kpis.purchases)}>{formatIsk(kpis.purchases)}</span>, job costs
-			<span title={formatIskFull(kpis.jobCosts)}>{formatIsk(kpis.jobCosts)}</span></span
-		>
+		<span class={sub}>
+			Purchases <span title={formatIskFull(kpis.purchases)}>{formatIsk(kpis.purchases)}</span>, job costs
+			<span title={formatIskFull(kpis.jobCosts)}>{formatIsk(kpis.jobCosts)}</span>
+		</span>
 	</div>
 
 	<div class={card} data-kpi="per-slot-day">
 		<span
 			class={title}
 			title="Expected profit of the jobs that ended in this period divided by the slot-days they used (one slot per job, for as long as it ran). The same measure as the calculator's profit per slot per day."
-			>Profit / slot / day</span
 		>
+			Profit / slot / day
+		</span>
 		{#if kpis.profitPerSlotDay === null}
 			<span class="text-sm text-gray-600 dark:text-gray-300" data-empty>
 				{kpis.endedJobs === 0
@@ -103,13 +107,13 @@
 					: 'None of the jobs that ended in this period has a value today.'}
 			</span>
 		{:else}
-			<span class={big}
-				><Isk
+			<span class={big}>
+				<Isk
 					value={kpis.profitPerSlotDay}
 					profit
 					estimated={kpis.expectedHasUnsold ? `From expected profit. ${TODAY}` : null}
-				/></span
-			>
+				/>
+			</span>
 			<span class={sub}>Over {formatNumber(kpis.slotDays, 1)} slot-days</span>
 		{/if}
 	</div>
@@ -118,11 +122,12 @@
 		<span
 			class={title}
 			title="What your jobs made that you still hold (any period): its value today and the gain or loss on what it cost you."
-			>Unsold output today</span
 		>
-		<span class={big}
-			><Isk value={kpis.unsold.value} estimated={kpis.unsold.quantity > 0 ? TODAY : null} /></span
-		>
+			Unsold output today
+		</span>
+		<span class={big}>
+			<Isk value={kpis.unsold.value} estimated={kpis.unsold.quantity > 0 ? TODAY : null} />
+		</span>
 		<span class={sub}>
 			{#if kpis.unsold.quantity === 0}
 				Nothing unsold
@@ -131,11 +136,13 @@
 				<span
 					class={tone(kpis.unsold.gain)}
 					title={formatIskFull(kpis.unsold.gain)}
-					data-gain={kpis.unsold.gain < 0 ? 'loss' : 'gain'}>{signed(kpis.unsold.gain)}</span
-				>{#if kpis.unsold.unvaluedTypes > 0}
-					<span class="text-amber-700 dark:text-amber-400"
-						>({plural(kpis.unsold.unvaluedTypes, 'item')} without a price today, left out)</span
-					>
+					data-gain={kpis.unsold.gain < 0 ? 'loss' : 'gain'}
+				>
+					{signed(kpis.unsold.gain)}
+				</span>{#if kpis.unsold.unvaluedTypes > 0}
+					<span class="text-amber-700 dark:text-amber-400">
+						({plural(kpis.unsold.unvaluedTypes, 'item')} without a price today, left out)
+					</span>
 				{/if}
 			{/if}
 		</span>

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { DEFAULT_BLUEPRINT_ME } from '@reactions/engine';
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import FacilityEditor from '#lib/components/account/FacilityEditor.svelte';
 	import { formatNumber, formatUtc } from '#lib/format.js';
 	import { blueprintIconUrl } from '#lib/site.js';
@@ -84,24 +84,26 @@
 					<li class="flex flex-wrap items-baseline gap-2">
 						<span class="font-semibold text-gray-900 dark:text-gray-100">{c.ownerName}</span>
 						<span class="text-xs {muted}">{c.kind === 'corporation' ? 'Corporation' : 'Character'}</span>
-						<span class="text-xs {muted}"
-							>{c.trackingSyncedAt ? `Synced ${formatUtc(c.trackingSyncedAt)}` : 'Not synced yet'}</span
-						>
+						<span class="text-xs {muted}">
+							{c.trackingSyncedAt ? `Synced ${formatUtc(c.trackingSyncedAt)}` : 'Not synced yet'}
+						</span>
 					</li>
 				{/each}
 			</ul>
 			<p class="mt-2 {muted}">
-				Switch Profit tracking on or off per connection on <a href="/account/connections" class={link}
-					>Connections</a
-				>.
+				Switch Profit tracking on or off per connection on <a href="/account/connections" class={link}>
+					Connections
+				</a>.
 			</p>
 		{:else}
 			<p class={muted} data-empty>
 				No connection has Profit tracking on. Switch it on for a connection on <a
 					href="/account/connections"
-					class={link}>Connections</a
-				>. A character needs the "Profit tracking" permission, a corporation the "Corporation profit tracking"
-				permission.
+					class={link}
+				>
+					Connections
+				</a>. A character needs the "Profit tracking" permission, a corporation the "Corporation profit
+				tracking" permission.
 			</p>
 		{/if}
 		<p class="mt-2 {muted}" data-rebuilt>
@@ -115,9 +117,9 @@
 		</p>
 		{#if data.reviewCount > 0}
 			<p class="mt-1 {muted}">
-				<a href="/profits/ledger?review=1" class={link}
-					>Prices needing review: <span data-review>{formatNumber(data.reviewCount)}</span></a
-				>
+				<a href="/profits/ledger?review=1" class={link}>
+					Prices needing review: <span data-review>{formatNumber(data.reviewCount)}</span>
+				</a>
 			</p>
 		{/if}
 	</section>
@@ -135,15 +137,15 @@
 			action="?/contracts"
 			class="flex flex-wrap items-end gap-3"
 			data-form="contracts"
-			use:enhance={submit('contracts')}
+			{@attach enhance(submit('contracts'))}
 		>
 			<label class={label}>
 				Market hub
 				<select name="hubId" class="{field} pr-8">
 					{#each data.hubs as hub (hub.hubId)}
-						<option value={hub.hubId} selected={hub.hubId === data.settings.contractRule.hubId}
-							>{hub.name}{hub.private ? ' (private)' : ''}</option
-						>
+						<option value={hub.hubId} selected={hub.hubId === data.settings.contractRule.hubId}>
+							{hub.name}{hub.private ? ' (private)' : ''}
+						</option>
 					{/each}
 				</select>
 			</label>
@@ -215,7 +217,12 @@
 					now. The structures you pick are kept for when it is.
 				</p>
 			{/if}
-			<form method="POST" action="?/facilities" data-form="facilities" use:enhance={submit('facilities')}>
+			<form
+				method="POST"
+				action="?/facilities"
+				data-form="facilities"
+				{@attach enhance(submit('facilities'))}
+			>
 				<ul class="space-y-3">
 					{#each data.facilities.list as f (f.facilityId)}
 						<FacilityEditor
@@ -248,7 +255,7 @@
 			action="?/manufacturing"
 			class="space-y-4"
 			data-form="manufacturing"
-			use:enhance={submit('manufacturing')}
+			{@attach enhance(submit('manufacturing'))}
 		>
 			<fieldset class="space-y-2" data-manufacturing-use>
 				<legend class="mb-1 font-semibold text-gray-900 dark:text-gray-100">How used output counts</legend>
@@ -333,7 +340,7 @@
 			action="?/period"
 			class="flex flex-wrap items-end gap-3"
 			data-form="period"
-			use:enhance={submit('period')}
+			{@attach enhance(submit('period'))}
 		>
 			<label class={label}>
 				Default period

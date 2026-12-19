@@ -153,9 +153,9 @@
 	{/if}
 	{#if series.length > 0}
 		<details class="mt-2 text-sm">
-			<summary class="cursor-pointer text-gray-600 dark:text-gray-400"
-				>Data table ({series.length} days)</summary
-			>
+			<summary class="cursor-pointer text-gray-600 dark:text-gray-400">
+				Data table ({series.length} days)
+			</summary>
 			<div class="mt-2 overflow-x-auto">
 				<table class="w-full text-left text-gray-700 dark:text-gray-300">
 					<thead class="text-xs text-gray-500 uppercase dark:text-gray-400">
@@ -172,16 +172,16 @@
 					<tbody>
 						{#each series as point (point.date)}
 							<tr class="border-t border-gray-200 dark:border-gray-700" data-series-row={point.date}>
-								<td class="px-3 py-1" title={point.approximate ? 'Region average prices' : undefined}
-									>{point.date}{point.approximate ? ' ≈' : ''}</td
-								>
+								<td class="px-3 py-1" title={point.approximate ? 'Region average prices' : undefined}>
+									{point.date}{point.approximate ? ' ≈' : ''}
+								</td>
 								{#each metrics as metric (metric.key)}
 									<td class="px-3 py-1 text-right tabular-nums">{formatIsk(point[metric.key])}</td>
 								{/each}
 								{#if volumes.length > 0}
-									<td class="px-3 py-1 text-right tabular-nums" data-field="volume"
-										>{formatNumber(volumeByDate.get(point.date) ?? null)}</td
-									>
+									<td class="px-3 py-1 text-right tabular-nums" data-field="volume">
+										{formatNumber(volumeByDate.get(point.date) ?? null)}
+									</td>
 								{/if}
 							</tr>
 						{/each}

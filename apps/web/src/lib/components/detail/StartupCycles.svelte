@@ -34,7 +34,7 @@
 		</div>
 		<StartupNote startup={a.startup} {names} />
 		{#each oneTime as phase (phase.cycle)}
-			{@const buy = cost(phase.purchases)}
+			{const buy = $derived(cost(phase.purchases))}
 			<article
 				class="space-y-2 rounded-lg bg-white p-3 text-sm dark:bg-gray-700"
 				aria-labelledby="startup-{phase.cycle}-title"
@@ -46,7 +46,7 @@
 				<p class="text-gray-600 dark:text-gray-300" data-startup-jobs>
 					Runs
 					{#each phase.blueprintTypeIds as id, i (id)}
-						{@const r = reactions.get(id)!}
+						{const r = $derived(reactions.get(id)!)}
 						{i > 0 ? ', ' : ''}<span class="font-medium text-gray-800 dark:text-gray-200">{r.name}</span>
 						<span class="tabular-nums">({formatSlotRuns(r.runsPerSlot)} runs)</span>
 					{/each}.
@@ -67,14 +67,17 @@
 				>
 					Job cost <strong
 						class="text-gray-800 tabular-nums dark:text-gray-200"
-						title={formatIskFull(phase.jobCost)}>{formatIsk(phase.jobCost)}</strong
+						title={formatIskFull(phase.jobCost)}
 					>
+						{formatIsk(phase.jobCost)}
+					</strong>
 					· with purchases
 					<strong
 						class="text-gray-900 tabular-nums dark:text-white"
 						title={formatIskFull(buy === null ? null : buy + phase.jobCost)}
-						>{formatIsk(buy === null ? null : buy + phase.jobCost)}</strong
 					>
+						{formatIsk(buy === null ? null : buy + phase.jobCost)}
+					</strong>
 				</p>
 			</article>
 		{/each}

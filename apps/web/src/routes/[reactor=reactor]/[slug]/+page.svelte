@@ -56,16 +56,16 @@
 		</a>
 	</section>
 {:else}
-	{@const r = data.reaction}
-	{@const result = data.result}
-	{@const path = `/${r.reactor}/${r.slug}`}
-	{@const state = {
+	{const r = $derived(data.reaction)}
+	{const result = $derived(data.result)}
+	{const path = $derived(`/${r.reactor}/${r.slug}`)}
+	{const state = $derived({
 		...data.query,
 		defaultView: data.defaultTabs.view,
 		defaultOutput: data.defaultTabs.output
-	}}
-	{@const steps = productionSteps(data.root, result.inputs)}
-	{@const replaced = replacedReactions(data.root)}
+	})}
+	{const steps = $derived(productionSteps(data.root, result.inputs))}
+	{const replaced = $derived(replacedReactions(data.root))}
 	<Seo
 		title={r.name}
 		description="{r.name} reaction profit: {formatIsk(
@@ -121,21 +121,27 @@
 				<a
 					href={detailHref(path, state, { view: 'single' })}
 					class="inline-block border-b-2 px-4 py-2 {tabClass(state.view === 'single')}"
-					aria-current={state.view === 'single' ? 'page' : undefined}>Buy inputs</a
+					aria-current={state.view === 'single' ? 'page' : undefined}
 				>
+					Buy inputs
+				</a>
 				{#if data.chainable}
 					<a
 						href={detailHref(path, state, { view: 'chain' })}
 						class="inline-block border-b-2 px-4 py-2 {tabClass(state.view === 'chain')}"
-						aria-current={state.view === 'chain' ? 'page' : undefined}>Full chain</a
+						aria-current={state.view === 'chain' ? 'page' : undefined}
 					>
+						Full chain
+					</a>
 				{/if}
 				{#if data.unrefinable}
 					<a
 						href={detailHref(path, state, { view: 'unrefined' })}
 						class="inline-block border-b-2 px-4 py-2 {tabClass(state.view === 'unrefined')}"
-						aria-current={state.view === 'unrefined' ? 'page' : undefined}>Using unrefined</a
+						aria-current={state.view === 'unrefined' ? 'page' : undefined}
 					>
+						Using unrefined
+					</a>
 				{/if}
 			</nav>
 			{#if data.reprocessable}
@@ -143,13 +149,17 @@
 					<a
 						href={detailHref(path, state, { outputMode: 'product' })}
 						class="rounded-md border px-3 py-1.5 font-medium {pillClass(state.outputMode === 'product')}"
-						aria-current={state.outputMode === 'product' ? 'page' : undefined}>Sell product</a
+						aria-current={state.outputMode === 'product' ? 'page' : undefined}
 					>
+						Sell product
+					</a>
 					<a
 						href={detailHref(path, state, { outputMode: 'reprocessed' })}
 						class="rounded-md border px-3 py-1.5 font-medium {pillClass(state.outputMode === 'reprocessed')}"
-						aria-current={state.outputMode === 'reprocessed' ? 'page' : undefined}>Reprocess</a
+						aria-current={state.outputMode === 'reprocessed' ? 'page' : undefined}
 					>
+						Reprocess
+					</a>
 				</nav>
 			{/if}
 			{#if state.view !== 'single'}
@@ -165,10 +175,10 @@
 								name="lines"
 								class="rounded-md border border-gray-200 bg-white py-1 pr-7 pl-2 text-sm text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
 							>
-								<option value="" selected={state.lines === null}
-									>Auto ({result.allocation.lines}
-									{result.allocation.lines === 1 ? 'line' : 'lines'})</option
-								>
+								<option value="" selected={state.lines === null}>
+									Auto ({result.allocation.lines}
+									{result.allocation.lines === 1 ? 'line' : 'lines'})
+								</option>
 								{#each Array.from({ length: MAX_PICKED_LINES }, (_, i) => i + 1) as n (n)}
 									<option value={String(n)} selected={state.lines === n}>{n}</option>
 								{/each}
@@ -176,8 +186,9 @@
 							<button
 								type="submit"
 								class="cursor-pointer rounded-md border px-2 py-1.5 font-medium {pillClass(false)}"
-								>Set</button
 							>
+								Set
+							</button>
 						</form>
 					{/if}
 					<nav aria-label="Chain slot allocation" class="flex gap-1" data-slot-toggle>
@@ -191,8 +202,10 @@
 									data.slotAllocation === mode.value
 								)}"
 								title={mode.hint}
-								aria-current={data.slotAllocation === mode.value ? 'page' : undefined}>{mode.name}</a
+								aria-current={data.slotAllocation === mode.value ? 'page' : undefined}
 							>
+								{mode.name}
+							</a>
 						{/each}
 					</nav>
 				</div>
@@ -301,8 +314,10 @@
 						<a
 							href={detailHref(path, state, { range: range.value }, 'history')}
 							class="rounded-md border px-3 py-1.5 font-medium {pillClass(state.range === range.value)}"
-							aria-current={state.range === range.value ? 'page' : undefined}>{range.label}</a
+							aria-current={state.range === range.value ? 'page' : undefined}
 						>
+							{range.label}
+						</a>
 					{/each}
 				</nav>
 			</div>

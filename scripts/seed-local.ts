@@ -47,7 +47,8 @@ const INDUSTRY_FIXTURES = join(ROOT, 'packages/sde/test/fixtures/hoboleaks');
 export const DEV_STATE = join(ROOT, '.wrangler/state');
 /** Seeded state of `npm run seed:local` and `npm run dev:seeded`. */
 export const PERSIST_TO = join(ROOT, '.wrangler/seeded');
-const WEB_CONFIG = join(ROOT, 'apps/web/wrangler.jsonc');
+/** The updater's wrangler config: the same D1 databases (with their migrations) and KV namespace as the web app. */
+const UPDATER_CONFIG = join(ROOT, 'apps/updater/wrangler.jsonc');
 const OUT_DIR = join(ROOT, '.wrangler/seed');
 
 const DAY_MS = 86_400_000;
@@ -1444,7 +1445,7 @@ export async function loadFixtureSde(path = FIXTURE_ZIP): Promise<SdeDataset> {
 }
 
 function wrangler(args: string[], persistTo: string) {
-	const command = ['npx', 'wrangler', ...args, '-c', WEB_CONFIG, '--persist-to', persistTo]
+	const command = ['npx', 'wrangler', ...args, '-c', UPDATER_CONFIG, '--persist-to', persistTo]
 		.map((a) => (/[\s"]/.test(a) ? JSON.stringify(a) : a))
 		.join(' ');
 	// Results of `d1 execute` are verbose JSON; only errors (stderr) are shown.

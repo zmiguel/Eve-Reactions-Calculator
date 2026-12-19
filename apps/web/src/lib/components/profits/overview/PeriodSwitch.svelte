@@ -39,7 +39,8 @@
 				: ''} {p.value === period
 				? 'bg-primary-700 text-white dark:bg-primary-600'
 				: 'bg-white text-gray-700 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'}"
-			>{p.short}</a
 		>
+			{p.short}
+		</a>
 	{/each}
 </nav>

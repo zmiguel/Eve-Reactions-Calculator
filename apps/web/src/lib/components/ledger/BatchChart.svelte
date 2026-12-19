@@ -122,15 +122,15 @@
 		{/if}
 	</figure>
 	<p class="mt-1 flex flex-wrap gap-x-4 text-xs text-gray-500 dark:text-gray-400">
-		<span
-			><span class="mr-1 inline-block h-2 w-2 rounded-full bg-violet-600"></span>Paid per unit, by batch</span
-		>
+		<span>
+			<span class="mr-1 inline-block h-2 w-2 rounded-full bg-violet-600"></span>Paid per unit, by batch
+		</span>
 		{#if unitValue !== null}
-			<span data-value-line={unitValue}
-				><span class="mr-1 inline-block h-0.5 w-3 bg-green-600 align-middle"></span>Value today {formatIsk(
+			<span data-value-line={unitValue}>
+				<span class="mr-1 inline-block h-0.5 w-3 bg-green-600 align-middle"></span>Value today {formatIsk(
 					unitValue
-				)} (estimated)</span
-			>
+				)} (estimated)
+			</span>
 		{/if}
 	</p>
 {/if}

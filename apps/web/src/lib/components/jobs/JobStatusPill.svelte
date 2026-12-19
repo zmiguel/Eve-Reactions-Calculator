@@ -39,16 +39,16 @@
 		>
 			<span class="block h-full rounded-full bg-blue-500 dark:bg-blue-400" style="width: {progress}%"></span>
 		</span>
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}
-			>ends in {formatSpan(endDate - now)}</span
-		>
+		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}>
+			ends in {formatSpan(endDate - now)}
+		</span>
 	{:else if status === 'finished'}
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}
-			>ended {formatRelative(endDate, now)}</span
-		>
+		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}>
+			ended {formatRelative(endDate, now)}
+		</span>
 	{:else}
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(startDate)}
-			>started {formatRelative(startDate, now)}</span
-		>
+		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(startDate)}>
+			started {formatRelative(startDate, now)}
+		</span>
 	{/if}
 </span>

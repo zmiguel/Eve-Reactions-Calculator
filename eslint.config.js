@@ -11,6 +11,7 @@ export default ts.config(
 			'**/node_modules/',
 			'**/.svelte-kit/',
 			'**/.wrangler/',
+			'**/.cloudflare/',
 			'**/worker-configuration.d.ts',
 			'packages/db/migrations/',
 			'**/test-results/',

@@ -52,8 +52,9 @@
 		{section.title}
 		<span
 			class="rounded-sm bg-primary-100 px-1.5 py-0.5 text-xs leading-none font-semibold text-primary-800 tabular-nums dark:bg-primary-900 dark:text-primary-300"
-			>{section.rows.length}<span class="sr-only">&nbsp;reactions</span></span
 		>
+			{section.rows.length}<span class="sr-only">&nbsp;reactions</span>
+		</span>
 	</h2>
 	{#if section.tabs.length > 1}
 		<div class="mb-3">

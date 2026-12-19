@@ -242,7 +242,7 @@ export async function requestTrackingSync(
 			notice: { ok: false, text: `Profit tracking is off for ${source.ownerName}. Switch it on first.` }
 		};
 	}
-	// `wrangler types` declares the binding as an untyped `Service`; its RPC surface is `UpdaterApi`.
+	// The generated types declare the binding by the updater's name only (untyped); its RPC surface is `UpdaterApi`.
 	const updater = env.UPDATER as unknown as UpdaterApi | undefined;
 	if (!updater) {
 		console.error('UPDATER binding missing: tracking sync not started');

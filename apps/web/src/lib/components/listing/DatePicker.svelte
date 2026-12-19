@@ -28,9 +28,9 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
-	<Label for={inputId} class="text-sm font-medium whitespace-nowrap text-gray-700 dark:text-gray-300"
-		>Prices as of</Label
-	>
+	<Label for={inputId} class="text-sm font-medium whitespace-nowrap text-gray-700 dark:text-gray-300">
+		Prices as of
+	</Label>
 	<div class="w-40">
 		<Input
 			id={inputId}

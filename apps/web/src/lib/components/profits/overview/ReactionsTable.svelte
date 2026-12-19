@@ -28,9 +28,9 @@
 			<th class="{cell} text-right">Realized</th>
 			<th class="{cell} text-right">Expected</th>
 			<th class="{cell} text-right" title="Expected profit as a share of the total cost">Margin</th>
-			<th class="{cell} text-right" title="Expected profit divided by the slot-days the jobs used"
-				>Profit / slot / day</th
-			>
+			<th class="{cell} text-right" title="Expected profit divided by the slot-days the jobs used">
+				Profit / slot / day
+			</th>
 		</tr>
 	{/snippet}
 	{#snippet row(r: ReactionTableRow)}
@@ -60,15 +60,15 @@
 			<td class={num}>
 				<Isk value={r.expected} profit estimated={r.expected !== r.realized ? UNSOLD : null} />
 				{#if r.unvalued > 0}
-					<span class="block text-xs text-amber-700 dark:text-amber-400"
-						>{formatNumber(r.unvalued)} not valued</span
-					>
+					<span class="block text-xs text-amber-700 dark:text-amber-400">
+						{formatNumber(r.unvalued)} not valued
+					</span>
 				{/if}
 			</td>
 			<td class={num}>{formatPct(r.marginPct)}</td>
-			<td class={num}
-				><Isk value={r.profitPerSlotDay} profit missing="No finished job of this reaction." /></td
-			>
+			<td class={num}>
+				<Isk value={r.profitPerSlotDay} profit missing="No finished job of this reaction." />
+			</td>
 		</tr>
 	{/snippet}
 	{#snippet empty()}

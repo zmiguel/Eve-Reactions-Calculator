@@ -58,19 +58,21 @@
 			<a
 				href={`/${reactor}`}
 				class="rounded-md bg-primary-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-800"
-				>{label} reactions</a
 			>
+				{label} reactions
+			</a>
 		{/each}
 		<a
 			href="/planner"
 			class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-			>Reaction planner</a
 		>
+			Reaction planner
+		</a>
 	</div>
 </section>
 
 {#if data.home}
-	{@const home = data.home}
+	{const home = $derived(data.home)}
 	<dl class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Data status">
 		<div class="rounded-lg bg-white px-4 py-3 text-sm dark:bg-gray-700">
 			<dt class="text-gray-600 dark:text-gray-300">Prices updated</dt>

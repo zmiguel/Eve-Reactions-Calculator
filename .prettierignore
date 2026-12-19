@@ -1,6 +1,7 @@
 references/
 node_modules/
 .wrangler/
+.cloudflare/
 .svelte-kit/
 build/
 test-results/

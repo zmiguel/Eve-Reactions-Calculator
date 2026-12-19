@@ -37,8 +37,9 @@
 				<span
 					aria-hidden="true"
 					class="rounded-sm bg-primary-100 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-primary-800 tabular-nums dark:bg-primary-900 dark:text-primary-300"
-					>{tab.count}</span
 				>
+					{tab.count}
+				</span>
 			{/if}
 		</button>
 	{/each}

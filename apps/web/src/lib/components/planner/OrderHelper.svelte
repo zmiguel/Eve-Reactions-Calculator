@@ -44,15 +44,17 @@
 			bind:value={cycles}
 		/>
 		<span>cycles =</span>
-		<span class="font-medium text-gray-900 tabular-nums dark:text-gray-100" data-field="perCycle"
-			>{perCycle === null ? '–' : formatNumber(perCycle)}</span
-		>
+		<span class="font-medium text-gray-900 tabular-nums dark:text-gray-100" data-field="perCycle">
+			{perCycle === null ? '–' : formatNumber(perCycle)}
+		</span>
 		<span>/cycle</span>
 		<button
 			type="button"
 			class="rounded-md border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
 			disabled={perCycle === null}
-			onclick={() => perCycle !== null && onapply(perCycle)}>Use</button
+			onclick={() => perCycle !== null && onapply(perCycle)}
 		>
+			Use
+		</button>
 	</div>
 </details>

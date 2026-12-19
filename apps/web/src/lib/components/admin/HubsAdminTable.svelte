@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { formatRelative, formatUtc } from '#lib/format.js';
 
 	interface Props {
@@ -53,26 +53,28 @@
 		</thead>
 		<tbody>
 			{#each hubs as hub (hub.hubId)}
-				{@const isPublic = hub.visibility === 'public'}
-				{@const position = publicIds.indexOf(hub.hubId)}
+				{const isPublic = $derived(hub.visibility === 'public')}
+				{const position = $derived(publicIds.indexOf(hub.hubId))}
 				<tr class="border-t border-gray-200 align-middle dark:border-gray-700" data-hub={hub.hubId}>
 					<td class="px-3 py-2">
 						<span class="block font-semibold text-gray-900 dark:text-gray-100">{hub.name}</span>
-						<span class="block text-xs text-gray-500 dark:text-gray-400"
-							>{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}</span
-						>
+						<span class="block text-xs text-gray-500 dark:text-gray-400">
+							{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}
+						</span>
 					</td>
 					<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">{hub.kind}</td>
 					<td class="px-3 py-2">
 						<span
 							class="{badge} {isPublic
 								? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300'
-								: muted}">{hub.visibility}</span
+								: muted}"
 						>
+							{hub.visibility}
+						</span>
 					</td>
-					<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300" data-share={hub.shareStatus}
-						>{hub.shareStatus}</td
-					>
+					<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300" data-share={hub.shareStatus}>
+						{hub.shareStatus}
+					</td>
 					<td class="px-3 py-2 text-xs">
 						{#if hub.enabled}
 							<span class="text-green-700 dark:text-green-400">yes</span>
@@ -80,9 +82,9 @@
 							<span class="text-red-600 dark:text-red-400">no</span>
 						{/if}
 					</td>
-					<td class="px-3 py-2 text-right text-xs text-gray-700 tabular-nums dark:text-gray-300"
-						>{hub.sortOrder}</td
-					>
+					<td class="px-3 py-2 text-right text-xs text-gray-700 tabular-nums dark:text-gray-300">
+						{hub.sortOrder}
+					</td>
 					<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300" data-contributors>
 						{#if hub.kind === 'structure'}
 							<span class="font-semibold tabular-nums">{hub.contributors.length}</span>
@@ -100,40 +102,47 @@
 							n/a
 						{/if}
 					</td>
-					<td class="max-w-56 truncate px-3 py-2 text-xs text-red-600 dark:text-red-400" title={hub.lastError}
-						>{hub.lastError ?? ''}</td
+					<td
+						class="max-w-56 truncate px-3 py-2 text-xs text-red-600 dark:text-red-400"
+						title={hub.lastError}
 					>
+						{hub.lastError ?? ''}
+					</td>
 					<td class="px-3 py-2">
 						<div class="flex flex-wrap items-center justify-end gap-1">
 							{#if isPublic}
-								<form method="POST" action="?/{hub.enabled ? 'disable' : 'enable'}" use:enhance>
+								<form method="POST" action="?/{hub.enabled ? 'disable' : 'enable'}" {@attach enhance()}>
 									<input type="hidden" name="hubId" value={hub.hubId} />
 									<button type="submit" class={button}>{hub.enabled ? 'Disable' : 'Enable'}</button>
 								</form>
-								<form method="POST" action="?/up" use:enhance>
+								<form method="POST" action="?/up" {@attach enhance()}>
 									<input type="hidden" name="hubId" value={hub.hubId} />
 									<button
 										type="submit"
 										class={button}
 										disabled={position === 0}
-										aria-label="Move {hub.name} up">↑</button
+										aria-label="Move {hub.name} up"
 									>
+										↑
+									</button>
 								</form>
-								<form method="POST" action="?/down" use:enhance>
+								<form method="POST" action="?/down" {@attach enhance()}>
 									<input type="hidden" name="hubId" value={hub.hubId} />
 									<button
 										type="submit"
 										class={button}
 										disabled={position === publicIds.length - 1}
-										aria-label="Move {hub.name} down">↓</button
+										aria-label="Move {hub.name} down"
 									>
+										↓
+									</button>
 								</form>
 								{#if hub.kind === 'structure'}
-									<form method="POST" action="?/revoke" use:enhance>
+									<form method="POST" action="?/revoke" {@attach enhance()}>
 										<input type="hidden" name="hubId" value={hub.hubId} />
-										<button type="submit" class="{button} text-red-600 dark:text-red-400"
-											>Revoke public</button
-										>
+										<button type="submit" class="{button} text-red-600 dark:text-red-400">
+											Revoke public
+										</button>
 									</form>
 								{/if}
 							{/if}
@@ -142,12 +151,13 @@
 								<details class="open:basis-full" data-delete>
 									<summary
 										class="{button} ms-auto w-fit list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden"
-										>Delete</summary
 									>
+										Delete
+									</summary>
 									<form
 										method="POST"
 										action="?/delete"
-										use:enhance
+										{@attach enhance()}
 										class="mt-1 flex items-center justify-end gap-2 text-xs whitespace-nowrap text-gray-700 dark:text-gray-300"
 									>
 										<span>Also removes its links and prices.</span>
@@ -155,8 +165,10 @@
 										<button
 											type="submit"
 											class="{button} text-red-600 dark:text-red-400"
-											aria-label="Delete {hub.name}">Delete hub</button
+											aria-label="Delete {hub.name}"
 										>
+											Delete hub
+										</button>
 									</form>
 								</details>
 							{/if}

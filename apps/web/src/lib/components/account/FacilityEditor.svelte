@@ -121,16 +121,17 @@
 							slotPicks = {};
 						}}
 					>
-						<option value="" selected={structureValue === ''}
-							>{facility.reactorDefault ? `Reactor settings (${defaultStructure})` : 'Not set'}</option
-						>
+						<option value="" selected={structureValue === ''}>
+							{facility.reactorDefault ? `Reactor settings (${defaultStructure})` : 'Not set'}
+						</option>
 						{#each facility.structures as s (s.typeId)}
-							<option value={String(s.typeId)} selected={structureValue === String(s.typeId)}>{s.name}</option
-							>
+							<option value={String(s.typeId)} selected={structureValue === String(s.typeId)}>
+								{s.name}
+							</option>
 						{/each}
-						<option value={String(NO_STRUCTURE)} selected={structureValue === String(NO_STRUCTURE)}
-							>NPC station or other (no bonus)</option
-						>
+						<option value={String(NO_STRUCTURE)} selected={structureValue === String(NO_STRUCTURE)}>
+							NPC station or other (no bonus)
+						</option>
 					</select>
 				</label>
 			{/if}
@@ -174,8 +175,10 @@
 											<option
 												value={String(r.typeId)}
 												selected={slotValue(i) === String(r.typeId)}
-												disabled={takenElsewhere(i, r.groupId)}>{r.name}</option
+												disabled={takenElsewhere(i, r.groupId)}
 											>
+												{r.name}
+											</option>
 										{/each}
 									</select>
 								</label>

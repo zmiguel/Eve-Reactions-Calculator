@@ -85,17 +85,18 @@
 					<li><a href="/admin" class={item} onclick={() => close(false)}>Admin</a></li>
 				{/if}
 				<li>
-					<a href="/auth/login?purpose=add_character&returnTo=%2Faccount" data-sveltekit-reload class={item}
-						>Add character</a
-					>
+					<a href="/auth/login?purpose=add_character&returnTo=%2Faccount" data-sveltekit-reload class={item}>
+						Add character
+					</a>
 				</li>
 			</ul>
 			<form method="POST" action="/auth/logout" class="py-1">
 				<button
 					type="submit"
 					class="{item} text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-					>Log out</button
 				>
+					Log out
+				</button>
 			</form>
 		</div>
 	{:else}

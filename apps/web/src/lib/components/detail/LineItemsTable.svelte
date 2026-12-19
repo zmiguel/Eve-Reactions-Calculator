@@ -101,27 +101,30 @@
 												class="block text-xs text-amber-700 tabular-nums dark:text-amber-400"
 												title="Bought per market"
 												data-sources
-												>{item.sources
+											>
+												{item.sources
 													.map(
 														(s) =>
 															`${formatNumber(s.quantity)} ${markets[s.hubId] ?? s.hubId}${s.unitPrice === null ? ' (no price)' : ''}`
 													)
-													.join(' · ')}</span
-											>
+													.join(' · ')}
+											</span>
 										{/if}
 									</span>
 								</span>
 							</td>
 							<td class={cell}>{formatNumber(item.quantity)}</td>
 							{#if available}
-								{@const listed = item.availableAtInputHub ?? null}
+								{const listed = $derived(item.availableAtInputHub ?? null)}
 								<td
 									class="{cell} {listed !== null && listed < item.quantity
 										? 'text-amber-700 dark:text-amber-400'
 										: ''}"
 									title={listed === null ? 'Not known' : undefined}
-									data-field="available">{listed === null ? 'n/a' : formatNumber(listed)}</td
+									data-field="available"
 								>
+									{listed === null ? 'n/a' : formatNumber(listed)}
+								</td>
 							{/if}
 							<td class={cell} title={formatIskFull(item.unitPrice)}>
 								{#if item.unitPrice === null}

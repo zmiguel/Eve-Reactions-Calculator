@@ -39,7 +39,7 @@
 {#if marks.length}
 	<span class="inline-flex items-center gap-1" data-marks>
 		{#each marks as mark (mark)}
-			{@const Icon = ICON[mark]}
+			{const Icon = $derived(ICON[mark])}
 			<span class="cursor-help {TONE[mark]}" title={MARK_TEXT[mark]} data-mark={mark}>
 				<Icon class="h-4 w-4" aria-hidden="true" />
 				<span class="sr-only">{MARK_TEXT[mark]}</span>

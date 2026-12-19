@@ -58,7 +58,7 @@ export async function applyContractJanice(
 	const code = parseJaniceCodes(typeof link === 'string' ? link : '')[0];
 	if (!code) return { ok: false, status: 400, message: NOT_A_LINK };
 	if (!(await contractOf(env, userId, contractId))) return { ok: false, status: 404, message: NOT_FOUND };
-	// `wrangler types` declares the binding as an untyped `Service`; its RPC surface is `UpdaterApi`.
+	// The generated types declare the binding by the updater's name only (untyped); its RPC surface is `UpdaterApi`.
 	const updater = env.UPDATER as unknown as UpdaterApi | undefined;
 	if (!updater) {
 		console.error('UPDATER binding missing: Janice appraisal not fetched');

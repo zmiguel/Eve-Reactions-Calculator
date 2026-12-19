@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { enhance } from '#lib/forms.js';
 	import { page } from '$app/state';
 	import Isk from '#lib/components/profits/Isk.svelte';
 	import PagedTable from '#lib/components/profits/PagedTable.svelte';
@@ -86,21 +86,23 @@
 				<form
 					method="POST"
 					action={actionHref(page.url, 'remove')}
-					use:enhance={() => {
+					{@attach enhance(() => {
 						removing = entry.entryId;
 						return async ({ update }) => {
 							await update({ navigate: false });
 							removing = null;
 						};
-					}}
+					})}
 				>
 					<input type="hidden" name="entryId" value={entry.entryId} />
 					<button
 						type="submit"
 						class={button}
 						disabled={removing === entry.entryId}
-						data-delete={entry.entryId}>Delete</button
+						data-delete={entry.entryId}
 					>
+						Delete
+					</button>
 				</form>
 				{#if form?.action === 'remove' && form.entryId === entry.entryId && form.error}
 					<p class="mt-1 text-xs text-red-700 dark:text-red-400" role="alert">{form.error}</p>
