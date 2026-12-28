@@ -7,6 +7,7 @@ import { loadCalc } from './context.ts';
 import { clampDays } from './detail.ts';
 import { summarizeSettings } from './listing.ts';
 import { getUserInventory } from './inventory.ts';
+import { listPlans } from './plans.ts';
 import { getPriceBookNear } from './prices.ts';
 import { normalizeSettings } from './settingsForm.ts';
 
@@ -119,7 +120,7 @@ export async function sharedPlanSettings(
 
 /**
  * `/planner` data: dataset, lean price books, resolved profiles, settings, hubs, market volumes and, for
- * a logged-in account with a usable inventory source, its synced inventory.
+ * a logged-in account, its saved plans and (with a usable inventory source) its synced inventory.
  */
 export async function loadPlanner(
 	env: Env,
@@ -135,7 +136,7 @@ export async function loadPlanner(
 	const types = trackedTypes(dataset);
 	const inputsDaysAgo = parseInputsDaysAgo(url);
 	const regionIds = [...new Set(hubs.map((h) => h.regionId))];
-	const [inputBook, volumes, regionRows, inventory] = await Promise.all([
+	const [inputBook, volumes, regionRows, inventory, savedPlans] = await Promise.all([
 		inputsDaysAgo > 0
 			? getPriceBookNear(env, now - inputsDaysAgo * DAY_MS, hubs, [...types], dataset, calc.market.adjusted)
 			: null,
@@ -146,7 +147,8 @@ export async function loadPlanner(
 					.from(regions)
 					.where(inArray(regions.regionId, regionIds))
 			: [],
-		locals.user ? getUserInventory(env, locals.user.userId) : null
+		locals.user ? getUserInventory(env, locals.user.userId) : null,
+		locals.user ? listPlans(env, locals.user.userId) : null
 	]);
 	const regionName = new Map(regionRows.map((r) => [r.regionId, r.name]));
 	return {
@@ -169,6 +171,7 @@ export async function loadPlanner(
 		volumes,
 		settingsSummary: ctx.settings.mode === 'shared' ? summarizeSettings(ctx.profiles.composite, hubs) : null,
 		sharedSettings: shared?.notice ?? null,
-		inventory: inventory && inventory.sources.length > 0 ? inventory : null
+		inventory: inventory && inventory.sources.length > 0 ? inventory : null,
+		savedPlans
 	};
 }

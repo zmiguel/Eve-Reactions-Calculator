@@ -94,7 +94,8 @@
 		<section class={card}>
 			<h2 class={heading}>Delete account</h2>
 			<p class="text-gray-700 dark:text-gray-300">
-				Deletes your account, its characters and its synced settings. Settings saved in this browser stay.
+				Deletes your account, its characters, its synced settings and its saved plans. Settings and plans
+				saved in this browser stay.
 			</p>
 			<details class="mt-3">
 				<summary class="{button} list-none text-red-600 dark:text-red-400 [&::-webkit-details-marker]:hidden">

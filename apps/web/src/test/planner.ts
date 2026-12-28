@@ -38,6 +38,7 @@ export function plannerData(overrides: Partial<PlannerData> = {}): PlannerData {
 		settingsSummary: null,
 		sharedSettings: null,
 		inventory: null,
+		savedPlans: null,
 		...overrides
 	};
 }
