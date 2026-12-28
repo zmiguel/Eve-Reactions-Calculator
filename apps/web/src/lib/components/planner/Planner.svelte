@@ -10,7 +10,7 @@
 		type StockPlanInput
 	} from '@reactions/engine';
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import SettingsSummary from '#lib/components/listing/SettingsSummary.svelte';
 	import InfoNote from '#lib/components/InfoNote.svelte';
@@ -40,12 +40,13 @@
 		decodeShare,
 		emptyState,
 		encodeShare,
-		loadState,
-		saveState,
 		type PlannerState
 	} from '#lib/planner/state.js';
+	import { PlanBook } from '#lib/planner/planBook.svelte.js';
+	import type { PlanStorage } from '#lib/planner/plans.js';
 	import { planOnThread, workerStockPlanner, type StockPlanner } from '#lib/planner/stockPlanner.js';
 	import AutoFillButton from './AutoFillButton.svelte';
+	import PlanBar from './PlanBar.svelte';
 	import PlannerPaste from './PlannerPaste.svelte';
 	import PlannerInventory from './PlannerInventory.svelte';
 	import PlannerResults from './PlannerResults.svelte';
@@ -54,28 +55,26 @@
 
 	interface Props {
 		data: PlannerData;
-		/** `?s=` share code to open instead of the stored plan. */
+		/** `?s=` share code to open next to the saved plans. */
 		share?: string | null;
 		/** Persistence (default `localStorage`); test seam. */
-		storage?: Pick<Storage, 'getItem' | 'setItem'>;
+		storage?: PlanStorage;
 		/** Runs "Use what I have" plans (default: a Web Worker, else this thread); test seam. */
 		planStock?: StockPlanner;
 	}
 
 	let { data, share = null, storage, planStock }: Props = $props();
 
-	let setup = $state<PlannerState>(emptyState());
+	const book = new PlanBook();
+	/** The plan shown; its fields are edited in place and saved by the effect below. */
+	const setup = $derived(book.active.state);
+	/** The plan of the opened share link: kept nowhere (and `?s=` stays) until its first edit. */
+	const fromShare = $derived(book.active.place === 'shared');
 	let ready = $state(false);
 	let shareInvalid = $state(false);
-	/** JSON of the last stored (or opened) state; edits that change it are saved. */
-	let lastSaved: string | null = null;
-	/** Opened from a share link: localStorage is left alone (and `?s=` kept) until the first edit. */
-	let fromShare = $state(false);
-	/** The opened share link's plan replaces a different, non-empty stored plan on the first edit. */
-	let replacesSaved = $state(false);
-	let store: Pick<Storage, 'getItem' | 'setItem'> | undefined;
 
 	onMount(() => {
+		let store: PlanStorage | undefined;
 		try {
 			store = storage ?? window.localStorage;
 		} catch {
@@ -83,33 +82,63 @@
 		}
 		let cancelled = false;
 		(async () => {
-			const shared = share ? await decodeShare(share) : null;
+			// Going back to a page whose shared plan was kept: `page.url` still has `?s=`, the address bar not.
+			const code = new URLSearchParams(window.location.search).has('s') ? share : null;
+			const shared = code ? await decodeShare(code) : null;
 			if (cancelled) return;
-			shareInvalid = share !== null && shared === null;
-			fromShare = shared !== null;
-			const saved = loadState(store);
-			const savedJson = JSON.stringify(saved);
-			replacesSaved =
-				shared !== null &&
-				savedJson !== JSON.stringify(emptyState()) &&
-				savedJson !== JSON.stringify(shared.state);
-			setup = shared?.state ?? saved;
-			lastSaved = JSON.stringify(setup);
+			if (share && !code) loadOwnSettings();
+			shareInvalid = code !== null && shared === null;
+			book.open(store, data.savedPlans ?? [], shared?.state ?? null);
 			ready = true;
 		})();
 		return () => (cancelled = true);
 	});
 
+	/** The shared plan is this browser's now: `?s=` goes, without loading the page again. */
+	function dropShare() {
+		void goto(new URL(withShare(null), page.url.href), { shallow: true, replace: true, state: page.state });
+	}
+
 	$effect(() => {
-		const json = JSON.stringify(setup);
-		if (!ready || json === lastSaved) return;
-		lastSaved = json;
-		saveState(store, setup);
-		if (fromShare) {
-			fromShare = false;
-			const url = new URL(page.url.href);
-			url.searchParams.delete('s');
-			void goto(url, { shallow: true, replace: true, state: page.state });
+		if (!ready) return;
+		const wasShared = untrack(() => fromShare);
+		if (book.track(book.active) && wasShared) dropShare();
+	});
+
+	function keepShared() {
+		book.keepInBrowser(book.active);
+		dropShare();
+	}
+
+	/** Loads the page again without the share link, whose settings it may be using. */
+	function loadOwnSettings() {
+		void goto(withShare(null), { replace: true, reset: false, refreshAll: true });
+	}
+
+	// The visitor's other plans are planned with their own settings.
+	let shownId: string | null = null;
+	$effect(() => {
+		const id = book.active.id;
+		if (!ready) return;
+		const switched = shownId !== null && shownId !== id;
+		shownId = id;
+		if (switched && untrack(() => share || data.sharedSettings)) untrack(loadOwnSettings);
+	});
+
+	// Edits reach the account a moment later: leaving the page waits for them, or asks when they cannot.
+	beforeNavigate((navigation) => {
+		const { to, willUnload, cancel } = navigation;
+		if (!book.unsaved || (!willUnload && to?.route.id === page.route.id)) return;
+		if (navigation.type === 'leave')
+			cancel(); // the browser asks
+		else if (willUnload || book.stuck) {
+			if (!confirm('Your last changes are not saved to your account. Leave anyway?')) cancel();
+		} else {
+			cancel();
+			void book.flush().then(() => {
+				if (navigation.type === 'popstate') history.go(navigation.delta);
+				else if (to) void goto(to.url.href);
+			});
 		}
 	});
 
@@ -233,6 +262,12 @@
 			controller.abort();
 		};
 	});
+	// Another plan's result is no preview of this one.
+	$effect.pre(() => {
+		void book.active.id;
+		stockPlan = null;
+		stockFailed = false;
+	});
 	const stockJobs = $derived(stockPlan?.cycles.some((c) => c.jobs.length > 0) ?? false);
 	/** Cycles slider position: the chosen count, else the engine's default for this stock (the last plan's). */
 	const stockCyclesShown = $derived(
@@ -325,7 +360,7 @@
 		else url.searchParams.set('s', code);
 		return url.pathname + url.search;
 	}
-	// Until the first edit the shared plan is not stored, so the visitor's settings need the plan in the
+	// Until its first edit the shared plan is not stored, so the visitor's settings need the plan in the
 	// link; afterwards the stored plan is that plan.
 	const ownSettingsHref = $derived(
 		data.sharedSettings && withShare(!ready || fromShare ? data.sharedSettings.planCode : null)
@@ -361,6 +396,19 @@
 			? 'bg-primary-600 text-white'
 			: 'bg-white text-gray-700 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
 </script>
+
+<svelte:document
+	onvisibilitychange={() => {
+		if (document.visibilityState === 'hidden') void book.flush();
+	}}
+/>
+
+<PlanBar
+	{book}
+	loggedIn={data.savedPlans !== null}
+	loginHref="/auth/login?purpose=login&returnTo={encodeURIComponent(withShare(fromShare ? share : null))}"
+	onkeep={keepShared}
+/>
 
 <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[28rem_minmax(0,1fr)]">
 	<section
@@ -572,21 +620,23 @@
 			</div>
 			<div>
 				<h2 class={label}>Targets</h2>
-				<PlannerTargets
-					bind:targets={setup.targets}
-					reactions={data.dataset.reactions}
-					footprint={(t) => targetFootprint(input, t)}
-				>
-					{#snippet actions()}
-						<AutoFillButton
-							bind:scope={setup.fillScope}
-							disabled={plan.slotsRemaining === 0 &&
-								plan.utilisation >= FULL_UTILISATION &&
-								!setup.targets.some((t) => t.auto)}
-							onfill={autoFill}
-						/>
-					{/snippet}
-				</PlannerTargets>
+				{#key book.active.id}
+					<PlannerTargets
+						bind:targets={setup.targets}
+						reactions={data.dataset.reactions}
+						footprint={(t) => targetFootprint(input, t)}
+					>
+						{#snippet actions()}
+							<AutoFillButton
+								bind:scope={setup.fillScope}
+								disabled={plan.slotsRemaining === 0 &&
+									plan.utilisation >= FULL_UTILISATION &&
+									!setup.targets.some((t) => t.auto)}
+								onfill={autoFill}
+							/>
+						{/snippet}
+					</PlannerTargets>
+				{/key}
 				<div
 					class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-600 dark:text-gray-300"
 				>
@@ -752,7 +802,7 @@
 				type="button"
 				class={button}
 				onclick={() =>
-					(setup = {
+					(book.active.state = {
 						...emptyState(),
 						slots: setup.slots,
 						cycleDays: setup.cycleDays,
@@ -766,7 +816,7 @@
 
 			<span class="text-xs text-gray-500 dark:text-gray-400" role="status">
 				{#if shareInvalid}
-					The shared plan could not be opened; your saved plan is shown.
+					The shared plan could not be opened; your own plan is shown.
 				{:else if shareStatus === 'copied'}
 					Share link copied.
 				{/if}
@@ -791,12 +841,6 @@
 				<a href="/settings?import={data.sharedSettings.importCode}" class="font-medium underline">
 					Review these settings
 				</a>
-			</InfoNote>
-		{/if}
-		{#if fromShare && replacesSaved}
-			<InfoNote name="shared-plan">
-				Editing this shared plan replaces your saved plan.
-				<a href={withShare(null)} class="font-medium underline" data-sveltekit-reload>Open my saved plan</a>
 			</InfoNote>
 		{/if}
 		{#if inventoryMissing}

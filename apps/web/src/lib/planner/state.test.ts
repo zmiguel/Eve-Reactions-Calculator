@@ -1,16 +1,6 @@
 import { DEFAULT_SETTINGS, STOCK_PLAN_MAX_CYCLES, Settings, decodeJson, encodeJson } from '@reactions/engine';
 import { describe, expect, it } from 'vitest';
-import { MemoryStorage } from '../../test/storage';
-import {
-	STORAGE_KEY,
-	decodeShare,
-	emptyState,
-	encodeShare,
-	loadState,
-	parseState,
-	saveState,
-	type PlannerState
-} from './state';
+import { decodeShare, emptyState, encodeShare, parseState, type PlannerState } from './state';
 
 const sample: PlannerState = {
 	v: 1,
@@ -41,9 +31,6 @@ const firstRelease = {
 describe('state schema', () => {
 	it('reads first-release v1 states with the new fields defaulted', () => {
 		expect(parseState(firstRelease)).toEqual({ ...firstRelease, maxVolumePct: 10, fillScope: 'all' });
-		const storage = new MemoryStorage();
-		storage.setItem(STORAGE_KEY, JSON.stringify(firstRelease));
-		expect(loadState(storage).targets).toEqual([{ blueprintTypeId: 46205, lines: 2 }]);
 	});
 
 	it('rejects out-of-range caps, unknown scopes and non-positive quantities', () => {
@@ -70,9 +57,7 @@ describe('state schema', () => {
 			const state = { ...sample, slotSharing };
 			expect(parseState(state)).toEqual(state);
 			expect((await decodeShare(await encodeShare(state)))?.state).toEqual(state);
-			const storage = new MemoryStorage();
-			saveState(storage, state);
-			expect(loadState(storage)).toEqual(state);
+			expect(parseState(JSON.parse(JSON.stringify(state)))).toEqual(state);
 		}
 		// Absent = with auto-fill: older states and share links parse unchanged.
 		expect(parseState(firstRelease)).not.toHaveProperty('slotSharing');
@@ -90,9 +75,7 @@ describe('state schema', () => {
 		};
 		expect(parseState(state)).toEqual(state);
 		expect((await decodeShare(await encodeShare(state)))?.state).toEqual(state);
-		const storage = new MemoryStorage();
-		saveState(storage, state);
-		expect(loadState(storage)).toEqual(state);
+		expect(parseState(JSON.parse(JSON.stringify(state)))).toEqual(state);
 
 		const old = parseState(firstRelease)!;
 		for (const field of ['mode', 'allowUnownedFormulas', 'stockCycles', 'stockSearchSeconds'])
@@ -111,9 +94,7 @@ describe('state schema', () => {
 		const state = { ...sample, shoppingCycles: 12, shoppingUseStock: false };
 		expect(parseState(state)).toEqual(state);
 		expect((await decodeShare(await encodeShare(state)))?.state).toEqual(state);
-		const storage = new MemoryStorage();
-		saveState(storage, state);
-		expect(loadState(storage)).toEqual(state);
+		expect(parseState(JSON.parse(JSON.stringify(state)))).toEqual(state);
 
 		const old = parseState(firstRelease)!;
 		for (const field of ['shoppingCycles', 'shoppingUseStock']) expect(old).not.toHaveProperty(field);
@@ -134,9 +115,7 @@ describe('state schema', () => {
 		};
 		expect(parseState(state)).toEqual(state);
 		expect((await decodeShare(await encodeShare(state)))?.state).toEqual(state);
-		const storage = new MemoryStorage();
-		saveState(storage, state);
-		expect(loadState(storage)).toEqual(state);
+		expect(parseState(JSON.parse(JSON.stringify(state)))).toEqual(state);
 
 		for (const target of parseState(firstRelease)!.targets) expect(target).not.toHaveProperty('auto');
 		expect(
@@ -145,48 +124,7 @@ describe('state schema', () => {
 	});
 });
 
-describe('localStorage persistence', () => {
-	it('saves under planner:v1 and loads the same state back', () => {
-		const storage = new MemoryStorage();
-		saveState(storage, sample);
-		expect([...storage.items.keys()]).toEqual([STORAGE_KEY]);
-		expect(STORAGE_KEY).toBe('planner:v1');
-		expect(loadState(storage)).toEqual(sample);
-	});
-
-	it('loads the empty state when nothing is stored or storage is unavailable', () => {
-		expect(loadState(new MemoryStorage())).toEqual(emptyState());
-		expect(loadState(undefined)).toEqual(emptyState());
-		const throwing = {
-			getItem: () => {
-				throw new Error('SecurityError');
-			}
-		};
-		expect(loadState(throwing)).toEqual(emptyState());
-	});
-
-	it('loads the empty state for another version or garbage', () => {
-		const storage = new MemoryStorage();
-		storage.setItem(STORAGE_KEY, JSON.stringify({ ...sample, v: 2 }));
-		expect(loadState(storage)).toEqual(emptyState());
-		storage.setItem(STORAGE_KEY, '{not json');
-		expect(loadState(storage)).toEqual(emptyState());
-		storage.setItem(
-			STORAGE_KEY,
-			JSON.stringify({ ...sample, targets: [{ blueprintTypeId: 46205, lines: 0 }] })
-		);
-		expect(loadState(storage)).toEqual(emptyState());
-	});
-
-	it('ignores storage write errors', () => {
-		const full = {
-			setItem: () => {
-				throw new Error('QuotaExceededError');
-			}
-		};
-		expect(() => saveState(full, sample)).not.toThrow();
-	});
-
+describe('empty state', () => {
 	it('the empty state has no targets and one character’s slots', () => {
 		expect(emptyState()).toEqual({
 			v: 1,

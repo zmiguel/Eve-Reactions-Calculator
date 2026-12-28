@@ -24,6 +24,7 @@ import {
 	reactionMaterials,
 	reactions,
 	reprocessMaterials,
+	plannerPlans,
 	structureLinks,
 	trackedContractItems,
 	trackedContracts,
@@ -68,6 +69,7 @@ describe('migrations', () => {
 			'market_hubs',
 			'market_stats',
 			'material_blueprint_materials',
+			'planner_plans',
 			'price_corrections',
 			'reaction_materials',
 			'reactions',
@@ -280,12 +282,16 @@ describe('accounts', () => {
 			.values({ userId: 'u1', structureId: 1044752365771, characterId: 90000001, createdAt: 1 });
 	});
 
-	it('cascades user deletion to sessions, characters and structure links', async () => {
+	it('cascades user deletion to sessions, characters, structure links and planner plans', async () => {
 		const db = core();
+		await db
+			.insert(plannerPlans)
+			.values({ userId: 'u1', planId: 'p1', name: 'Plan', code: 'x', createdAt: 1 });
 		await db.delete(users).where(eq(users.userId, 'u1'));
 		expect(await db.select().from(userSessions)).toEqual([]);
 		expect(await db.select().from(characters)).toEqual([]);
 		expect(await db.select().from(structureLinks)).toEqual([]);
+		expect(await db.select().from(plannerPlans)).toEqual([]);
 	});
 
 	it('defaults link fields and rejects a duplicate link', async () => {

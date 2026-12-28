@@ -1,6 +1,8 @@
 import type { ServerLoadEvent } from '@sveltejs/kit';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyState, encodeShare } from '#lib/planner/state.js';
 import { clearDataMemo } from '#lib/server/data.js';
+import { savePlan } from '#lib/server/plans.js';
 import { asEnv, fakeEnv, type FakeEnv } from '../../test/fakes';
 import { NOW, defaults, insertSystems, insertUser, loadSde, putKv } from '../../test/fixtures';
 import { insertItems, insertSource, selectBucket, typesByRole } from '../../test/inventory';
@@ -18,9 +20,15 @@ async function seededEnv() {
 	return { env, types: typesByRole(sde.dataset) };
 }
 
-async function run(path: string, env: FakeEnv | null = null, userId: string | null = null) {
+async function run(
+	path: string,
+	env: FakeEnv | null = null,
+	userId: string | null = null,
+	setHeaders: (headers: Record<string, string>) => void = () => {}
+) {
 	const event = {
 		params: {},
+		setHeaders,
 		url: new URL(`https://reactions.coalition.space${path}`),
 		locals: {
 			settings: defaults(),
@@ -75,5 +83,25 @@ describe('/planner load', () => {
 		});
 		expect((await run('/planner', env, null)).inventory).toBeNull();
 		expect((await run('/planner', env, 'u3')).inventory).toBeNull();
+	});
+
+	it('returns the plans saved to the logged-in account only; null when anonymous', async () => {
+		const { env } = await seededEnv();
+		insertUser(env.DB, { userId: 'u1' });
+		insertUser(env.DB, { userId: 'u2' });
+		const state = { ...emptyState(), slots: 40 };
+		const plan = { id: 'p1', name: 'Mine', code: await encodeShare(state), revision: null };
+		await savePlan(asEnv(env), 'u1', plan);
+		expect((await run('/planner', env, 'u1')).savedPlans).toEqual([
+			{ id: 'p1', name: 'Mine', state, revision: 1 }
+		]);
+		expect((await run('/planner', env, 'u2')).savedPlans).toEqual([]);
+		expect((await run('/planner', env)).savedPlans).toBeNull();
+		// Going back in the browser must load the plans again.
+		const setHeaders = vi.fn();
+		await run('/planner', env, null, setHeaders);
+		expect(setHeaders).not.toHaveBeenCalled();
+		await run('/planner', env, 'u1', setHeaders);
+		expect(setHeaders).toHaveBeenCalledWith({ 'cache-control': 'private, no-store' });
 	});
 });

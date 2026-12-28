@@ -9,8 +9,6 @@ import {
 import { z } from 'zod';
 import { FILL_SCOPE_IDS, SLOT_SHARING_MODES } from './plan';
 
-/** localStorage key; the version suffix changes together with {@link STATE_VERSION}. */
-export const STORAGE_KEY = 'planner:v1';
 export const STATE_VERSION = 1;
 /** One character with Mass Reactions V and Advanced Mass Reactions V. */
 export const DEFAULT_SLOTS = 11;
@@ -25,7 +23,7 @@ export const MIN_STOCK_SEARCH_SECONDS = 10;
 export const MAX_STOCK_SEARCH_SECONDS = 60;
 
 // Fields added after the first release are optional or defaulted, so older v1 states still parse.
-const PlannerStateSchema = z.object({
+export const PlannerStateSchema = z.object({
 	v: z.literal(STATE_VERSION),
 	slots: z.number().int().min(0).max(MAX_SLOTS),
 	/** `null` = the cycle length from the visitor's settings. */
@@ -95,25 +93,6 @@ export const emptyState = (): PlannerState => ({
 export function parseState(value: unknown): PlannerState | null {
 	const parsed = PlannerStateSchema.safeParse(value);
 	return parsed.success ? parsed.data : null;
-}
-
-/** Stored state; a missing, unreadable, invalid or other-version entry yields the empty state. */
-export function loadState(storage: Pick<Storage, 'getItem'> | undefined): PlannerState {
-	try {
-		const text = storage?.getItem(STORAGE_KEY);
-		return (text && parseState(JSON.parse(text))) || emptyState();
-	} catch {
-		return emptyState();
-	}
-}
-
-/** Writes the state; storage errors (quota, privacy mode) are ignored. */
-export function saveState(storage: Pick<Storage, 'setItem'> | undefined, state: PlannerState): void {
-	try {
-		storage?.setItem(STORAGE_KEY, JSON.stringify(state));
-	} catch {
-		// Not persisting is acceptable: the share link still carries the plan.
-	}
 }
 
 /** A decoded share link: the plan and, for links that carry them, the sharer's settings. */

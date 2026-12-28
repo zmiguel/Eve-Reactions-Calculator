@@ -6,15 +6,21 @@ import {
 	type StockPlan
 } from '@reactions/engine';
 import type * as Engine from '@reactions/engine';
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserInventory } from '#lib/server/inventory.js';
 import { plannerContext } from '#lib/planner/plan.js';
-import { STORAGE_KEY, decodeShare, emptyState, encodeShare, type PlannerState } from '#lib/planner/state.js';
+import { ACTIVE_KEY, LEGACY_KEY, PLANS_KEY, type AccountPlan, type SavedPlan } from '#lib/planner/plans.js';
+import { decodeShare, emptyState, encodeShare, type PlannerState } from '#lib/planner/state.js';
 import type { StockPlanner } from '#lib/planner/stockPlanner.js';
 import { plannerData } from '../../../test/planner';
 import { MemoryStorage } from '../../../test/storage';
-import { resetNavigation, shallowUrls } from '../../../test/shims/app/navigation';
+import {
+	beforeNavigateHooks,
+	gotoCalls,
+	resetNavigation,
+	shallowUrls
+} from '../../../test/shims/app/navigation';
 import { resetPage, setPage } from '../../../test/shims/app/state';
 import Planner from './Planner.svelte';
 
@@ -42,12 +48,17 @@ const stateWith = (overrides: Partial<PlannerState>): PlannerState => ({
 
 function stored(state: PlannerState) {
 	const storage = new MemoryStorage();
-	storage.setItem(STORAGE_KEY, JSON.stringify(state));
+	storage.setItem(PLANS_KEY, JSON.stringify([{ id: 'p1', name: 'Plan 1', state }]));
 	return storage;
 }
 
+const savedPlans = (storage: MemoryStorage) => JSON.parse(storage.getItem(PLANS_KEY) ?? '[]') as SavedPlan[];
+/** The plan `stored` put there. */
+const savedState = (storage: MemoryStorage) => savedPlans(storage).find((p) => p.id === 'p1')!.state;
+
 /** Renders the planner and waits for the client-side load (stored or shared plan) to apply. */
 async function setup(storage: MemoryStorage, share: string | null = null, slots = 150, data = plannerData()) {
+	window.history.replaceState(null, '', share ? `/planner?s=${share}` : '/planner');
 	const view = render(Planner, { props: { data, share, storage } });
 	await waitFor(() => expect((screen.getByLabelText('Slots') as HTMLInputElement).value).toBe(String(slots)));
 	return view;
@@ -117,7 +128,7 @@ describe('Planner', () => {
 		expect(screen.getByRole('button', { name: 'Buy Carbon Polymers' }).getAttribute('aria-pressed')).toBe(
 			'true'
 		);
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!).buy).toEqual([CARBON_POLYMERS]);
+		expect(savedState(storage).buy).toEqual([CARBON_POLYMERS]);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Build Carbon Polymers' }));
 		expect(runReactions(container)).toContain('Carbon Polymers');
@@ -167,7 +178,7 @@ describe('Planner', () => {
 		expect(cobalt()).toBe(4 * 11_976);
 		// The start-up tables keep subtracting it.
 		expect(startupQuantity(container, COBALT)).toBe(2 * 11_976 - 20_000);
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toMatchObject({
+		expect(savedState(storage)).toMatchObject({
 			shoppingCycles: 4,
 			shoppingUseStock: false
 		});
@@ -210,7 +221,7 @@ describe('Planner', () => {
 		expect((screen.getByLabelText(/max share of daily volume/) as HTMLInputElement).value).toBe('10');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
-		const saved = JSON.parse(storage.getItem(STORAGE_KEY)!) as PlannerState;
+		const saved = savedState(storage);
 		// The scope limits every reaction auto-fill adds, slot-time top-ups included.
 		const tiers = saved.targets.map(
 			(t) => dataset.reactions.find((r) => r.blueprintTypeId === t.blueprintTypeId)!.tier
@@ -237,7 +248,7 @@ describe('Planner', () => {
 		);
 		const { container } = await setup(storage, null, 10, plannerData({ volumes }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
-		const saved = JSON.parse(storage.getItem(STORAGE_KEY)!) as PlannerState;
+		const saved = savedState(storage);
 		expect(saved.buy.length).toBeGreaterThan(0);
 		expect(slotsUsed(container)).toBe('10 / 10');
 		// Every planned reaction is a final product: its intermediates are bought.
@@ -255,7 +266,7 @@ describe('Planner', () => {
 		await setup(storage);
 		const cap = screen.getByLabelText(/max share of daily volume/) as HTMLInputElement;
 		await fireEvent.change(cap, { target: { value: '25' } });
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!).maxVolumePct).toBe(25);
+		expect(savedState(storage).maxVolumePct).toBe(25);
 		await fireEvent.change(cap, { target: { value: '500' } });
 		expect(cap.value).toBe('100');
 		await fireEvent.change(cap, { target: { value: '0' } });
@@ -288,7 +299,7 @@ describe('Planner', () => {
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Always' }));
 		expect([slotsUsed(container), shared()]).toEqual(['3 / 150', 1]);
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!).slotSharing).toBe('always');
+		expect(savedState(storage).slotSharing).toBe('always');
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Never' }));
 		expect([slotsUsed(container), shared()]).toEqual(['4 / 150', 0]);
@@ -308,11 +319,15 @@ describe('Planner', () => {
 		setPage({ url: `http://localhost/planner?s=${code}&inputsDaysAgo=2` });
 		const { container } = await setup(storage, code);
 		expect(slotsUsed(container)).toBe('4 / 150');
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toEqual(mine);
+		expect(savedState(storage)).toEqual(mine);
 		expect(shallowUrls).toEqual([]);
 
 		await fireEvent.click(screen.getByRole('button', { name: 'Buy Carbon Polymers' }));
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!)).toEqual(stateWith({ buy: [CARBON_POLYMERS] }));
+		// The shared plan became a plan of its own; the visitor's is untouched.
+		expect(savedPlans(storage).map((p) => [p.name, p.state])).toEqual([
+			['Plan 1', mine],
+			['Shared plan', stateWith({ buy: [CARBON_POLYMERS] })]
+		]);
 		expect(shallowUrls).toEqual(['http://localhost/planner?inputsDaysAgo=2']);
 	});
 
@@ -367,28 +382,6 @@ describe('Planner', () => {
 		expect(screen.queryByRole('link', { name: 'Review these settings' })).toBeNull();
 	});
 
-	it('warns before a shared plan replaces a different stored plan', async () => {
-		const mine = stateWith({ targets: [{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 3 }] });
-		const code = await encodeShare(stateWith({}));
-		setPage({ url: `http://localhost/planner?s=${code}` });
-		const { container } = await setup(stored(mine), code);
-		expect(text(container.querySelector('[data-shared-plan]'))).toContain(
-			'Editing this shared plan replaces your saved plan.'
-		);
-		expect(screen.getByRole('link', { name: 'Open my saved plan' }).getAttribute('href')).toBe('/planner');
-		await fireEvent.click(screen.getByRole('button', { name: 'Buy Carbon Polymers' }));
-		expect(container.querySelector('[data-shared-plan]')).toBeNull();
-	});
-
-	it('no replace warning when nothing is stored or the stored plan is the shared one', async () => {
-		const code = await encodeShare(stateWith({}));
-		for (const storage of [new MemoryStorage(), stored(stateWith({}))]) {
-			const { container, unmount } = await setup(storage, code);
-			expect(container.querySelector('[data-shared-plan]')).toBeNull();
-			unmount();
-		}
-	});
-
 	it('"My inventory" replaces the paste boxes with a summary and plans with the inventory', async () => {
 		const pasted = await setup(stored(stateWith({})));
 		const pastedCobalt = startupQuantity(pasted.container, COBALT);
@@ -412,7 +405,7 @@ describe('Planner', () => {
 		expect((screen.getByRole('textbox', { name: 'Stock' }) as HTMLTextAreaElement).value).toBe('Cobalt\t5');
 		expect(startupQuantity(container, COBALT)).toBe(pastedCobalt - 5);
 		expect(container.querySelector('[data-formula="46205"]')).not.toBeNull();
-		expect(JSON.parse(storage.getItem(STORAGE_KEY)!).stockSource).toBe('paste');
+		expect(savedState(storage).stockSource).toBe('paste');
 	});
 
 	it('notes failed and old syncs of the inventory', async () => {
@@ -458,7 +451,6 @@ describe('Planner', () => {
 });
 
 describe('Planner: Use what I have', () => {
-	const storedState = (storage: MemoryStorage) => JSON.parse(storage.getItem(STORAGE_KEY)!) as PlannerState;
 	beforeEach(() => {
 		vi.mocked(planFromStock).mockClear();
 	});
@@ -476,7 +468,7 @@ describe('Planner: Use what I have', () => {
 		expect(screen.getByRole('textbox', { name: 'Stock' })).not.toBeNull();
 		expect(container.querySelector('[data-results]')).toBeNull();
 		expect(text(container.querySelector('[data-stock-status]'))).toBe('Planning…');
-		expect(storedState(storage)).toMatchObject({ mode: 'stock', targets: stateWith({}).targets });
+		expect(savedState(storage)).toMatchObject({ mode: 'stock', targets: stateWith({}).targets });
 
 		await fireEvent.click(targetsTab);
 		expect(screen.queryByRole('checkbox', { name: "Allow formulas I don't own" })).toBeNull();
@@ -517,7 +509,7 @@ describe('Planner: Use what I have', () => {
 		expect([search.min, search.max]).toEqual(['10', '60']);
 		await fireEvent.input(search, { target: { value: '45' } });
 		await waitFor(() => expect(lastStockInput()?.timeLimitMs).toBe(45_000));
-		expect(storedState(storage)).toMatchObject({
+		expect(savedState(storage)).toMatchObject({
 			allowUnownedFormulas: true,
 			stockCycles: 2,
 			stockSearchSeconds: 45
@@ -623,5 +615,436 @@ describe('Planner: Use what I have', () => {
 		expect(
 			(screen.getByRole('checkbox', { name: "Allow formulas I don't own" }) as HTMLInputElement).checked
 		).toBe(true);
+	});
+});
+
+describe('Planner: several plans', () => {
+	const slots = () => (screen.getByLabelText('Slots') as HTMLInputElement).value;
+	const tabs = () =>
+		within(screen.getByRole('group', { name: 'Open plan' }))
+			.getAllByRole('button')
+			.map((b) => text(b) + (b.getAttribute('aria-pressed') === 'true' ? ' *' : ''))
+			.slice(0, -1);
+	const status = (c: HTMLElement) => text(c.querySelector('[data-plan-status]'));
+	const setSlots = (value: string) => fireEvent.change(screen.getByLabelText('Slots'), { target: { value } });
+	const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+
+	type Answer = { status: number; body?: unknown };
+	/** Records the account requests; `answer` decides each response. */
+	function stubFetch(answer: (body: { revision: number | null }) => Answer | Promise<Answer>) {
+		const calls: {
+			method: string;
+			url: string;
+			body: { name: string; code: string; revision: number | null };
+		}[] = [];
+		vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+			const body = init.body ? JSON.parse(init.body as string) : null;
+			calls.push({ method: init.method!, url, body });
+			const { status, body: reply } = await answer(body);
+			return new Response(reply === undefined ? null : JSON.stringify(reply), { status });
+		});
+		return calls;
+	}
+	const accountPlan = (overrides: Partial<AccountPlan> = {}): AccountPlan => ({
+		id: 'a1',
+		name: 'Moon goo',
+		state: stateWith({ slots: 40 }),
+		revision: 3,
+		...overrides
+	});
+	const ok = (body: { revision: number | null }) => ({
+		status: 200,
+		body: { revision: (body.revision ?? 0) + 1 }
+	});
+
+	/** The tab goes to the background: waiting edits are sent at once. */
+	function hidePage() {
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		document.dispatchEvent(new Event('visibilitychange'));
+	}
+	/** An in-app link to another page is clicked; returns the navigation's `cancel`. */
+	function leave(navigation: Record<string, unknown> = {}) {
+		const cancel = vi.fn();
+		const to = { route: { id: '/' }, url: new URL('http://localhost/') };
+		for (const hook of beforeNavigateHooks)
+			hook({ type: 'link', willUnload: false, to, cancel, ...navigation });
+		return cancel;
+	}
+	const openAccountPlan = (storage = new MemoryStorage()) =>
+		setup(storage, null, 40, plannerData({ savedPlans: [accountPlan()] }));
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+		vi.restoreAllMocks();
+	});
+
+	it('opens the single plan of older releases as the first plan', async () => {
+		const storage = new MemoryStorage();
+		storage.setItem(LEGACY_KEY, JSON.stringify(stateWith({})));
+		await setup(storage);
+		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(savedPlans(storage).map((p) => p.state)).toEqual([stateWith({})]);
+	});
+
+	it('adds, switches, renames, copies and deletes plans, each with its own inputs', async () => {
+		const storage = stored(stateWith({}));
+		const { container, unmount } = await setup(storage);
+		await click('+ New plan');
+		expect(tabs()).toEqual(['Plan 1', 'Plan 2 *']);
+		expect(slots()).toBe('11');
+		await setSlots('20');
+		const name = screen.getByLabelText('Plan name') as HTMLInputElement;
+		await fireEvent.change(name, { target: { value: '  Boosters ' } });
+		expect(savedPlans(storage).map((p) => [p.name, p.state.slots])).toEqual([
+			['Plan 1', 150],
+			['Boosters', 20]
+		]);
+		await fireEvent.change(name, { target: { value: ' ' } });
+		expect(name.value).toBe('Boosters');
+
+		await click('Plan 1');
+		expect(slots()).toBe('150');
+		expect(slotsUsed(container)).toBe('4 / 150');
+		await click('Duplicate');
+		expect(tabs()).toEqual(['Plan 1', 'Boosters', 'Plan 2 *']);
+		await setSlots('99');
+		expect(savedPlans(storage).map((p) => p.state.slots)).toEqual([150, 20, 99]);
+
+		const ask = vi.fn(() => false);
+		vi.stubGlobal('confirm', ask);
+		await click('Delete');
+		expect(tabs()).toHaveLength(3);
+		ask.mockReturnValue(true);
+		await click('Delete');
+		await waitFor(() => expect(tabs()).toEqual(['Plan 1', 'Boosters *']));
+		expect(savedPlans(storage).map((p) => p.name)).toEqual(['Plan 1', 'Boosters']);
+
+		// The plan shown last opens again.
+		expect(storage.getItem(ACTIVE_KEY)).toBe(savedPlans(storage)[1].id);
+		unmount();
+		await setup(storage, null, 20);
+		expect(tabs()).toEqual(['Plan 1', 'Boosters *']);
+	});
+
+	it('deleting the last plan leaves a blank one', async () => {
+		const storage = stored(stateWith({}));
+		await setup(storage);
+		vi.stubGlobal('confirm', () => true);
+		await click('Delete');
+		await waitFor(() => expect(slots()).toBe('11'));
+		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(savedPlans(storage)).toEqual([]);
+	});
+
+	it('an unedited shared plan is dropped for another plan, which loads with the visitor’s settings', async () => {
+		const storage = stored(stateWith({ slots: 30 }));
+		const code = await encodeShare(stateWith({}));
+		setPage({ url: `http://localhost/planner?s=${code}&inputsDaysAgo=2` });
+		const { container } = await setup(storage, code);
+		expect(tabs()).toEqual(['Plan 1', 'Shared plan *']);
+		expect(status(container)).toContain('not saved');
+		await click('Plan 1');
+		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(gotoCalls).toEqual([
+			{ url: '/planner?inputsDaysAgo=2', opts: { replace: true, reset: false, refreshAll: true } }
+		]);
+		expect(savedPlans(storage)).toHaveLength(1);
+	});
+
+	it('"Keep this plan" stores a shared plan without an edit', async () => {
+		const storage = stored(stateWith({ slots: 30 }));
+		const code = await encodeShare(stateWith({}));
+		setPage({ url: `http://localhost/planner?s=${code}` });
+		const { container } = await setup(storage, code);
+		await click('Keep this plan');
+		expect(savedPlans(storage).map((p) => p.name)).toEqual(['Plan 1', 'Shared plan']);
+		expect(shallowUrls).toEqual(['http://localhost/planner']);
+		expect(status(container)).toBe('Saved in this browser');
+		// Logging in must not open the kept plan's link again.
+		expect(
+			screen.getByRole('link', { name: 'Log in to save plans to your account' }).getAttribute('href')
+		).toBe('/auth/login?purpose=login&returnTo=%2Fplanner');
+	});
+
+	it('anonymous visitors get a login link instead of "Save to account"', async () => {
+		await setup(stored(stateWith({})));
+		expect(screen.queryByRole('button', { name: 'Save to account' })).toBeNull();
+		expect(
+			screen.getByRole('link', { name: 'Log in to save plans to your account' }).getAttribute('href')
+		).toMatch(/^\/auth\/login\?purpose=login&returnTo=/);
+	});
+
+	it('"Save to account" moves the plan there; later edits are sent together', async () => {
+		const calls = stubFetch(ok);
+		const storage = stored(stateWith({}));
+		const { container } = await setup(storage, null, 150, plannerData({ savedPlans: [] }));
+		await click('Save to account');
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'));
+		expect(savedPlans(storage)).toEqual([]);
+		expect(tabs()).toEqual(['Plan 1 (on your account) *']);
+
+		await setSlots('60');
+		await setSlots('70');
+		expect(status(container)).toBe('Saving…');
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'), { timeout: 3000 });
+		expect(calls.map((c) => [c.method, c.url, c.body.revision])).toEqual([
+			['PUT', '/planner/plans/p1', null],
+			['PUT', '/planner/plans/p1', 1]
+		]);
+		expect((await decodeShare(calls[1].body.code))?.state).toEqual(stateWith({ slots: 70 }));
+		expect(savedPlans(storage)).toEqual([]);
+	});
+
+	it('an edit made while a save runs is sent after it, with the new revision', async () => {
+		const first = Promise.withResolvers<Answer>();
+		let calls: ReturnType<typeof stubFetch> = [];
+		calls = stubFetch((body) => (calls.length === 1 ? first.promise : ok(body)));
+		const { container } = await setup(
+			new MemoryStorage(),
+			null,
+			40,
+			plannerData({ savedPlans: [accountPlan()] })
+		);
+		await setSlots('41');
+		await waitFor(() => expect(calls).toHaveLength(1), { timeout: 3000 });
+		await setSlots('42');
+		hidePage();
+		first.resolve({ status: 200, body: { revision: 4 } });
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'));
+		expect(calls.map((c) => c.body.revision)).toEqual([3, 4]);
+		expect((await decodeShare(calls[1].body.code))?.state.slots).toBe(42);
+	});
+
+	it('a failed save keeps the edits, warns on leaving and can be tried again', async () => {
+		let answer: Answer = {
+			status: 401,
+			body: { message: 'you are logged out (log in again in another tab, then try again)' }
+		};
+		stubFetch((body) => (answer.status === 200 ? ok(body) : answer));
+		const { container } = await setup(
+			new MemoryStorage(),
+			null,
+			40,
+			plannerData({ savedPlans: [accountPlan()] })
+		);
+		await setSlots('41');
+		// Leaving waits for the save; it fails, so the page asks before it goes.
+		vi.stubGlobal('confirm', () => false);
+		expect(leave()).toHaveBeenCalledTimes(1);
+		await waitFor(() =>
+			expect(status(container)).toBe(
+				'Not saved to your account: you are logged out (log in again in another tab, then try again).'
+			)
+		);
+		await waitFor(() => expect(gotoCalls).toEqual([{ url: 'http://localhost/', opts: undefined }]));
+		expect(leave()).toHaveBeenCalledTimes(1);
+		expect(leave({ type: 'leave', willUnload: true, to: null })).toHaveBeenCalledTimes(1);
+		vi.stubGlobal('confirm', () => true);
+		expect(leave()).not.toHaveBeenCalled();
+
+		answer = { status: 200 };
+		await click('Try again');
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'));
+		expect(slots()).toBe('41');
+		expect(leave()).not.toHaveBeenCalled();
+	});
+
+	it('a plan changed elsewhere asks which version to keep', async () => {
+		const saved = accountPlan({ name: 'Theirs', state: stateWith({ slots: 77 }), revision: 9 });
+		const calls = stubFetch((body) => (body.revision === 9 ? ok(body) : { status: 409, body: { saved } }));
+		const open = () => setup(new MemoryStorage(), null, 40, plannerData({ savedPlans: [accountPlan()] }));
+		const flush = async () => {
+			await setSlots('41');
+			hidePage();
+			await screen.findByRole('alert');
+		};
+		const mine = await open();
+		await flush();
+		await click('Keep my version');
+		await waitFor(() => expect(status(mine.container)).toBe('Saved to your account'));
+		expect(calls.map((c) => c.body.revision)).toEqual([3, 9]);
+		expect(slots()).toBe('41');
+		mine.unmount();
+		resetNavigation();
+
+		const theirs = await open();
+		await flush();
+		await click('Use the saved version');
+		expect(slots()).toBe('77');
+		expect(tabs()).toEqual(['Theirs (on your account) *']);
+		expect(status(theirs.container)).toBe('Saved to your account');
+		expect(calls).toHaveLength(3);
+	});
+
+	it('deletes an account plan on the account; a failure keeps it', async () => {
+		let answer: Answer = { status: 500, body: {} };
+		const calls = stubFetch(() => answer);
+		const storage = stored(stateWith({}));
+		const { container } = await setup(storage, null, 40, plannerData({ savedPlans: [accountPlan()] }));
+		vi.stubGlobal('confirm', () => true);
+		await click('Delete');
+		expect(status(container)).toBe('Deleting…');
+		await waitFor(() => expect(status(container)).toBe('Not deleted: the server did not answer.'));
+		answer = { status: 204 };
+		await click('Delete');
+		await waitFor(() => expect(tabs()).toEqual(['Plan 1 *']));
+		expect(calls.map((c) => [c.method, c.url])).toEqual([
+			['DELETE', '/planner/plans/a1'],
+			['DELETE', '/planner/plans/a1']
+		]);
+		expect(savedPlans(storage)).toHaveLength(1);
+	});
+
+	it('a plan deleted elsewhere can be saved again or closed', async () => {
+		const calls = stubFetch((body) =>
+			body.revision === null ? ok(body) : { status: 409, body: { saved: null } }
+		);
+		for (const choice of ['Keep my version', 'Close this plan']) {
+			const { container, unmount } = await openAccountPlan(stored(stateWith({})));
+			await setSlots('41');
+			hidePage();
+			expect(text(await screen.findByRole('alert'))).toContain('was deleted from your account');
+			await click(choice);
+			// Kept: sent again. Closed: the browser plan is shown.
+			await waitFor(() => expect(status(container)).toMatch(/^Saved (to your account|in this browser)$/));
+			expect(tabs()).toEqual(
+				choice === 'Close this plan' ? ['Plan 1 *'] : ['Moon goo (on your account) *', 'Plan 1']
+			);
+			unmount();
+		}
+		expect(calls.map((c) => c.body.revision)).toEqual([3, null, 3]);
+	});
+
+	it('"Use the saved version" of a plan another tab moved to the account moves it there too', async () => {
+		const saved = accountPlan({ id: 'p1', revision: 2 });
+		stubFetch(() => ({ status: 409, body: { saved } }));
+		const storage = stored(stateWith({}));
+		await setup(storage, null, 150, plannerData({ savedPlans: [] }));
+		await click('Save to account');
+		await screen.findByRole('alert');
+		await click('Use the saved version');
+		expect(slots()).toBe('40');
+		expect(tabs()).toEqual(['Moon goo (on your account) *']);
+		expect(savedPlans(storage)).toEqual([]);
+		// The button is gone; the keyboard focus stays in the plan bar.
+		await waitFor(() => expect(text(document.activeElement)).toContain('Moon goo'));
+	});
+
+	it('goes on from saves whose answer was lost instead of reporting a conflict', async () => {
+		let stored: AccountPlan | null = null;
+		const calls = stubFetch(async (body) => {
+			if (calls.length === 2) throw new TypeError('network'); // still offline
+			if (stored && body.revision === 3) return { status: 409, body: { saved: stored } };
+			if (body.revision === 4) return ok(body);
+			const { state } = (await decodeShare(calls[0].body.code))!;
+			stored = accountPlan({ state, revision: 4 });
+			throw new TypeError('network');
+		});
+		const { container } = await openAccountPlan();
+		// A field set later comes last in the page's state, not in the stored one.
+		await fireEvent.click(screen.getByRole('button', { name: 'Plan targets' }));
+		await setSlots('41');
+		hidePage();
+		await waitFor(() => expect(status(container)).toContain('the server did not answer'));
+		await setSlots('42');
+		hidePage();
+		await waitFor(() => expect(status(container)).toContain('the server did not answer'));
+		await setSlots('43');
+		hidePage();
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'));
+		expect(calls.map((c) => c.body.revision)).toEqual([3, 3, 3, 4]);
+		expect((await decodeShare(calls[3].body.code))?.state.slots).toBe(43);
+	});
+
+	it('going back to a kept share link does not open it again', async () => {
+		const code = await encodeShare(stateWith({ slots: 77 }));
+		setPage({ url: `http://localhost/planner?s=${code}` });
+		window.history.replaceState(null, '', '/planner');
+		render(Planner, { props: { data: plannerData(), share: code, storage: stored(stateWith({})) } });
+		await waitFor(() => expect(slots()).toBe('150'));
+		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(gotoCalls.map((c) => c.url)).toEqual(['/planner']);
+	});
+
+	it('deleting a plan whose move to the account got no answer deletes it there too', async () => {
+		const calls = stubFetch((body) => ({ status: body ? 500 : 204, body: body ? {} : undefined }));
+		const storage = stored(stateWith({}));
+		const { container } = await setup(storage, null, 150, plannerData({ savedPlans: [] }));
+		await click('Save to account');
+		await waitFor(() => expect(status(container)).toContain('the server did not answer'));
+		vi.stubGlobal('confirm', () => true);
+		await click('Delete');
+		await waitFor(() => expect(slots()).toBe('11'));
+		expect(calls.map((c) => c.method)).toEqual(['PUT', 'DELETE']);
+		expect(savedPlans(storage)).toEqual([]);
+	});
+
+	it('an edit after a failed delete is saved as usual', async () => {
+		stubFetch((body) => (body ? ok(body) : { status: 500, body: {} }));
+		const { container } = await openAccountPlan();
+		vi.stubGlobal('confirm', () => true);
+		await click('Delete');
+		await waitFor(() => expect(status(container)).toContain('Not deleted'));
+		await setSlots('41');
+		expect(status(container)).toBe('Saving…');
+		hidePage();
+		await waitFor(() => expect(status(container)).toBe('Saved to your account'));
+	});
+
+	it('a full account refuses the plan, which stays in the browser', async () => {
+		stubFetch(() => ({
+			status: 403,
+			body: { message: 'an account keeps up to 20 plans, delete one first' }
+		}));
+		const storage = stored(stateWith({}));
+		const { container } = await setup(storage, null, 150, plannerData({ savedPlans: [] }));
+		await click('Save to account');
+		await waitFor(() => expect(status(container)).toContain('an account keeps up to 20 plans'));
+		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(savedPlans(storage)).toHaveLength(1);
+	});
+
+	it('"Use what I have": another plan does not show the result of the one before', async () => {
+		const result = planFromStock({
+			ctx: plannerContext(plannerData(), 7),
+			totalSlots: 11,
+			stock: { [CARBON_POLYMERS]: 20_000, 16655: 20_000 },
+			ownedFormulas: { [CRYSTALLINE_CARBONIDE]: 2 }
+		});
+		let runs = 0;
+		const planStock: StockPlanner = () => (++runs === 1 ? Promise.resolve(result) : new Promise(() => {}));
+		const { container } = render(Planner, {
+			props: { data: plannerData(), storage: stored(stateWith({ mode: 'stock' })), planStock }
+		});
+		await waitFor(() => expect(container.querySelector('[data-stock-results]')).not.toBeNull());
+		await click('Duplicate');
+		expect(container.querySelector('[data-stock-results]')).toBeNull();
+		expect(text(container.querySelector('[data-stock-status]'))).toBe('Planning…');
+	});
+
+	it('a browser entry identical to the account plan is the same plan', async () => {
+		const storage = stored(stateWith({ slots: 40 }));
+		const plan = accountPlan({ id: 'p1', name: 'Plan 1' });
+		await setup(storage, null, 40, plannerData({ savedPlans: [plan] }));
+		expect(tabs()).toEqual(['Plan 1 (on your account) *']);
+		expect(savedPlans(storage)).toEqual([]);
+	});
+
+	it('a browser copy of a plan that is on the account opens as its own plan', async () => {
+		const storage = stored(stateWith({ slots: 40 }));
+		await setup(storage, null, 40, plannerData({ savedPlans: [accountPlan({ id: 'p1' })] }));
+		expect(tabs()).toEqual(['Moon goo (on your account) *', 'Plan 1']);
+		expect(savedPlans(storage)).toHaveLength(1);
+		expect(savedPlans(storage)[0].id).not.toBe('p1');
+	});
+
+	it('says when the browser cannot store the plan', async () => {
+		const storage = stored(stateWith({}));
+		const { container } = await setup(storage);
+		storage.setItem = () => {
+			throw new Error('QuotaExceededError');
+		};
+		await setSlots('60');
+		expect(status(container)).toContain('Not saved: this browser refuses to store it');
 	});
 });

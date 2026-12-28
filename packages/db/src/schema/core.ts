@@ -265,6 +265,25 @@ export const characters = sqliteTable(
 	(t) => [index('characters_user_id_idx').on(t.userId)]
 );
 
+/** Planner plans saved to the account (`/planner`); at most `MAX_ACCOUNT_PLANS` (web) per user. */
+export const plannerPlans = sqliteTable(
+	'planner_plans',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.userId, { onDelete: 'cascade' }),
+		/** UUID made by the browser, so repeating a save whose answer was lost cannot add a second plan. */
+		planId: text('plan_id').notNull(),
+		name: text('name').notNull(),
+		/** The planner state as a share code (deflate-raw base64url JSON, without settings). */
+		code: text('code').notNull(),
+		/** Raised by every save; a save based on an older revision is refused. */
+		revision: integer('revision').notNull().default(1),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.planId] })]
+);
+
 export const structureLinks = sqliteTable(
 	'structure_links',
 	{

@@ -16,6 +16,7 @@ import {
 } from '@reactions/engine';
 import type { SettingsSummaryData } from '#lib/components/listing/types.js';
 import type { UserInventory } from '#lib/server/inventory.js';
+import type { AccountPlan } from './plans';
 
 export interface PlannerHub {
 	hubId: string;
@@ -54,6 +55,8 @@ export interface PlannerData {
 	sharedSettings: { planCode: string; importCode: string } | null;
 	/** The account's synced inventory; `null` for anonymous visitors and accounts without a usable source. */
 	inventory: UserInventory | null;
+	/** The plans saved to the account; `null` for anonymous visitors. */
+	savedPlans: AccountPlan[] | null;
 }
 
 export interface PlannerUnavailable {
