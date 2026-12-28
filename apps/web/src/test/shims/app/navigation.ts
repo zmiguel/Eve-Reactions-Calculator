@@ -19,6 +19,7 @@ export function resetNavigation() {
 	gotoCalls.length = 0;
 	shallowUrls.length = 0;
 	refreshAllCalls.length = 0;
+	beforeNavigateHooks.length = 0;
 }
 
 export async function goto(url: string | URL, opts?: Record<string, unknown>): Promise<void> {
@@ -29,3 +30,8 @@ export async function goto(url: string | URL, opts?: Record<string, unknown>): P
 export async function refreshAll(): Promise<void> {
 	refreshAllCalls.push(Date.now());
 }
+
+type Hook = (navigation: Record<string, unknown>) => unknown;
+/** `beforeNavigate` callbacks of the rendered components. */
+export const beforeNavigateHooks: Hook[] = [];
+export const beforeNavigate = (callback: Hook) => void beforeNavigateHooks.push(callback);
