@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import TabNav from '#lib/components/TabNav.svelte';
 	import ProfitsGate from '#lib/components/profits/ProfitsGate.svelte';
 	import Seo from '#lib/seo/Seo.svelte';
@@ -25,10 +26,6 @@
 		path="/profits"
 		noindex
 	/>
-	<div class="space-y-4 pb-4">
-		<header class="border-b-2 border-gray-300 pb-3 dark:border-gray-600">
-			<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">Profits</h1>
-		</header>
-		<ProfitsGate access={data.access} loginHref={data.loginHref} />
-	</div>
+	<PageHeader title="Profits" />
+	<ProfitsGate access={data.access} loginHref={data.loginHref} />
 {/if}

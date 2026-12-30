@@ -3,8 +3,9 @@
 	let { reason }: { reason: string } = $props();
 </script>
 
-<span
-	class="ml-1 cursor-help align-super text-[10px] font-medium text-amber-700 dark:text-amber-400"
+<!-- A real space before it: copied or read aloud, the number stays apart from the word. No line break in it. -->
+&nbsp;<span
+	class="cursor-help text-[0.6875rem] font-medium text-warn"
 	title={reason}
 	aria-label="estimated: {reason}"
 	data-estimated

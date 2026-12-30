@@ -35,3 +35,15 @@ test('detail: price and volume history shows the charts', async ({ page }) => {
 		await expect(figure.locator('svg').first()).toBeVisible();
 	}
 });
+
+test('detail: the Lines menu follows the calculation, also with Back', async ({ page }) => {
+	await gotoHydrated(page, `${PATH}?view=chain&slots=optimal`);
+	const lines = page.getByLabel('Lines', { exact: true });
+	await lines.selectOption('2');
+	await expect(page).toHaveURL(/[?&]lines=2\b/);
+	await lines.selectOption('3');
+	await expect(page).toHaveURL(/[?&]lines=3\b/);
+	await page.goBack();
+	await expect(page).toHaveURL(/[?&]lines=2\b/);
+	await expect(lines).toHaveValue('2');
+});

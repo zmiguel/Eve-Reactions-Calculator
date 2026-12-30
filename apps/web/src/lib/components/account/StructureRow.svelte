@@ -16,13 +16,10 @@
 	}
 
 	const BADGES = {
-		public: { label: 'Public', class: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300' },
-		pending: {
-			label: 'Shared, pending review',
-			class: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300'
-		},
-		rejected: { label: 'Rejected', class: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300' },
-		private: { label: 'Private', class: 'bg-gray-100 text-gray-700 dark:bg-gray-600 dark:text-gray-200' }
+		public: { label: 'Public', tone: 'tone-gain' },
+		pending: { label: 'Shared, pending review', tone: 'tone-warn' },
+		rejected: { label: 'Rejected', tone: 'tone-loss' },
+		private: { label: 'Private', tone: '' }
 	} as const;
 
 	/** Visibility badge of a structure hub: public wins, then the review state, else private. */
@@ -40,6 +37,7 @@
 	import { enhance } from '#lib/forms.js';
 	import { formatRelative, formatUtc } from '#lib/format.js';
 	import { userFacingError } from '@reactions/eve/errors';
+	import Confirm from './Confirm.svelte';
 
 	interface Props {
 		link: StructureLink;
@@ -58,74 +56,76 @@
 			pending = false;
 		};
 	};
-	const button =
-		'inline-flex cursor-pointer items-center rounded border border-gray-300 px-2 py-0.5 text-xs font-medium hover:bg-gray-100 disabled:cursor-wait disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-600';
 </script>
 
-<tr class="border-t border-gray-200 align-middle dark:border-gray-700" data-structure={link.structureId}>
-	<td class="px-3 py-2">
-		<span class="block font-semibold text-gray-900 dark:text-gray-100">{link.name}</span>
-		<span class="block text-xs text-gray-500 dark:text-gray-400">
-			{link.systemName ?? 'Unknown system'}{link.regionName ? ` · ${link.regionName}` : ''}
-		</span>
-	</td>
-	<td class="px-3 py-2 text-xs" data-status>
-		{#if !link.enabled}
-			<span class="text-red-600 dark:text-red-400">Disabled</span>
-		{:else if link.lastSuccessAt}
-			<span class="text-gray-700 dark:text-gray-300" title={formatUtc(link.lastSuccessAt)}>
-				Prices {formatRelative(link.lastSuccessAt, now)}
+<article class="card text-sm" data-structure={link.structureId} aria-label={link.name}>
+	<div class="flex items-start justify-between gap-4 px-5 py-4">
+		<div class="min-w-0">
+			<h3 class="title-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+				<span translate="no">{link.name}</span>
+				<span class={['badge', badge.tone]} data-badge>{badge.label}</span>
+			</h3>
+			<p class="text-muted">
+				<span translate="no">
+					{link.systemName ?? 'Unknown system'}{link.regionName ? ` · ${link.regionName}` : ''}
+				</span>, read with <span translate="no">{link.characterName}</span>
+			</p>
+			<div class="mt-2 text-ink-2" data-status>
+				{#if !link.enabled}
+					<p class="text-loss">Disabled</p>
+				{:else if link.lastSuccessAt}
+					<p title={formatUtc(link.lastSuccessAt)}>Prices {formatRelative(link.lastSuccessAt, now)}</p>
+				{:else}
+					<p class="text-muted">Prices pending</p>
+				{/if}
+				{#if link.accessStatus === 'denied'}
+					<p class="text-loss">{link.characterName} lost access</p>
+				{/if}
+				{#if link.lastError}
+					<p class="text-loss">{userFacingError(link.lastError)}</p>
+				{/if}
+			</div>
+		</div>
+		<div class="-my-1 -me-2.5 shrink-0">
+			<Confirm
+				label="Remove…"
+				name="Remove {link.name}"
+				warning="Remove this market? If your settings buy or sell here, Jita 4-4 prices are used instead."
+			>
+				<form method="POST" action="?/remove" {@attach enhance(settle)} onsubmit={() => (pending = true)}>
+					<input type="hidden" name="structureId" value={link.structureId} />
+					<button type="submit" disabled={pending} class="btn btn-danger-fill">Yes, remove</button>
+				</form>
+			</Confirm>
+		</div>
+	</div>
+	<form
+		method="POST"
+		action="?/share"
+		class="flex items-center justify-between gap-4 border-t border-line px-5 py-4"
+		{@attach enhance(settle)}
+		onsubmit={() => (pending = true)}
+	>
+		<input type="hidden" name="structureId" value={link.structureId} />
+		<input type="hidden" name="share" value={link.shareRequested ? '0' : '1'} />
+		<label for="share-{link.structureId}">
+			<span class="block font-medium text-ink">Allow everyone to use this market</span>
+			<span class="block text-muted">
+				Its prices become a hub everyone can pick; an admin approves it first.
 			</span>
-		{:else}
-			<span class="text-gray-500 dark:text-gray-400">Prices pending</span>
-		{/if}
-		{#if link.accessStatus === 'denied'}
-			<span class="block text-red-600 dark:text-red-400">{link.characterName} lost access</span>
-		{/if}
-		{#if link.lastError}
-			{const error = $derived(userFacingError(link.lastError))}
-			<span class="block max-w-xs truncate text-red-600 dark:text-red-400" title={error}>{error}</span>
-		{/if}
-	</td>
-	<td class="px-3 py-2">
-		<span class="inline-block rounded px-1.5 py-0.5 text-xs font-medium {badge.class}" data-badge>
-			{badge.label}
-		</span>
-	</td>
-	<td class="px-3 py-2">
-		<form method="POST" action="?/share" {@attach enhance(settle)} onsubmit={() => (pending = true)}>
-			<input type="hidden" name="structureId" value={link.structureId} />
-
-			<input type="hidden" name="share" value={link.shareRequested ? '0' : '1'} />
-
+		</label>
+		<div class="flex items-center gap-2">
+			<!-- Hidden: the switch itself tells its state. -->
+			<span class="text-muted" aria-hidden="true">{link.shareRequested ? 'On' : 'Off'}</span>
 			<button
+				id="share-{link.structureId}"
 				type="submit"
 				role="switch"
+				aria-label="Allow everyone to use this market"
 				aria-checked={link.shareRequested}
 				disabled={pending}
-				class="group inline-flex cursor-pointer items-center gap-2 text-xs text-gray-700 disabled:cursor-wait disabled:opacity-50 dark:text-gray-300"
-			>
-				<span
-					class="relative inline-block h-4 w-7 shrink-0 rounded-full transition-colors {link.shareRequested
-						? 'bg-primary-600'
-						: 'bg-gray-300 dark:bg-gray-600'}"
-				>
-					<span
-						class="absolute top-0.5 h-3 w-3 rounded-full bg-white transition-all {link.shareRequested
-							? 'left-3.5'
-							: 'left-0.5'}"
-					></span>
-				</span>
-				Allow everyone to use this market
-			</button>
-		</form>
-	</td>
-	<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">{link.characterName}</td>
-	<td class="px-3 py-2 text-right">
-		<form method="POST" action="?/remove" {@attach enhance(settle)} onsubmit={() => (pending = true)}>
-			<input type="hidden" name="structureId" value={link.structureId} />
-
-			<button type="submit" disabled={pending} class="{button} text-red-600 dark:text-red-400">Remove</button>
-		</form>
-	</td>
-</tr>
+				class="switch"
+			></button>
+		</div>
+	</form>
+</article>

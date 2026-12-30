@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Dataset, PlanItem } from '@reactions/engine';
+	import CopyName from '#lib/components/CopyName.svelte';
 	import { formatNumber } from '#lib/format.js';
 	import { groupByRole } from '#lib/inventory/groups.js';
 	import { typeIconUrl } from '#lib/site.js';
@@ -17,57 +18,50 @@
 	let { id, title, items, dataset, marker }: Props = $props();
 
 	const groups = $derived(groupByRole(dataset, items));
-
-	const table =
-		'w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800';
-	const thead = 'bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400';
-	const row =
-		'border-t border-gray-200 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700';
 </script>
 
-<section class="space-y-1" aria-labelledby={id} {...{ [`data-${marker}`]: '' }}>
-	<h3 {id} class="text-sm font-semibold text-gray-800 dark:text-gray-200">{title}</h3>
-	<div class="overflow-x-auto">
-		<table class={table}>
-			<thead class={thead}>
-				<tr>
-					<th scope="col" class="px-3 py-1.5">Item</th>
-					<th scope="col" class="px-3 py-1.5 text-right whitespace-nowrap">Quantity</th>
-				</tr>
-			</thead>
-			{#each groups as group (group.role)}
-				<tbody data-group={group.role}>
-					<tr class="border-t border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40">
-						<th
-							scope="colgroup"
-							colspan="2"
-							class="px-3 py-1 text-xs font-semibold tracking-wide text-gray-600 uppercase dark:text-gray-300"
-						>
-							{group.title}
-						</th>
-					</tr>
-					{#each group.items as item (item.typeId)}
-						<tr class={row} data-type-id={item.typeId}>
-							<td class="px-3 py-1">
-								<span class="flex items-center gap-2 whitespace-nowrap">
-									<img
-										src={typeIconUrl(item.typeId)}
-										alt=""
-										width="20"
-										height="20"
-										loading="lazy"
-										class="h-5 w-5 rounded"
-									/>
-									{item.name}
-								</span>
-							</td>
-							<td class="px-3 py-1 text-right whitespace-nowrap tabular-nums">
-								{formatNumber(item.quantity)}
-							</td>
-						</tr>
-					{/each}
-				</tbody>
-			{/each}
-		</table>
-	</div>
+<section class="@container card overflow-hidden" aria-labelledby={id} {...{ [`data-${marker}`]: '' }}>
+	<h3 {id} class="title-3 border-b border-line px-3 py-1.5">{title}</h3>
+	{#each groups as group (group.role)}
+		<div class="not-last:border-b not-last:border-line" data-group={group.role}>
+			<h4
+				id="{id}-{group.role}"
+				class="border-b border-line bg-raised/50 px-3 py-0.5 text-xs font-medium text-ink-2"
+			>
+				{group.title}
+			</h4>
+			<!-- In columns when its card has room for them, so an amount stands near its name. -->
+			<ul
+				class="-mb-px text-[0.8125rem] leading-5 tabular-nums [column-rule:1px_solid_var(--color-line)] @lg:columns-2 @lg:gap-0 @4xl:columns-3 @7xl:columns-4"
+				aria-labelledby="{id}-{group.role}"
+				translate="no"
+			>
+				{#each group.items as item (item.typeId)}
+					<li
+						class="group flex break-inside-avoid items-center gap-2 border-b border-line px-3 py-0.5 hover:bg-raised/80"
+						data-type-id={item.typeId}
+					>
+						<img
+							src={typeIconUrl(item.typeId)}
+							alt=""
+							width="20"
+							height="20"
+							loading="lazy"
+							class="h-5 w-5 shrink-0 rounded"
+						/>
+						<span class="flex min-w-0 items-center text-ink">
+							<span class="truncate" title={item.name}>{item.name}</span>
+							<!-- Lies over the space beside it: no taller row, no wrapped name. -->
+							<CopyName
+								name={item.name}
+								overlay
+								class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+							/>
+						</span>
+						<span class="ms-auto ps-2 text-ink-2">{formatNumber(item.quantity)}</span>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/each}
 </section>

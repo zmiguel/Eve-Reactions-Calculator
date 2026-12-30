@@ -31,14 +31,13 @@ describe('detailHref', () => {
 		expect(detailHref('/c/x', base, { bought: 0 })).toBe('/c/x?bought=0');
 	});
 
-	it('keeps an explicit slot allocation on the chain view only', () => {
+	it('keeps an explicit slot allocation, also in the links of Buy inputs', () => {
 		const chain: DetailLinkState = { ...base, view: 'chain', slots: 'optimal' };
 		expect(detailHref('/c/x', chain)).toBe('/c/x?view=chain&slots=optimal');
 		expect(detailHref('/c/x', chain, { range: '1y' })).toBe('/c/x?view=chain&slots=optimal&range=1y');
 		expect(detailHref('/c/x', chain, { slots: null })).toBe('/c/x?view=chain');
 		expect(detailHref('/c/x', chain, { lines: 3 })).toBe('/c/x?view=chain&slots=optimal&lines=3');
-		expect(detailHref('/c/x', { ...chain, lines: 3 }, { view: 'single' })).toBe('/c/x');
-		expect(detailHref('/c/x', chain, { view: 'single' })).toBe('/c/x');
+		expect(detailHref('/c/x', { ...chain, lines: 3 }, { view: 'single' })).toBe('/c/x?slots=optimal&lines=3');
 	});
 
 	it('leaves out the visitor default view and spells out the other one', () => {

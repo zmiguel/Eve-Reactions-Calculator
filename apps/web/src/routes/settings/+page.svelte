@@ -1,9 +1,13 @@
 <script lang="ts">
-	import { Button } from 'flowbite-svelte';
 	import { enhance } from '#lib/forms.js';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import Section from '#lib/components/account/Section.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { backLink, type BackLink } from '#lib/components/settings/back-link.js';
 	import SettingsForm from '#lib/components/settings/SettingsForm.svelte';
 	import ShareLink from '#lib/components/settings/ShareLink.svelte';
+	import { formError } from '#lib/form-error.svelte.js';
 	import Seo from '#lib/seo/Seo.svelte';
 
 	let { data, form } = $props();
@@ -14,6 +18,16 @@
 		imported: 'Imported settings applied.'
 	} as const;
 
+	/** Where the visitor came from; kept over saves, which navigate within this page. */
+	let back = $state<BackLink | null>(null);
+	afterNavigate(({ from, shallow }) => {
+		if (shallow) return;
+		back = backLink(from?.url) ?? back;
+		// The notice is said once: not again after a reload.
+		if (data.notice) void goto('/settings', { shallow: true, replace: true });
+	});
+	let settingsForm = $state<SettingsForm>();
+
 	const failure = $derived(form && 'errors' in form ? form : null);
 	const importError = $derived(form && 'importError' in form ? form.importError : data.importInvalid);
 	const shareUrl = $derived(`${page.url.origin}/settings?import=${data.shareCode}`);
@@ -22,9 +36,6 @@
 			? new Date(data.account.updatedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'
 			: null
 	);
-
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const heading = 'mb-3 text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
 </script>
 
 <Seo
@@ -34,152 +45,125 @@
 	noindex="noindex, follow"
 />
 
-<div class="space-y-4 pb-4">
-	<header
-		class="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b-2 border-gray-300 pb-3 dark:border-gray-600"
-	>
-		<div>
-			<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">Settings</h1>
-			<p class="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
-				Your facility, market and shipping settings drive every profit on the site.
-			</p>
-		</div>
-		<p class="text-xs text-gray-600 sm:text-sm dark:text-gray-400" data-sync-status>
+<PageHeader
+	title="Settings"
+	intro="Your facility, market and shipping settings drive every profit on the site."
+>
+	{#snippet aside()}
+		<p class="text-sm text-muted" data-sync-status>
 			{#if data.account}
-				<span class="font-semibold text-gray-800 dark:text-gray-200">
-					Synced to your account
-				</span>{#if updatedAt}
-					· last saved {updatedAt}{/if}
+				<span class="font-medium text-ink">Synced to your account</span>{updatedAt
+					? ` · last saved ${updatedAt}`
+					: ''}
 			{:else}
-				<span class="font-semibold text-gray-800 dark:text-gray-200">Saved in this browser (cookie)</span>
+				<span class="font-medium text-ink">Saved in this browser (cookie)</span>
 				·
-				<a
-					href="/auth/login?purpose=login&returnTo=%2Fsettings"
-					data-sveltekit-reload
-					class="text-primary-700 hover:underline dark:text-primary-400"
-				>
+				<a href="/auth/login?purpose=login&returnTo=%2Fsettings" data-sveltekit-reload class="link">
 					log in with EVE Online
 				</a> to sync them across devices
 			{/if}
 		</p>
-	</header>
+		<a href="#share" class="btn max-sm:hidden">Share</a>
+	{/snippet}
+</PageHeader>
 
-	{#if data.notice}
-		<p
-			role="status"
-			class="rounded-md border border-green-300 bg-green-50 px-3 py-2 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300"
-		>
-			{NOTICE_TEXT[data.notice]}
-		</p>
-	{/if}
-	{#if importError}
-		<p
-			role="alert"
-			class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300"
-		>
-			{importError}
-		</p>
-	{/if}
+{#if data.notice}
+	<!-- Outdated, it keeps its room: the form must not jump under the pointer at the first change. -->
+	<p
+		role="status"
+		class={['note tone-gain mb-6', (form || formError.message || settingsForm?.hasChanges()) && 'invisible']}
+	>
+		{NOTICE_TEXT[data.notice]}
+		{#if back}<a href={back.href} class="link ms-1 font-medium">Back to {back.label}</a>{/if}
+	</p>
+{/if}
+{#if importError}
+	<p role="alert" class="note tone-loss mb-6">{importError}</p>
+{/if}
 
-	{#if data.importPreview}
-		{const preview = $derived(data.importPreview)}
-		<section
-			class="{card} border-2 border-primary-500 dark:border-primary-400"
-			aria-labelledby="import-heading"
-			data-import-preview
+{#if data.importPreview}
+	{const preview = $derived(data.importPreview)}
+	<!-- The one decision of this view; "Keep my settings" brings the form back. -->
+	<div data-import-preview>
+		<Section
+			title="Import shared settings"
+			intro={preview.changes.length === 0
+				? 'These settings are identical to yours.'
+				: `${preview.changes.length === 1 ? '1 setting differs' : `${preview.changes.length} settings differ`} from yours; everything else is identical.`}
 		>
-			<h2 id="import-heading" class={heading}>Import shared settings</h2>
-			{#if preview.changes.length === 0}
-				<p class="text-gray-700 dark:text-gray-300">These settings are identical to yours.</p>
-			{:else}
-				<p class="mb-2 text-gray-700 dark:text-gray-300">
-					{preview.changes.length === 1 ? '1 setting differs' : `${preview.changes.length} settings differ`} from
-					yours; everything else is identical.
-				</p>
-				<div class="overflow-x-auto">
-					<table
-						class="w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800"
-					>
-						<thead class="bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400">
-							<tr>
-								<th scope="col" class="px-3 py-2">Setting</th>
-								<th scope="col" class="px-3 py-2">Yours</th>
-								<th scope="col" class="px-3 py-2">Imported</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each preview.changes as change (change.path)}
-								<tr class="border-t border-gray-200 dark:border-gray-700" data-change={change.path}>
-									<td class="px-3 py-2 text-gray-900 dark:text-gray-200">
-										<span class="text-xs text-gray-500 dark:text-gray-400">{change.scope} ·</span>
-										{change.label}
-									</td>
-									<td class="px-3 py-2 text-gray-600 tabular-nums dark:text-gray-400">{change.from}</td>
-									<td
-										class="bg-primary-50 px-3 py-2 font-semibold text-primary-800 tabular-nums dark:bg-primary-900/40 dark:text-primary-300"
-									>
-										{change.to}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-			{#if preview.problems.length > 0}
-				<div
-					role="alert"
-					class="mt-3 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300"
-				>
-					<p class="font-semibold">These settings cannot be applied:</p>
-					<ul class="list-inside list-disc">
-						{#each preview.problems as problem (problem)}<li>{problem}</li>{/each}
-					</ul>
-				</div>
-			{/if}
-			<form
-				method="POST"
-				action="?/import"
-				{@attach enhance()}
-				class="mt-3 flex flex-wrap items-center gap-3"
-			>
+			<form method="POST" action="?/import" {@attach enhance()} class="flex flex-wrap gap-3">
 				<input type="hidden" name="code" value={preview.code} />
-				{#if preview.problems.length === 0}
-					<Button type="submit" color="primary" size="sm" class="cursor-pointer">Apply these settings</Button>
+				{#if preview.changes.length > 0 && preview.problems.length === 0}
+					<button type="submit" class="btn btn-primary">Apply these settings</button>
 				{/if}
-				<a
-					href="/settings"
-					class="text-sm font-medium text-primary-700 hover:underline dark:text-primary-400"
-				>
-					Keep my settings
-				</a>
+				<a href="/settings" class="btn">Keep my settings</a>
 			</form>
-		</section>
-	{/if}
+			{#if preview.changes.length + preview.problems.length > 0}
+				<div class="card max-w-4xl overflow-hidden">
+					{#if preview.changes.length > 0}
+						<div class="overflow-x-auto">
+							<table class="data-table">
+								<thead>
+									<tr>
+										<th scope="col">Setting</th>
+										<th scope="col">Yours</th>
+										<th scope="col">Imported</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each preview.changes as change (change.path)}
+										<tr data-change={change.path}>
+											<td class="text-ink">
+												{change.label}
+												<span class="block text-xs text-muted">{change.scope}</span>
+											</td>
+											<td class="text-muted">{change.from}</td>
+											<td class="bg-accent-soft font-semibold text-accent">{change.to}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+					{#if preview.problems.length > 0}
+						<div role="alert" class="border-t border-line px-4 py-3 text-sm first:border-t-0">
+							<p class="font-medium text-loss">These settings cannot be applied:</p>
+							<ul class="mt-1 list-inside list-disc text-ink-2">
+								{#each preview.problems as problem (problem)}<li>{problem}</li>{/each}
+							</ul>
+						</div>
+					{/if}
+				</div>
+			{/if}
+		</Section>
+	</div>
+{:else}
+	<SettingsForm
+		bind:this={settingsForm}
+		settings={failure?.values ?? data.settings}
+		saved={data.settings}
+		hubs={data.hubs}
+		systems={data.systems}
+		errors={failure?.errors}
+		systemText={failure?.systemText}
+		constants={data.constants}
+	/>
+{/if}
 
-	{#key form}
-		{#key data}
-			<SettingsForm
-				settings={failure?.values ?? data.settings}
-				hubs={data.hubs}
-				systems={data.systems}
-				errors={failure?.errors}
-				systemText={failure?.systemText}
-				constants={data.constants}
-			/>
-		{/key}
-	{/key}
-
-	<section class={card} aria-labelledby="share-heading">
-		<h2 id="share-heading" class={heading}>Share settings</h2>
-		<p class="mb-2 text-gray-600 dark:text-gray-400">
-			Send this link to a corp mate (or open it on another device). It shows your settings next to theirs and
-			changes nothing until they choose to apply them.
-		</p>
-		<ShareLink url={shareUrl} />
-		<p class="mt-3 text-xs text-gray-500 dark:text-gray-400">
-			Settings are kept in a single functional cookie, set only when you save, that stores just the values you
-			changed from the defaults. Resetting to the defaults removes it.
-		</p>
-	</section>
+<div class="mt-10">
+	<Section
+		id="share"
+		title="Share settings"
+		intro="Send this link to a corp mate (or open it on another device). It shows your settings next to theirs and changes nothing until they choose to apply them."
+	>
+		<div class="card max-w-3xl space-y-3 p-5">
+			<ShareLink url={shareUrl} />
+			{#if !data.account}
+				<p class="max-w-xl text-xs text-muted">
+					Settings are kept in a single functional cookie, set only when you save, that stores just the values
+					you changed from the defaults. Resetting to the defaults removes it.
+				</p>
+			{/if}
+		</div>
+	</Section>
 </div>

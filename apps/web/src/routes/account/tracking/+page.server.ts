@@ -14,6 +14,7 @@ import {
 	trackingSettingsPage,
 	type TrackingSettingsPageData
 } from '#lib/server/tracking-settings.js';
+import { parseDecimal } from '#lib/settings/fields.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -41,14 +42,19 @@ export const actions: Actions = {
 			contractRule: {
 				hubId: String(form.get('hubId') ?? ''),
 				basis: form.get('basis'),
-				expectedPct: Number(form.get('expectedPct') || NaN),
-				tolerancePct: Number(form.get('tolerancePct') || NaN)
+				expectedPct: parseDecimal(String(form.get('expectedPct') ?? '')),
+				tolerancePct: parseDecimal(String(form.get('tolerancePct') ?? ''))
 			}
 		});
 		if (!parsed.success) {
+			const rejected = new Set(parsed.error.issues.map((issue) => issue.path.at(-1)));
 			return fail(400, {
 				form: 'contracts' as const,
-				error: 'Enter an expected % from 1 to 200 and a tolerance from 0 to 50, and pick a basis.'
+				error: 'Some values are invalid; nothing was saved. Fix the highlighted fields.',
+				errors: {
+					expectedPct: rejected.has('expectedPct') ? 'Enter a number from 1 to 200.' : undefined,
+					tolerancePct: rejected.has('tolerancePct') ? 'Enter a number from 0 to 50.' : undefined
+				}
 			});
 		}
 		const hubs = await getAccessibleHubs(env, user);

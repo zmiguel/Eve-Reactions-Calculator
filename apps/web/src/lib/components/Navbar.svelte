@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { Navbar, NavBrand, NavHamburger, NavLi, NavUl } from 'flowbite-svelte';
 	import { page } from '$app/state';
 	import AccountMenu, { type NavUser } from './AccountMenu.svelte';
+	import { currentTab } from './TabNav.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
 	let { user = null }: { user?: NavUser | null } = $props();
@@ -13,50 +13,54 @@
 		{ href: '/hybrid', label: 'Hybrid' },
 		{ href: '/planner', label: 'Planner' },
 		{ href: '/profits', label: 'Profits' },
-		{ href: '/settings', label: 'Settings' },
-		{ href: '/api', label: 'API' }
+		{ href: '/settings', label: 'Settings' }
 	];
+	/** Links that start a new group: a divider separates listings from tools. */
+	const GROUP_START = ['/composite', '/planner'];
 
-	/** The link for the current path: Home only on `/`, sections also on their detail pages (`/composite/…`). */
-	const activeHref = $derived(
-		links.find(({ href }) => {
-			const path = page.url.pathname;
-			return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
-		})?.href
-	);
+	const current = $derived(currentTab(links, page.url.pathname));
 </script>
 
-<!-- Full-bleed bar; flowbite's non-fluid inner `container mx-auto` lines up with the page container. -->
-<Navbar
-	class="fixed start-0 top-0 z-30 border-b border-gray-200 bg-gray-100 px-2 py-0 sm:px-8 dark:border-gray-700 dark:bg-gray-900"
-	navContainerClass="h-12 flex-nowrap"
+<!-- Full-bleed bar whose content lines up with the page's. Below `lg` the sections are in `TabBarNav`. -->
+<header
+	class="gutters fixed inset-x-0 top-0 z-30 border-b border-line bg-surface [@media(max-height:20rem)]:absolute"
 >
-	<NavBrand href="/">
-		<span class="text-lg font-semibold whitespace-nowrap text-gray-900 sm:text-xl dark:text-white">
-			EVE Reactions Calculator
-		</span>
-	</NavBrand>
-	<NavUl
-		activeUrl={activeHref}
-		class="md:ms-auto md:me-6"
-		classes={{
-			ul: 'gap-1 p-2 md:gap-6 md:p-0',
-			active: 'dark:text-white md:text-primary-700 md:dark:text-primary-400'
-		}}
-	>
-		{#each links as link (link.href)}
-			<NavLi
-				href={link.href}
-				class="px-3 py-2 md:p-0"
-				aria-current={link.href === activeHref ? 'page' : undefined}
-			>
-				{link.label}
-			</NavLi>
-		{/each}
-	</NavUl>
-	<div class="flex shrink-0 items-center gap-2">
-		<AccountMenu {user} />
-		<ThemeToggle />
-		<NavHamburger class="ms-0 cursor-pointer p-1.5" />
+	<div class="page flex h-12 items-center gap-3 sm:gap-6 xl:gap-10">
+		<a
+			href="/"
+			class="inline-flex h-11 items-center gap-1.5 text-lg font-bold whitespace-nowrap text-ink sm:text-[1.375rem]"
+		>
+			EVE Reactions <span class="max-[24rem]:sr-only">Calculator</span>
+		</a>
+		<nav aria-label="Main" class="hidden lg:block">
+			<ul class="flex gap-4 xl:gap-6">
+				{#each links as { href, label } (href)}
+					<li
+						class={[
+							'flex items-center',
+							GROUP_START.includes(href) && 'before:me-4 before:h-4 before:w-px before:bg-line xl:before:me-6'
+						]}
+					>
+						<a
+							{href}
+							aria-current={href === current ? 'page' : undefined}
+							class={[
+								// As high as the bar, so the underline of the current page lies on its border.
+								'-mb-px flex h-12 items-center border-b-2 pt-0.5 text-sm font-medium',
+								href === current
+									? 'border-accent text-accent'
+									: 'border-transparent text-muted hover:text-ink'
+							]}
+						>
+							{label}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</nav>
+		<div class="ms-auto flex shrink-0 items-center gap-1">
+			<AccountMenu {user} />
+			<ThemeToggle />
+		</div>
 	</div>
-</Navbar>
+</header>

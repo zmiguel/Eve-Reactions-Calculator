@@ -20,28 +20,28 @@
 	const stale = $derived(inventory.oldestSyncAt !== null && now - inventory.oldestSyncAt > STALE_MS);
 </script>
 
-<div
-	class="space-y-1 rounded-md border border-gray-200 px-3 py-2 text-sm text-gray-700 dark:border-gray-600 dark:text-gray-300"
-	data-inventory-summary
->
+<div class="space-y-0.5 text-[0.8125rem] text-ink-2 pointer-coarse:text-sm" data-inventory-summary>
 	<p>
 		{formatNumber(materials)}
 		{materials === 1 ? 'material' : 'materials'} and {formatNumber(formulas)}
 		{formulas === 1 ? 'formula' : 'formulas'} from {owners}{inventory.oldestSyncAt === null
 			? ', not synced yet'
 			: `, synced ${formatUtc(inventory.oldestSyncAt)}`}.
+		<a
+			href="/account/inventory"
+			class="link whitespace-nowrap pointer-coarse:inline-block pointer-coarse:py-2.5"
+		>
+			Choose places
+		</a>
 	</p>
 	{#if failed.length > 0}
-		<p class="text-xs text-amber-700 dark:text-amber-400" data-inventory-error>
-			The last sync of {failed.map((s) => s.ownerName).join(', ')} failed; the items of the sync before are used.
+		<p class="text-warn" data-inventory-error>
+			Last sync of {failed.map((s) => s.ownerName).join(', ')} failed: the sync before is used.
 		</p>
 	{/if}
 	{#if stale}
-		<p class="text-xs text-amber-700 dark:text-amber-400" data-inventory-stale>
+		<p class="text-warn" data-inventory-stale>
 			Synced more than 2 days ago: your stock may have changed since.
 		</p>
 	{/if}
-	<a href="/account/inventory" class="text-primary-700 dark:text-primary-400 text-xs hover:underline">
-		Places on your inventory page
-	</a>
 </div>

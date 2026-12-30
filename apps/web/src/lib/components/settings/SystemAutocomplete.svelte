@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Label } from 'flowbite-svelte';
+	import { tick } from 'svelte';
 	import { formatPct } from '#lib/format.js';
 	import type { SystemSummary } from '#lib/settings/fields.js';
 
@@ -25,6 +25,8 @@
 	let status = $state<'idle' | 'loading' | 'empty' | 'error'>('idle');
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let controller: AbortController | undefined;
+	/** The field has the focus: only then a late answer may open the list. */
+	let focused = false;
 
 	async function search(q: string) {
 		controller?.abort();
@@ -38,12 +40,16 @@
 			results = (await response.json()) as SystemSummary[];
 			status = results.length === 0 ? 'empty' : 'idle';
 			active = results.length > 0 ? 0 : -1;
-			open = true;
+			// A name typed to the end needs no pick.
+			selected ??= results.find((r) => r.name.toLowerCase() === q.toLowerCase()) ?? null;
+			open = focused;
+			await tick();
+			document.getElementById(listId)?.scrollIntoView({ block: 'nearest' });
 		} catch (e) {
 			if ((e as Error).name === 'AbortError') return;
 			results = [];
 			status = 'error';
-			open = true;
+			open = focused;
 		}
 	}
 
@@ -62,6 +68,8 @@
 	}
 
 	function choose(system: SystemSummary) {
+		clearTimeout(timer);
+		controller?.abort();
 		selected = system;
 		text = system.name;
 		open = false;
@@ -69,34 +77,49 @@
 		active = -1;
 	}
 
+	async function move(event: KeyboardEvent, by: number) {
+		event.preventDefault();
+		active = (active + by + results.length) % results.length;
+		await tick();
+		document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+	}
+
 	function onkeydown(event: KeyboardEvent) {
-		if (!open || results.length === 0) return;
-		if (event.key === 'ArrowDown') {
+		if (!open) return;
+		if (event.key === 'Escape') {
 			event.preventDefault();
-			active = (active + 1) % results.length;
-		} else if (event.key === 'ArrowUp') {
-			event.preventDefault();
-			active = (active - 1 + results.length) % results.length;
-		} else if (event.key === 'Enter' && active >= 0) {
+			open = false;
+		} else if (results.length === 0) return;
+		else if (event.key === 'ArrowDown') void move(event, 1);
+		else if (event.key === 'ArrowUp') void move(event, -1);
+		else if (event.key === 'Enter' && active >= 0) {
 			// Picking a suggestion must not submit the settings form.
 			event.preventDefault();
 			choose(results[active]);
-		} else if (event.key === 'Escape') {
-			event.preventDefault();
-			open = false;
 		}
 	}
 
-	const BAND_CLASS: Record<string, string> = {
-		lowsec: 'text-yellow-700 dark:text-yellow-400',
-		nullsec: 'text-red-700 dark:text-red-400',
-		wormhole: 'text-violet-700 dark:text-violet-400',
-		highsec: 'text-green-700 dark:text-green-400'
+	const message = $derived(
+		!open || results.length > 0
+			? ''
+			: status === 'error'
+				? 'Search failed, type the exact name instead'
+				: 'No reaction system found'
+	);
+	const popup =
+		'absolute z-30 w-full overflow-y-auto rounded-lg border border-line-strong bg-surface py-1 text-sm';
+
+	/** Security colours as players know them from the game. */
+	const BAND: Record<string, string> = {
+		highsec: 'text-gain',
+		lowsec: 'text-warn',
+		nullsec: 'text-loss',
+		wormhole: 'text-violet'
 	};
 </script>
 
-<div class="relative">
-	<Label for={id} class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">System</Label>
+<div class="relative space-y-1">
+	<label for={id} class="label block">System</label>
 	<input type="hidden" name={`${prefix}.systemId`} value={selected?.id ?? ''} />
 	<input
 		{id}
@@ -107,26 +130,25 @@
 		spellcheck="false"
 		placeholder="Type at least 2 letters"
 		aria-autocomplete="list"
-		aria-expanded={open}
+		aria-expanded={open && results.length > 0}
 		aria-controls={listId}
 		aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
 		aria-invalid={error ? true : undefined}
 		aria-describedby={`${id}-hint`}
-		class={[
-			'block w-full rounded-md border bg-gray-50 p-2 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 dark:bg-gray-800 dark:text-gray-200 dark:placeholder-gray-400',
-			error ? 'border-red-500 dark:border-red-500' : 'border-gray-300 dark:border-gray-600'
-		]}
+		class="field"
 		bind:value={text}
 		{oninput}
 		{onkeydown}
-		onblur={() => (open = false)}
+		onfocus={() => (focused = true)}
+		onblur={() => (focused = open = false)}
 	/>
-	{#if open}
+	{#if open && results.length > 0}
+		<!-- The scroll margin keeps it clear of the bar with the save button. -->
 		<ul
 			id={listId}
 			role="listbox"
 			aria-label="Matching systems"
-			class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-gray-200 bg-white py-1 text-sm dark:border-gray-600 dark:bg-gray-800"
+			class={[popup, 'max-h-64 scroll-mb-24 max-sm:scroll-mb-36']}
 		>
 			{#each results as system, i (system.id)}
 				<li
@@ -134,10 +156,8 @@
 					role="option"
 					aria-selected={i === active}
 					class={[
-						'flex cursor-pointer items-baseline justify-between gap-2 px-3 py-1.5',
-						i === active
-							? 'bg-primary-100 text-primary-900 dark:bg-primary-900 dark:text-white'
-							: 'text-gray-800 dark:text-gray-200'
+						'flex cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-ink pointer-coarse:min-h-11',
+						i === active && 'bg-accent-soft outline-2 -outline-offset-2 outline-accent'
 					]}
 					onmousedown={(event) => {
 						event.preventDefault();
@@ -145,28 +165,30 @@
 					}}
 					onmouseenter={() => (active = i)}
 				>
-					<span class="font-medium">{system.name}</span>
-					<span class="text-xs text-gray-500 dark:text-gray-400">
-						{system.regionName ?? ''} ·
-						<span class={BAND_CLASS[system.securityBand]}>{system.securityBand}</span>
+					<span class="font-medium" translate="no">{system.name}</span>
+					<span class="text-xs text-muted">
+						<span translate="no">{system.regionName ?? ''}</span> ·
+						<span class={BAND[system.securityBand]}>{system.securityBand}</span>
 					</span>
-				</li>
-			{:else}
-				<li class="px-3 py-1.5 text-gray-500 dark:text-gray-400">
-					{status === 'error' ? 'Search failed, type the exact name instead' : 'No reaction system found'}
 				</li>
 			{/each}
 		</ul>
 	{/if}
-	<p id={`${id}-hint`} class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+	<!-- Texts that change are elements of their own: the browser's translation takes a bare one out of Svelte's reach. -->
+	<p role="status" class={message ? [popup, 'px-3 py-2.5 text-muted'] : 'sr-only'}>
+		{#key message}<span>{message}</span>{/key}
+	</p>
+	<p id={`${id}-hint`} class="text-xs text-muted">
 		{#if error}
-			<span class="text-red-600 dark:text-red-400">{error}</span>
+			<span class="text-loss">{error}</span>
 		{:else if selected}
-			{selected.regionName ?? 'Unknown region'} ·
-			<span class={BAND_CLASS[selected.securityBand]}>{selected.securityBand}</span> · cost index
-			{selected.reactionCostIndex === null ? 'unknown' : formatPct(selected.reactionCostIndex * 100, 2)}
+			<span translate="no">{selected.regionName ?? 'Unknown region'}</span> ·
+			<span class={BAND[selected.securityBand]}>{selected.securityBand}</span> · cost index
+			<span translate="no">
+				{selected.reactionCostIndex === null ? 'unknown' : formatPct(selected.reactionCostIndex * 100, 2)}
+			</span>
 		{:else}
-			Lowsec, nullsec or J-space system name
+			<span>Lowsec, nullsec or J-space system name</span>
 		{/if}
 	</p>
 </div>

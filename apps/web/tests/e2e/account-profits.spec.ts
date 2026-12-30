@@ -14,12 +14,12 @@ test.describe.configure({ mode: 'serial', retries: 0 });
 
 /** `SEED_TRACKING.jobs` and the e2e server's running jobs (job ids from 610000101). */
 const FINISHED_JOBS = 3;
-const RUNNING_JOBS = 8;
+const RUNNING_JOBS = 25;
 const TITANIUM_CARBIDE_JOB = 610000003;
 /** `SEED_FACILITIES.unknown`: the structure EVE refused to tell. */
 const UNKNOWN_FACILITY = 1045000000003;
-/** Pager page size of every profits table (`PAGE_SIZE` in `#lib/paging.js`). */
-const PAGE_SIZE = 10;
+/** Rows per page of the Jobs table (`PAGE_SIZE` in `#lib/paging.js`). */
+const PAGE_SIZE = 25;
 
 const jobRows = (page: Page) => page.getByRole('table', { name: 'Jobs', exact: true }).locator('tbody tr');
 const jobLinks = (page: Page) =>
@@ -125,8 +125,10 @@ test('profits: a job page shows its inputs, output and material bonus', async ({
 	const inputs = page.locator('[data-inputs]');
 	await expect(inputs.locator('[data-material-bonus]')).toContainText('Material bonus');
 	await expect(inputs.locator('[data-input]')).toHaveCount(3);
-	for (const name of ['Titanium Chromide', 'Silicon Diborite', 'Oxygen Fuel Block'])
-		await expect(inputs.getByRole('link', { name, exact: true })).toBeVisible();
+	for (const name of ['Titanium Chromide', 'Silicon Diborite', 'Oxygen Fuel Block']) {
+		await inputs.locator('summary').filter({ hasText: name }).click();
+		await expect(inputs.getByRole('link', { name: `All batches of ${name} in the ledger` })).toBeVisible();
+	}
 
 	const output = page.locator('[data-output]');
 	await expect(output.getByRole('link', { name: 'Titanium Carbide', exact: true })).toBeVisible();
@@ -140,6 +142,8 @@ test('connections: Profit tracking shows its switch and the state of every strea
 		'aria-checked',
 		'true'
 	);
+	// Closed while every stream is fine.
+	await pilot.getByText('What is read: 6 of 6 OK').click();
 	await expect(pilot.getByRole('listitem')).toHaveCount(6);
 	const corp = page.getByRole('region', { name: 'Profit tracking of Seed Corp', exact: true });
 	await expect(corp.getByRole('switch', { name: 'Profit tracking' })).toHaveAttribute(
@@ -203,9 +207,14 @@ test('ledger: a purchase is added, listed and deleted; the import check reports 
 	await expect(added()).toContainText('123');
 	await expect(purchases.locator('tbody tr')).toHaveCount(before + 1);
 
-	await added().getByRole('button', { name: 'Delete', exact: true }).click();
+	// Deleting asks first.
+	await added().locator('[data-confirm] > summary').click();
+	await added().getByRole('button', { name: 'Delete purchase', exact: true }).click();
 	await expect(added()).toHaveCount(0);
 	await expect(purchases.locator('tbody tr')).toHaveCount(before);
+	// The question went with its purchase: a second Enter deletes nothing.
+	await expect(page.locator('[data-notice]')).toBeFocused();
+	await expect(purchases.locator('[data-confirm][open]')).toHaveCount(0);
 	// Hydrated before typing: hydration would reset the import text.
 	await page.reload({ waitUntil: 'networkidle' });
 	await expect(purchases.locator('tbody tr')).toHaveCount(before);
@@ -226,7 +235,7 @@ test('tracking settings: a structure and rig picked for a facility give it a mat
 	page
 }) => {
 	await devLogin(page, SEED_PILOT, '/account/tracking');
-	const save = page.locator('[data-form="facilities"]').getByRole('button', { name: 'Save', exact: true });
+	const save = page.getByRole('button', { name: 'Save facilities', exact: true });
 	const facility = page.locator(`[data-facility="${UNKNOWN_FACILITY}"]`);
 	await expect(facility.locator('[data-needs-input]')).toBeVisible();
 	await expect(facility.locator('[data-reaction-profile]')).toBeVisible();

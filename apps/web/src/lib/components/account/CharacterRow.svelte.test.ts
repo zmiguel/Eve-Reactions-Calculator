@@ -18,11 +18,8 @@ function renderRow(props: {
 	offeredFeatures?: AccountCharacter['features'];
 	onlyCharacter?: boolean;
 }) {
-	const table = document.createElement('table');
-	const tbody = table.appendChild(document.createElement('tbody'));
-	document.body.appendChild(table);
 	return render(CharacterRow, {
-		target: tbody,
+		target: document.body.appendChild(document.createElement('ul')),
 		props: {
 			character: { ...base, ...props.character },
 			offeredFeatures: props.offeredFeatures ?? [
@@ -48,7 +45,9 @@ describe('CharacterRow', () => {
 		expect(screen.getByText('Alpha')).toBeTruthy();
 		expect(screen.getByText('Logged in')).toBeTruthy();
 		expect(badges(container)).toEqual([]);
-		expect(container.querySelector('[data-permissions]')?.textContent?.trim()).toBe('None');
+		expect(container.querySelector('[data-permissions]')?.textContent?.trim()).toBe(
+			'No permissions, only used to log in'
+		);
 		expect(token(container).dataset.token).toBe('none');
 		expect(container.querySelector('[data-last-refresh]')).toBeNull();
 		expect(container.querySelector('[data-token-attention]')).toBeNull();
@@ -73,7 +72,10 @@ describe('CharacterRow', () => {
 			character: { features: ['tracking'], tokenStatus: 'ok', lastRefreshedAt: Date.UTC(2026, 9, 6, 12) }
 		});
 		expect(token(container).dataset.token).toBe('ok');
-		expect(container.querySelector('[data-last-refresh]')?.textContent).toMatch(/2026-10-06/);
+		expect(token(container).textContent).toContain('Token OK');
+		const refreshed = container.querySelector('[data-last-refresh]')!;
+		expect(refreshed.textContent).toContain('Last refreshed');
+		expect(refreshed.querySelector('time')!.title).toBe('2026-10-06 12:00 UTC');
 		expect(container.querySelector('[data-token-attention]')).toBeNull();
 	});
 
@@ -105,6 +107,8 @@ describe('CharacterRow', () => {
 		expect(down.container.querySelector('[data-token-attention]')?.textContent).toContain(
 			TOKEN_ERROR_SSO_DOWN
 		);
+		// The site tries again by itself: nothing to press.
+		expect(screen.queryByRole('button', { name: 'Log in again' })).toBeNull();
 		down.unmount();
 
 		const { container } = renderRow({
@@ -126,19 +130,23 @@ describe('CharacterRow', () => {
 		expect(link.getAttribute('aria-haspopup')).toBe('dialog');
 	});
 
-	it('removes directly, or behind a confirmation when it is the only character', () => {
+	it('removes only after a confirmation that says what goes with the character', () => {
 		const { container, unmount } = renderRow({});
 		const form = container.querySelector('form')!;
 		expect([form.getAttribute('method'), form.getAttribute('action')]).toEqual(['POST', '?/remove']);
 		expect((form.querySelector('input[name="characterId"]') as HTMLInputElement).value).toBe('90000001');
-		expect(screen.getByRole('button', { name: 'Remove Alpha' }).closest('form')).toBe(form);
-		expect(form.closest('details')).toBeNull();
+		const details = form.closest('details')!;
+		expect(details.open).toBe(false);
+		expect(details.querySelector('summary')!.getAttribute('aria-label')).toBe('Remove Alpha');
+		expect(details.textContent).toContain('also removes what was synced with it');
+		expect(details.textContent).not.toContain('deletes your account');
+		expect(form.querySelector('button')?.textContent?.trim()).toBe('Yes, remove');
 		unmount();
 
 		const only = renderRow({ onlyCharacter: true });
 		const confirm = only.container.querySelector('form')!;
-		expect(confirm.closest('details')).not.toBeNull();
-		expect(confirm.textContent).toContain('removing it deletes your account');
-		expect(confirm.querySelector('button')?.textContent).toBe('Remove and delete account');
+		expect(confirm.closest('details')!.open).toBe(false);
+		expect(confirm.closest('details')!.textContent).toContain('removing it deletes your account');
+		expect(confirm.querySelector('button')?.textContent?.trim()).toBe('Remove and delete account');
 	});
 });

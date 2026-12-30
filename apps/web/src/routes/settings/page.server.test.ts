@@ -235,6 +235,24 @@ describe('save', () => {
 		});
 	});
 
+	it('forgets the views picked on the lists only when a default view changes', async () => {
+		const views = async (name: 'save' | 'reset', form: FormData | undefined, settings: Settings) => {
+			const cookies = new FakeCookies({ rc_views: 'composite:chain.sort:marginPct-desc' });
+			await act(name, { env: seeded(), cookies, settings }, form);
+			return cookies.jar.get('rc_views');
+		};
+		const chainFirst = Settings.parse({ defaultView: 'chain' });
+		expect(await views('save', formFor(Settings.parse({ cycleDays: 3 })), DEFAULT_SETTINGS)).toBe(
+			'composite:chain.sort:marginPct-desc'
+		);
+		// The sorting has nothing to do with the default view.
+		expect(await views('save', formFor(chainFirst), DEFAULT_SETTINGS)).toBe('sort:marginPct-desc');
+		expect(await views('reset', undefined, chainFirst)).toBe('sort:marginPct-desc');
+		expect(await views('reset', undefined, Settings.parse({ cycleDays: 3 }))).toBe(
+			'composite:chain.sort:marginPct-desc'
+		);
+	});
+
 	it('rejects out-of-range numbers with field errors and keeps the submitted values', async () => {
 		const ctx = { env: seeded(), cookies: new FakeCookies() };
 		const result = await act(

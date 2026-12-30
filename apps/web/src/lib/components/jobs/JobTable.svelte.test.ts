@@ -1,7 +1,7 @@
 import { render } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JobRow } from '#lib/jobs/types.js';
-import { paginate } from '#lib/paging.js';
+import { PAGE_SIZE, paginate } from '#lib/paging.js';
 import { resetPage, setPage } from '../../../test/shims/app/state';
 import JobTable from './JobTable.svelte';
 
@@ -30,6 +30,7 @@ function job(jobId: number, overrides: Partial<JobRow> = {}): JobRow {
 			manufacturedQty: 20,
 			unsoldQty: 30
 		},
+		runningOutputQty: null,
 		realizedProfit: 50,
 		expectedProfit: 80,
 		expectedNote: null,
@@ -52,9 +53,19 @@ describe('JobTable', () => {
 		const links = [...container.querySelectorAll('a[data-job-link]')];
 		expect(links.map((a) => a.getAttribute('href'))).toEqual(['/profits/jobs/1', '/profits/jobs/2']);
 		expect(links[0].querySelector('img')?.getAttribute('src')).toContain('/types/46182/bp');
+		expect(links[0].textContent).toMatch(/^\s*Titanium Chromide\s+30\s+runs/);
+		expect(links[1].textContent).toContain('Unknown formula');
 		expect(
 			rowOf(container, 1).querySelector('[data-job-facts]')?.textContent?.replace(/\s+/g, ' ').trim()
-		).toBe('30 runs · Alpha · Reactor One');
+		).toMatch(/^30 runs · Alpha · Reactor One cost [\d.]+[KMB]?$/);
+	});
+
+	it('a loss is red in the profits and in the ROI; the job is the header of its row', () => {
+		const container = renderTable([job(1), job(2, { expectedProfit: -110, realizedProfit: -110 })]);
+		const roi = (id: number) => rowOf(container, id).querySelector('[data-roi]')!;
+		expect(roi(1).className).toContain('text-gain');
+		expect(roi(2).className).toContain('text-loss');
+		expect(rowOf(container, 1).querySelector('th[scope="row"] a[data-job-link]')).not.toBeNull();
 	});
 
 	it('shows status pills, the running progress, and a mark per flag', () => {
@@ -122,6 +133,28 @@ describe('JobTable', () => {
 		expect(expected(3).querySelector('[data-estimated]')).toBeNull();
 	});
 
+	it('a running job: the output it will make and its expected profit as an estimate, no realized one', () => {
+		const container = renderTable([
+			job(1, { status: 'running', output: null, runningOutputQty: 400, realizedProfit: null })
+		]);
+		const cell = (name: string) => rowOf(container, 1).querySelector(`[data-${name}]`)!;
+		expect(cell('output').textContent).toContain('makes 400 units');
+		expect(cell('realized').querySelector('[data-isk="none"]')?.getAttribute('title')).toContain('is sold');
+		expect(cell('expected').querySelector('[data-isk]')?.getAttribute('data-isk')).toBe('80');
+		expect(cell('expected').querySelector('[data-estimated]')).not.toBeNull();
+		expect(cell('roi').textContent?.trim()).toBe('7.3%');
+	});
+
+	it('a job whose whole output later jobs used says so instead of a profit of 0', () => {
+		const output = { ...job(1).output!, soldQty: 0, usedQty: 200, manufacturedQty: 0, unsoldQty: 0 };
+		const container = renderTable([job(1, { output, realizedProfit: 0, expectedProfit: 0 }), job(2)]);
+		const cell = (id: number, name: string) => rowOf(container, id).querySelector(`[data-${name}]`)!;
+		expect(cell(1, 'expected').textContent?.trim()).toBe('used in your jobs');
+		expect(cell(1, 'realized').querySelector('[data-isk="none"]')).not.toBeNull();
+		expect(cell(1, 'roi').textContent?.trim()).toBe('–');
+		expect(cell(2, 'expected').querySelector('[data-passed-on]')).toBeNull();
+	});
+
 	it('shows the output quantity with a sold / used / used in manufacturing / unsold bar; no output is a dash', () => {
 		const container = renderTable([job(1), job(2, { status: 'running', output: null })]);
 		const output = rowOf(container, 1).querySelector('[data-output]')!;
@@ -140,10 +173,10 @@ describe('JobTable', () => {
 		expect(rowOf(container, 2).querySelector('[data-no-output]')).not.toBeNull();
 	});
 
-	it('pages by 10 with links that keep the filters', () => {
-		const rows = Array.from({ length: 23 }, (_, i) => job(i + 1));
+	it('pages the jobs with links that keep the filters', () => {
+		const rows = Array.from({ length: 2 * PAGE_SIZE + 3 }, (_, i) => job(i + 1));
 		const container = renderTable(rows, 2);
-		expect(container.querySelectorAll('tr[data-job]')).toHaveLength(10);
+		expect(container.querySelectorAll('tr[data-job]')).toHaveLength(PAGE_SIZE);
 		expect(container.querySelector('a[rel="next"]')?.getAttribute('href')).toBe(
 			'/profits/jobs?period=all&page=3'
 		);

@@ -334,6 +334,9 @@ export interface ManualFormValues {
 	note: string;
 }
 
+/** What is wrong with each rejected field of the single purchase form. */
+export type ManualFieldErrors = Partial<Record<keyof ManualFormValues, string>>;
+
 /** Result of the `add`, `check`, `import` and `remove` actions of `/profits/ledger/add`. */
 export interface ManualActionResult {
 	action: 'add' | 'check' | 'import' | 'remove';
@@ -341,6 +344,8 @@ export interface ManualActionResult {
 	error?: string;
 	/** `add` rejected: the values to show again. */
 	values?: ManualFormValues;
+	/** `add` rejected for its fields: shown under each; any other reason is the `error`. */
+	errors?: ManualFieldErrors;
 	/** `check` / `import`: the text that was read (the import form posts it again). */
 	text?: string;
 	/** `check`: what an import of `text` would add, and the lines it cannot read. */

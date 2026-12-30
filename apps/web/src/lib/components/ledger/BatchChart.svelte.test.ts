@@ -1,3 +1,4 @@
+import type { ChartProps } from '@flowbite-svelte-plugins/chart';
 import { render } from '@testing-library/svelte';
 import type { Component } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
@@ -16,17 +17,46 @@ const points: LedgerItemBatchPoint[] = [
 ];
 
 describe('BatchChart', () => {
-	it('plots the unit cost of every batch by acquired date, with the value today as a line', async () => {
+	it('plots the unit cost of every batch by acquired date and source, with the value today as a line', async () => {
 		const { container } = render(BatchChart, { points, unitValue: 110, loadChart });
 		await vi.waitFor(() => expect(container.querySelector('[data-chart-stub]')).not.toBeNull());
-		const series = JSON.parse(container.querySelector('[data-chart-stub]')!.getAttribute('data-series')!);
+		const series = JSON.parse(container.querySelector('[data-chart-stub]')!.getAttribute('data-series-all')!);
 		expect(series).toEqual([
-			[10 * DAY, 120],
-			[12 * DAY, 95.5],
-			[15 * DAY, 140]
+			{ name: 'Made by a job', data: [[15 * DAY, 140]] },
+			{
+				name: 'Bought or entered by you',
+				data: [
+					[10 * DAY, 120],
+					[12 * DAY, 95.5]
+				]
+			}
+		]);
+		// The key names the colours in use, no others.
+		expect([...container.querySelectorAll('[data-source]')].map((s) => s.textContent)).toEqual([
+			'Made by a job',
+			'Bought or entered by you'
 		]);
 		expect(container.querySelector('[data-value-line]')?.getAttribute('data-value-line')).toBe('110');
 	});
+
+	it.each([
+		[110, 150, 3],
+		[8000, 10_000, 5],
+		[57.04, 150, 3],
+		[null, 150, 3]
+	])(
+		'reaches past the dearest batch and the value today (%s) in round steps',
+		async (unitValue, max, ticks) => {
+			let options: ChartProps['options'];
+			// The chart is a plain function component here: only what it is given counts.
+			const loadChart = async () =>
+				((_: unknown, props: ChartProps) =>
+					void (options = props.options)) as unknown as Component<ChartProps>;
+			render(BatchChart, { points, unitValue, loadChart });
+			await vi.waitFor(() => expect(options).toBeDefined());
+			expect(options!.yaxis).toMatchObject({ min: 0, max, tickAmount: ticks });
+		}
+	);
 
 	it('has no value line without a price today', async () => {
 		const { container } = render(BatchChart, { points, unitValue: null, loadChart });

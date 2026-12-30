@@ -29,8 +29,8 @@ const place = (source: Locator, locationId: number, bucket: string) =>
 	source.locator(`[data-place="${locationId}"] [data-bucket="${bucket}"]`).getByRole('checkbox');
 const summaryItem = (page: Page, name: string) =>
 	page
-		.locator('[data-group] tbody tr')
-		.filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^\\s*${name}\\s*$`) }) });
+		.locator('[data-group] tr[data-type]')
+		.filter({ has: page.locator('[data-field="name"]', { hasText: new RegExp(`^${name}$`) }) });
 const notice = (page: Page) => page.locator('[data-notice]');
 const totalValue = async (page: Page) =>
 	iskTitle(await page.locator('[data-total]').locator('..').getAttribute('title'));
@@ -107,7 +107,7 @@ test('inventory: the page lists both connections with their places', async ({ pa
 	await expect(summaryItem(page, 'Silicon Diborite')).toHaveCount(1);
 	await expect(summaryItem(page, 'Cobalt')).toHaveCount(1);
 	// The formulas of the selected hangar (2), not the one in an industry job.
-	await expect(page.locator('[data-group="formulas"] tbody tr')).toContainText(['Titanium Carbide']);
+	await expect(page.locator('[data-group="formulas"] tr[data-type]')).toContainText(['Titanium Carbide']);
 });
 
 test('inventory: unticking a hangar drops its items from the summary', async ({ page }) => {
@@ -116,7 +116,7 @@ test('inventory: unticking a hangar drops its items from the summary', async ({ 
 	const before = await totalValue(page);
 
 	await place(personal(page), SEED_MARKET_ID, 'hangar').uncheck();
-	await personal(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await personal(page).getByRole('button', { name: 'Save places', exact: true }).click();
 	await expect(notice(page)).toHaveText('Selection saved.');
 	await expect(summaryItem(page, 'Silicon Diborite')).toHaveCount(0);
 	await expect(page.locator('[data-group="formulas"]')).toHaveCount(0);
@@ -129,7 +129,7 @@ test('inventory: unticking a hangar drops its items from the summary', async ({ 
 
 	// Back to the seeded selection for the tests after this one.
 	await place(personal(page), SEED_MARKET_ID, 'hangar').check();
-	await personal(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await personal(page).getByRole('button', { name: 'Save places', exact: true }).click();
 	await expect(notice(page)).toHaveText('Selection saved.');
 	await expect(summaryItem(page, 'Silicon Diborite')).toHaveCount(1);
 	expect(await totalValue(page)).toBe(before);
@@ -161,7 +161,7 @@ test('inventory: Select all and Select none round-trip', async ({ page }) => {
 
 	// Back to the seeded selection: Moon goo only.
 	await fuel.uncheck();
-	await corp.getByRole('button', { name: 'Save', exact: true }).click();
+	await corp.getByRole('button', { name: 'Save places', exact: true }).click();
 	await expect(notice(page)).toHaveText('Selection saved.');
 	await page.reload();
 	await expect(moonGoo).toBeChecked();
@@ -188,7 +188,7 @@ test('planner: My inventory starts Titanium Carbide a cycle earlier and costs le
 	await addTarget(page, TITANIUM_CARBIDE, 2);
 
 	const firstCycle = planRow(page, TITANIUM_CARBIDE);
-	const initial = page.locator('[data-metric="Initial investment"] dd');
+	const initial = page.locator('[data-metric="Initial investment"] dd').first();
 	await expect(firstCycle).toHaveAttribute('data-first-cycle', '1');
 	const withInventory = iskTitle(await initial.getAttribute('title'));
 

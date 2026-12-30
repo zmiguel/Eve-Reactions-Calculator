@@ -7,6 +7,18 @@ export type ProfileKey = 'shared' | Reactor;
 /** Form-field / error-key prefix of a profile (`shared`, `reactors.composite`, …). */
 export const profilePath = (key: ProfileKey) => (key === 'shared' ? 'shared' : `reactors.${key}`);
 
+/**
+ * A typed number; NaN for empty text and anything else. The comma is a decimal sign (`3,5`), except where it
+ * separates thousands the way the site writes them (`1,000`): read as 1 it would be a thousand times off.
+ */
+export function parseDecimal(text: string): number {
+	const typed = text.trim();
+	const number = /^[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(typed)
+		? typed.replaceAll(',', '')
+		: typed.replace(',', '.');
+	return number === '' ? NaN : Number(number);
+}
+
 /** One solar system as returned by `/api/v2/systems` and shown in the system autocomplete. */
 export interface SystemSummary {
 	id: number;
@@ -53,8 +65,8 @@ export const BASIS_OPTIONS: Option<Settings['shared']['market']['inputContractBa
 ];
 
 export const MODE_OPTIONS: Option<Settings['mode']>[] = [
-	{ value: 'shared', name: 'Same settings for every reactor' },
-	{ value: 'per_reactor', name: 'Separate settings per reactor' }
+	{ value: 'shared', name: 'Same for every reactor' },
+	{ value: 'per_reactor', name: 'Separate per reactor' }
 ];
 
 /** Chain slot allocation: settings field, detail-page toggle and change labels. */
@@ -121,7 +133,7 @@ const PROFILE_FIELD_LABELS: Record<string, string> = {
 };
 
 const GLOBAL_FIELD_LABELS: Record<string, string> = {
-	mode: 'Mode',
+	mode: 'Reactor profiles',
 	cycleDays: 'Cycle days',
 	slotAllocation: 'Chain slot allocation',
 	maxParallelLines: 'Max parallel lines',

@@ -62,6 +62,11 @@ describe('JobFilters', () => {
 		expect(container.querySelector('a[data-clear]')).not.toBeNull();
 	});
 
+	it('leaves Clear filters to the empty table when nothing matches', () => {
+		const { container } = render(JobFilters, { ...props({ sort: 'spent' }), none: true });
+		expect(container.querySelector('a[data-clear]')).toBeNull();
+	});
+
 	it('applies itself on change with JS (no Filter button), dropping defaults and the page', async () => {
 		const { container } = render(JobFilters, props({ sort: 'spent' }));
 		expect(container.querySelector('[data-filter-submit]')).toBeNull();

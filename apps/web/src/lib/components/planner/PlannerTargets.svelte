@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { REACTORS, type PlanTarget, type Reaction, type Reactor } from '@reactions/engine';
-	import type { Snippet } from 'svelte';
+	import type { PlanTarget, Reaction, Reactor } from '@reactions/engine';
+	import { ChevronDownOutline, CloseOutline } from 'flowbite-svelte-icons';
+	import { tick, type Snippet } from 'svelte';
 	import { formatNumber } from '#lib/format.js';
-	import { parseQuantity } from '#lib/planner/parsePaste.js';
 	import type { TargetFootprint } from '#lib/planner/plan.js';
 	import { MAX_LINES, MAX_QUANTITY } from '#lib/planner/state.js';
 	import { REACTOR_LABEL, REACTOR_TIERS } from '#lib/site.js';
+	import NumberField from './NumberField.svelte';
 	import OrderHelper from './OrderHelper.svelte';
 
 	type ReactionOption = Pick<Reaction, 'blueprintTypeId' | 'name' | 'reactor' | 'tier'>;
@@ -15,31 +16,28 @@
 		reactions: ReactionOption[];
 		/** Slots a target needs on its own. */
 		footprint?: (target: PlanTarget) => TargetFootprint;
-		/** Extra controls next to "Add target". */
+		/** The auto-fill button and what it has to say. */
 		actions?: Snippet;
+		/** The saved plan is not read yet: no word about missing targets. */
+		loading?: boolean;
 	}
 
-	let { targets = $bindable(), reactions, footprint, actions }: Props = $props();
+	let { targets = $bindable(), reactions, footprint, actions, loading = false }: Props = $props();
 
+	const reactorOrder: Reactor[] = ['composite', 'biochemical', 'hybrid'];
 	const groups = $derived(
-		Object.fromEntries(
-			REACTORS.map((reactor) => [
-				reactor,
-				REACTOR_TIERS[reactor]
-					.map(({ tier, title }) => ({
-						title,
-						options: reactions
-							.filter((r) => r.reactor === reactor && r.tier === tier)
-							.sort((a, b) => a.name.localeCompare(b.name))
-					}))
-					.filter((g) => g.options.length > 0)
-			])
-		) as Record<Reactor, { title: string; options: ReactionOption[] }[]>
+		reactorOrder
+			.flatMap((reactor) =>
+				REACTOR_TIERS[reactor].map(({ tier, title }) => ({
+					title: tier === reactor ? title : `${REACTOR_LABEL[reactor]}: ${title}`,
+					options: reactions
+						.filter((r) => r.reactor === reactor && r.tier === tier)
+						.sort((a, b) => a.name.localeCompare(b.name))
+				}))
+			)
+			.filter((g) => g.options.length > 0)
 	);
 	const byId = $derived(new Map(reactions.map((r) => [r.blueprintTypeId, r])));
-	const reactorOrder: Reactor[] = ['composite', 'biochemical', 'hybrid'];
-
-	const firstOf = (reactor: Reactor) => groups[reactor][0]?.options[0]?.blueprintTypeId;
 
 	/** The visitor's targets first, then auto-fill's (each group in its order). */
 	const userFirst = (list: PlanTarget[]) => [...list.filter((t) => !t.auto), ...list.filter((t) => t.auto)];
@@ -48,39 +46,43 @@
 
 	/** A change to an auto-fill target makes it the visitor's own (it moves to their list). */
 	function update(index: number, patch: Partial<PlanTarget>) {
-		targets = userFirst(
-			targets.map((t, i) => {
-				if (i !== index) return t;
-				if (!Object.entries(patch).some(([key, value]) => t[key as keyof PlanTarget] !== value)) return t;
-				const { auto: _auto, ...own } = { ...t, ...patch };
-				return own;
-			})
-		);
+		const target = targets[index];
+		if (!Object.entries(patch).some(([key, value]) => target[key as keyof PlanTarget] !== value)) return;
+		const { auto, ...own } = { ...target, ...patch };
+		// An own target stays the same object: its row is keyed by it and keeps its open order helper.
+		const next = auto ? own : Object.assign(target, patch);
+		targets = userFirst(targets.map((t, i) => (i === index ? next : t)));
 	}
 
-	function add() {
-		const id = firstOf('composite') ?? reactions[0]?.blueprintTypeId;
+	let root: HTMLDivElement | undefined = $state();
+	let list: HTMLUListElement | undefined = $state();
+	let addButton: HTMLButtonElement | undefined = $state();
+
+	async function add() {
+		const id = groups[0]?.options[0]?.blueprintTypeId;
 		if (id !== undefined) targets = userFirst([...targets, { blueprintTypeId: id, lines: 1 }]);
+		// The new row may be out of view below a long list.
+		await tick();
+		list?.querySelector<HTMLElement>('li:last-child select')?.focus();
 	}
 
-	function clearAuto() {
+	async function clearAuto() {
 		targets = targets.filter((t) => !t.auto);
+		// The button goes away: the keyboard focus moves to "Auto-fill best" above it.
+		await tick();
+		root?.querySelector<HTMLElement>('[data-autofill] button')?.focus();
+	}
+
+	/** The button goes away with its row: the keyboard focus moves to the next row's. */
+	async function removeTarget(index: number, button: HTMLButtonElement) {
+		const buttons = () => [...(root?.querySelectorAll<HTMLButtonElement>('[data-remove]') ?? [])];
+		const at = buttons().indexOf(button);
+		targets = targets.filter((_, i) => i !== index);
+		await tick();
+		(buttons()[at] ?? addButton)?.focus();
 	}
 
 	const uid = $props.id();
-
-	function setLines(index: number, input: HTMLInputElement) {
-		const lines = Math.min(MAX_LINES, Math.max(1, Math.floor(input.valueAsNumber) || 1));
-		update(index, { lines });
-		input.value = String(lines);
-	}
-
-	function setQuantity(index: number, input: HTMLInputElement) {
-		const parsed = parseQuantity(input.value);
-		const quantity = parsed && parsed > 0 ? Math.min(MAX_QUANTITY, parsed) : targets[index].quantity;
-		update(index, { quantity });
-		input.value = formatNumber(quantity);
-	}
 
 	/** Quantity mode starts from what the current lines make per cycle. */
 	function toQuantity(index: number) {
@@ -88,200 +90,230 @@
 		const perLine = footprint?.(t).unitsPerLine ?? 0;
 		update(index, { quantity: Math.max(1, perLine * t.lines) });
 	}
-
-	const field =
-		'h-8 rounded-md border border-gray-300 bg-gray-50 px-2 py-1 text-sm text-gray-900 tabular-nums focus:border-primary-500 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200';
-	const button =
-		'inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
-	const segment = (active: boolean) =>
-		active
-			? 'bg-primary-600 text-white'
-			: 'bg-white text-gray-700 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
 </script>
 
-{#snippet row(target: PlanTarget, i: number)}
-	{const reaction = $derived(byId.get(target.blueprintTypeId))}
-	{const reactor = $derived(reaction?.reactor ?? 'composite')}
-	{const size = $derived(footprint?.(target))}
+<!-- Product, amount, slots: one line where the panel is wide enough (touch needs more), else the amount on a second one. -->
+{#snippet controls(target: PlanTarget, i: number)}
 	{const byQuantity = $derived(target.quantity !== undefined)}
-	<li
-		class="space-y-1 rounded-md border border-gray-200 p-1.5 dark:border-gray-600"
-		data-target-row={i}
-		data-auto={target.auto ? '' : undefined}
+	<div
+		class="grid grid-cols-[auto_minmax(0,7rem)_1fr_auto] items-center gap-1 pointer-fine:@min-[23rem]:grid-cols-[minmax(0,1fr)_auto_5.75rem_auto_auto] pointer-coarse:gap-1.5 pointer-coarse:@min-[32rem]:grid-cols-[minmax(0,1fr)_auto_7.5rem_auto_auto] [&_.field-note]:start-auto! [&_.field-note]:end-0!"
 	>
-		{#if target.auto}
-			<p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-gray-600 dark:text-gray-300">
-				<span
-					class="rounded bg-primary-100 px-1.5 py-0.5 font-medium text-primary-800 dark:bg-primary-900 dark:text-primary-300"
-				>
-					Auto-fill
-				</span>
-				{#if byQuantity}
-					<span data-field="autoAmount">
-						<strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100">
-							+{formatNumber(target.quantity)} / cycle
-						</strong>
-						of {reaction?.name ?? 'the product'}, filling the slot time left in its slots
-					</span>
-				{:else}
-					<span data-field="autoAmount">
-						<strong class="font-semibold text-gray-900 tabular-nums dark:text-gray-100">
-							+{target.lines}
-							{target.lines === 1 ? 'line' : 'lines'}
-						</strong>
-						of {reaction?.name ?? 'the product'} in empty slots
-					</span>
-				{/if}
-			</p>
-		{/if}
-		<div class="flex items-center gap-1">
-			<select
-				class="{field} w-[6.5rem] shrink-0 pr-7"
-				aria-label="Reactor of target {i + 1}"
-				value={reactor}
-				onchange={(e) => {
-					const id = firstOf(e.currentTarget.value as Reactor);
-					if (id !== undefined) update(i, { blueprintTypeId: id });
-				}}
-			>
-				{#each reactorOrder as r (r)}
-					<option value={r}>{REACTOR_LABEL[r]}</option>
-				{/each}
-			</select>
-			<select
-				class="{field} min-w-0 flex-1 pr-7"
-				aria-label="Product of target {i + 1}"
-				value={target.blueprintTypeId}
-				onchange={(e) => update(i, { blueprintTypeId: Number(e.currentTarget.value) })}
-			>
-				{#each groups[reactor] as group (group.title)}
-					<optgroup label={group.title}>
-						{#each group.options as option (option.blueprintTypeId)}
-							<option value={option.blueprintTypeId}>{option.name}</option>
-						{/each}
-					</optgroup>
-				{/each}
-			</select>
+		<select
+			class="field pointer-fine:@max-[23rem]:col-span-full pointer-coarse:@max-[32rem]:col-span-full"
+			aria-label="Product of target {i + 1}"
+			title={byId.get(target.blueprintTypeId)?.name}
+			translate="no"
+			value={target.blueprintTypeId}
+			onchange={(e) => update(i, { blueprintTypeId: Number(e.currentTarget.value) })}
+		>
+			{#each groups as group (group.title)}
+				<optgroup label={group.title}>
+					{#each group.options as option (option.blueprintTypeId)}
+						<option value={option.blueprintTypeId}>{option.name}</option>
+					{/each}
+				</optgroup>
+			{/each}
+		</select>
+		<span
+			class="seg @max-[17rem]:*:px-2! pointer-fine:*:px-1!"
+			role="group"
+			aria-label="Amount of target {i + 1}"
+		>
+			<button type="button" aria-pressed={!byQuantity} onclick={() => update(i, { quantity: undefined })}>
+				Lines
+			</button>
 			<button
 				type="button"
-				class="shrink-0 rounded p-1 text-gray-500 hover:bg-gray-100 hover:text-red-600 dark:text-gray-400 dark:hover:bg-gray-600 dark:hover:text-red-400"
-				aria-label="Remove {target.auto ? 'auto-fill ' : ''}{reaction?.name ?? 'target'}"
-				title="Remove"
-				onclick={() => (targets = targets.filter((_, j) => j !== i))}
+				aria-pressed={byQuantity}
+				aria-label="Qty / cycle"
+				title="Units per cycle"
+				onclick={() => !byQuantity && toQuantity(i)}
 			>
-				<svg viewBox="0 0 20 20" class="h-4 w-4" fill="currentColor" aria-hidden="true">
-					<path
-						d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
-					/>
-				</svg>
+				Qty
 			</button>
-		</div>
-		<div class="flex flex-wrap items-center gap-1.5">
-			<span
-				class="inline-flex shrink-0 overflow-hidden rounded-md border border-gray-200 text-xs font-medium dark:border-gray-600"
-				role="group"
-				aria-label="Amount of target {i + 1}"
-			>
-				<button
-					type="button"
-					class="px-2 py-1 {segment(!byQuantity)}"
-					aria-pressed={!byQuantity}
-					onclick={() => update(i, { quantity: undefined })}
-				>
-					Lines
-				</button>
-				<button
-					type="button"
-					class="border-l border-gray-200 px-2 py-1 dark:border-gray-600 {segment(byQuantity)}"
-					aria-pressed={byQuantity}
-					title="Units per cycle"
-					onclick={() => !byQuantity && toQuantity(i)}
-				>
-					Qty / cycle
-				</button>
-			</span>
-			{#if byQuantity}
-				<input
-					type="text"
-					inputmode="numeric"
-					class="{field} w-32"
-					aria-label="Quantity per cycle of target {i + 1}"
-					value={formatNumber(target.quantity)}
-					onchange={(e) => setQuantity(i, e.currentTarget)}
-				/>
-			{:else}
-				<input
-					type="number"
-					min="1"
-					max={MAX_LINES}
-					step="1"
-					class="{field} w-16"
-					aria-label="Lines of target {i + 1}"
-					value={target.lines}
-					onchange={(e) => setLines(i, e.currentTarget)}
-				/>
-			{/if}
-			{#if target.auto && byQuantity}
-				<!-- A top-up runs in slots the plan already uses: its standalone footprint would read as extra slots. -->
-				<span class="ms-auto text-xs whitespace-nowrap text-gray-600 dark:text-gray-300" data-field="slots">
-					in its existing slots
-				</span>
-			{:else if size}
-				<span
-					class="ms-auto text-xs whitespace-nowrap text-gray-600 tabular-nums dark:text-gray-300"
-					title="Slots this target needs on its own, intermediates included"
-					data-field="slots"
-				>
-					<span class="text-sm font-semibold text-gray-900 dark:text-gray-100">{size.total}</span>
-					{size.total === 1 ? 'slot' : 'slots'}{byQuantity
-						? ` · ${size.finalSlots} final`
-						: target.lines > 1
-							? ` · ${size.perLine}/line`
-							: ''}
-				</span>
-			{/if}
-		</div>
-		{#if byQuantity && !target.auto}
-			<OrderHelper label="target {i + 1}" onapply={(quantity) => update(i, { quantity })} />
+		</span>
+		{#if byQuantity}
+			<NumberField
+				kind="quantity"
+				class="@max-[17rem]:px-1.5!"
+				title={formatNumber(target.quantity!)}
+				aria-label="Quantity per cycle of target {i + 1}"
+				value={target.quantity!}
+				min={1}
+				max={MAX_QUANTITY}
+				onvalue={(quantity) => update(i, { quantity })}
+			/>
+		{:else}
+			<NumberField
+				aria-label="Lines of target {i + 1}"
+				value={target.lines}
+				min={1}
+				max={MAX_LINES}
+				unit="lines"
+				lazy={target.auto}
+				onvalue={(lines) => update(i, { lines })}
+			/>
 		{/if}
-	</li>
+		{#if !target.auto}
+			{@render slots(target)}
+			{@render remove(target, i)}
+		{/if}
+	</div>
 {/snippet}
 
-<div class="space-y-2" data-targets>
-	{#if userRows.length > 0}
-		<ul class="space-y-1.5" aria-label="Targets">
-			{#each userRows as { target, i } (i)}
-				{@render row(target, i)}
-			{/each}
-		</ul>
-	{:else if autoRows.length === 0}
-		<p class="text-sm text-gray-500 dark:text-gray-400">
-			No targets yet: add the products you want to sell, or let auto-fill pick the most profitable ones.
-		</p>
+<!-- The number under the "Slots" heading; what it is made of shows on hover. -->
+{#snippet slots(target: PlanTarget)}
+	{const size = $derived(footprint?.(target))}
+	{#if size}
+		{const parts = $derived(
+			// Lines share the slots of their intermediates: a figure per line shows only when it adds up.
+			target.quantity !== undefined
+				? ` · ${formatNumber(size.finalSlots)} final`
+				: target.lines > 1 && size.perLine * target.lines === size.total
+					? ` · ${size.perLine}/line`
+					: ''
+		)}
+		{const unit = $derived(size.total === 1 ? 'slot' : 'slots')}
+		<span
+			class="ms-auto min-w-5 text-end text-xs whitespace-nowrap text-muted tabular-nums"
+			title="{formatNumber(
+				size.total
+			)} {unit}{parts}: what this target needs on its own, intermediates included"
+			translate="no"
+			data-field="slots"
+		>
+			<span class="text-[0.8125rem] font-semibold text-ink">{formatNumber(size.total)}</span>
+			<span
+				class="@max-[17rem]:sr-only pointer-fine:@min-[23rem]:sr-only pointer-coarse:@min-[32rem]:sr-only"
+			>
+				{unit}
+			</span><span class="sr-only">
+				{parts}
+			</span>
+		</span>
 	{/if}
-	{#if autoRows.length > 0}
-		<section class="space-y-1.5" aria-labelledby="{uid}-auto" data-auto-targets>
-			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h3 id="{uid}-auto" class="text-sm font-semibold text-gray-900 dark:text-white">
-					Added by auto-fill
-				</h3>
-				<button type="button" class={button} onclick={clearAuto}>Clear auto-fill</button>
-			</div>
-			<p class="text-xs text-gray-500 dark:text-gray-400">
-				These fill the remaining slots and slot time. The next auto-fill run replaces them; change one to keep
-				it as your own target.
-			</p>
-			<ul class="space-y-1.5" aria-label="Auto-fill targets">
-				{#each autoRows as { target, i } (i)}
-					{@render row(target, i)}
-				{/each}
-			</ul>
-		</section>
-	{/if}
-	<div class="flex flex-wrap items-center gap-2">
-		<button type="button" class={button} onclick={add} data-rybbit-event="planner_add_target">
+{/snippet}
+
+{#snippet remove(target: PlanTarget, i: number)}
+	<button
+		type="button"
+		class="btn btn-plain btn-sm -me-1.5 px-1! text-muted hover:text-loss pointer-coarse:min-h-11 pointer-coarse:px-3.5!"
+		aria-label="Remove {target.auto ? 'auto-fill ' : ''}{byId.get(target.blueprintTypeId)?.name ?? 'target'}"
+		title="Remove"
+		onclick={(e) => removeTarget(i, e.currentTarget)}
+		data-remove
+	>
+		<CloseOutline class="h-4 w-4" aria-hidden="true" />
+	</button>
+{/snippet}
+
+<div class="@container space-y-1.5" bind:this={root} data-targets>
+	<!-- Auto-fill stands above everything it changes, so its button stays under the pointer. -->
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+		<h2 class="title-3">Targets</h2>
+		<button
+			type="button"
+			class="btn me-auto px-2.5! pointer-coarse:min-h-11"
+			bind:this={addButton}
+			onclick={add}
+			data-rybbit-event="planner_add_target"
+		>
 			+ Add target
 		</button>
 		{@render actions?.()}
 	</div>
+	{#if targets.length > 0}
+		<p
+			class="flex justify-between pe-6 text-[0.6875rem] leading-4 text-muted pointer-fine:@max-[23rem]:hidden pointer-coarse:@min-[17rem]:@max-[32rem]:hidden"
+		>
+			<span>Product</span>
+			<span title="Slots each target needs on its own, intermediates included">Slots</span>
+		</p>
+	{/if}
+	{#if userRows.length > 0}
+		<ul class="divide-y divide-line" aria-label="Targets" bind:this={list}>
+			{#each userRows as { target, i } (target)}
+				<li
+					class="py-1 first:pt-0 pointer-fine:@max-[23rem]:py-2 pointer-coarse:@max-[32rem]:py-2"
+					data-target-row={i}
+				>
+					{@render controls(target, i)}
+				</li>
+			{/each}
+		</ul>
+		<OrderHelper
+			targets={userRows.map(({ target }) => ({
+				target,
+				name: byId.get(target.blueprintTypeId)?.name ?? ''
+			}))}
+			onapply={(target, quantity) =>
+				update(targets.indexOf(target), { quantity: Math.min(MAX_QUANTITY, quantity) })}
+		/>
+	{/if}
+	{#if targets.length === 0 && !loading}
+		<p class="text-sm text-muted">
+			No targets yet: add the products you want to sell, or let auto-fill pick the most profitable ones.
+		</p>
+	{/if}
+	{#if autoRows.length > 0}
+		<section class="pt-1" aria-labelledby="{uid}-auto" data-auto-targets>
+			<div class="flex flex-wrap items-center justify-between gap-x-2">
+				<h3 id="{uid}-auto" class="text-[0.8125rem] font-medium text-accent">Added by auto-fill</h3>
+				<button
+					type="button"
+					class="btn btn-plain btn-sm -me-2.5 pointer-coarse:min-h-11"
+					onclick={clearAuto}
+				>
+					Clear auto-fill
+				</button>
+			</div>
+			<ul class="divide-y divide-line" aria-label="Auto-fill targets">
+				<!-- By target, not by index: an opened row stays the open one when another leaves the list. -->
+				{#each autoRows as { target, i } (target)}
+					{const name = $derived(byId.get(target.blueprintTypeId)?.name ?? 'the product')}
+					<!-- What it adds; opened, the controls that make it the visitor's own target. -->
+					<li class="flex items-start gap-1.5 py-0.5" data-target-row={i} data-auto>
+						<details class="group min-w-0 flex-1">
+							<summary
+								class="flex min-h-6 cursor-pointer list-none items-center gap-1.5 text-[0.8125rem] pointer-coarse:min-h-11 pointer-coarse:text-sm [&::-webkit-details-marker]:hidden"
+							>
+								<ChevronDownOutline
+									class="-mx-0.5 h-3.5 w-3.5 shrink-0 -rotate-90 text-muted group-open:rotate-0"
+									aria-hidden="true"
+								/>
+								<span
+									class="min-w-0 @min-[23rem]:truncate"
+									title={name}
+									translate="no"
+									data-field="autoAmount"
+								>
+									<strong class="font-semibold text-ink tabular-nums">
+										{target.quantity === undefined
+											? `+${formatNumber(target.lines)} ${target.lines === 1 ? 'line' : 'lines'}`
+											: `+${formatNumber(target.quantity)} / cycle`}
+									</strong>
+									of {name}
+								</span>
+								{#if target.quantity === undefined}
+									{@render slots(target)}
+								{:else}
+									<!-- A top-up runs in slots the plan already uses: its own footprint would read as extra slots. -->
+									<span
+										class="ms-auto text-xs whitespace-nowrap text-muted"
+										title="Runs in the time left in slots the plan already uses"
+										data-field="slots"
+									>
+										idle time
+									</span>
+								{/if}
+							</summary>
+							<div class="py-1.5">{@render controls(target, i)}</div>
+						</details>
+						{@render remove(target, i)}
+					</li>
+				{/each}
+			</ul>
+			<p class="text-xs text-muted">The next run replaces these; change one to keep it.</p>
+		</section>
+	{/if}
 </div>

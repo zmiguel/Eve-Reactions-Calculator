@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { ChartProps } from '@flowbite-svelte-plugins/chart';
-	import { onMount, type Component } from 'svelte';
-	import { CHART_ANIMATIONS, containTooltips } from '#lib/charts.js';
+	import { onMount, tick, type Component } from 'svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { CHART_ANIMATIONS, chartColors, containTooltips } from '#lib/charts.js';
 	import { formatIsk, formatIskAxis, formatIskFull, formatNumber } from '#lib/format.js';
 	import type { SeriesPoint, VolumePoint } from '#lib/server/series.js';
 	import { isDark } from '#lib/theme.svelte.js';
@@ -24,23 +25,24 @@
 	}: Props = $props();
 
 	type Metric = 'profitPerSlotDay' | 'outputValue' | 'inputCost';
-	const metrics: { key: Metric; title: string; color: string }[] = [
-		{ key: 'profitPerSlotDay', title: 'Profit / slot / day', color: '#16a34a' },
-		{ key: 'outputValue', title: 'Output value', color: '#2563eb' },
-		{ key: 'inputCost', title: 'Input cost', color: '#ea580c' }
+	type Colour = 'gain' | 'loss' | 'orange' | 'input' | 'violet';
+	const metrics: { key: Metric; title: string; color: Colour }[] = [
+		{ key: 'profitPerSlotDay', title: 'Profit / slot / day', color: 'gain' },
+		{ key: 'outputValue', title: 'Output value', color: 'orange' },
+		{ key: 'inputCost', title: 'Input cost', color: 'input' }
 	];
 
 	interface Panel {
 		key: string;
 		title: string;
-		color: string;
+		color: Colour;
 		dates: string[];
 		values: (number | null)[];
 		axis: (v: number) => string;
 		full: (v: number) => string;
 	}
 
-	const approximateDays = $derived(series.filter((p) => p.approximate).length);
+	const approximateDates = $derived(new Set(series.filter((p) => p.approximate).map((p) => p.date)));
 
 	const volumeByDate = $derived(new Map(volumes.map((p) => [p.date, p.volume])));
 
@@ -59,7 +61,7 @@
 					{
 						key: 'volume',
 						title: `Traded per day, ${regionName}`,
-						color: '#7c3aed',
+						color: 'violet' as const,
 						dates: volumes.map((p) => p.date),
 						values: volumes.map((p) => p.volume),
 						axis: formatIskAxis,
@@ -74,50 +76,133 @@
 	// Follows the theme toggle: the charts recolour without a reload.
 	const dark = $derived(isDark());
 
-	onMount(() => {
-		loadChart().then((c) => (Chart = c));
+	/** Only the first draw grows in: a theme toggle recreates the charts. */
+	let animate = !prefersReducedMotion.current;
+
+	onMount(async () => {
+		Chart = await loadChart();
+		await tick();
+		animate = false;
 	});
 
+	/** Profits on some days and losses on others. */
+	const mixed = (panel: Panel) =>
+		panel.key === 'profitPerSlotDay' && panel.values.some((v) => v! > 0) && panel.values.some((v) => v! < 0);
+
+	/**
+	 * ApexCharts fits the two colours of such a line to every unbroken piece of it, so with days missing a
+	 * profit is painted red. Measured on the plot instead, the colour changes at zero in every piece.
+	 */
+	function changeColourAtZero({ el }: { el: Element }, { globals }: { globals: Record<string, never> }) {
+		const { gridHeight, minY, maxY } = globals as Record<string, number>;
+		for (const gradient of el.querySelectorAll('linearGradient')) {
+			for (const [name, value] of Object.entries({ x1: 0, y1: 0, x2: 0, y2: gridHeight }))
+				gradient.setAttribute(name, String(value));
+			gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+			for (const stop of gradient.querySelectorAll('stop'))
+				stop.setAttribute('offset', String(maxY / (maxY - minY)));
+		}
+	}
+
 	function options(panel: Panel): ChartProps['options'] {
-		const text = dark ? '#9ca3af' : '#4b5563';
+		const c = chartColors(dark);
+		const values = panel.values.filter((v) => v !== null);
+		const loss = panel.key === 'profitPerSlotDay' && values.some((v) => v < 0);
+		const line = c[loss && !mixed(panel) ? 'loss' : panel.color];
+		const tone = (v: number | null) => (v === null ? 'transparent' : v < 0 ? c.loss : line);
+		const dot = mixed(panel) ? ['var(--dot)'] : undefined;
+		const long = Date.parse(panel.dates.at(-1)!) - Date.parse(panel.dates[0]) > 120 * 86_400_000;
+		// Traded units are counts per day: columns. The ISK values are levels: a line.
+		const type = panel.key === 'volume' ? 'bar' : mixed(panel) ? 'line' : 'area';
 		return {
 			chart: {
-				type: 'area',
+				type,
 				height: 220,
 				fontFamily: 'inherit',
 				background: 'transparent',
 				toolbar: { show: false },
 				zoom: { enabled: false },
-				animations: CHART_ANIMATIONS
+				animations: { ...CHART_ANIMATIONS, enabled: animate },
+				events: mixed(panel)
+					? {
+							mounted: changeColourAtZero,
+							updated: changeColourAtZero,
+							// The dot under the pointer takes the colour of its day.
+							mouseMove: (
+								_: MouseEvent,
+								{ el }: { el: HTMLElement },
+								{ dataPointIndex }: { dataPointIndex: number }
+							) => el.style.setProperty('--dot', tone(panel.values[dataPointIndex]))
+						}
+					: {}
 			},
 			theme: { mode: dark ? 'dark' : 'light' },
-			colors: [panel.color],
-			series: [{ name: panel.title, data: panel.values }],
+			colors: [line],
+			// Losses are red, as everywhere: the whole line, or its part below zero when there are gains too.
+			plotOptions: mixed(panel)
+				? { line: { colors: { threshold: 0, colorAboveThreshold: c.gain, colorBelowThreshold: c.loss } } }
+				: {},
+			annotations: {
+				yaxis: mixed(panel)
+					? [{ y: 0, y2: 10 * Math.min(...values), borderColor: c.loss, fillColor: c.loss, opacity: 0.12 }]
+					: []
+			},
+			series: [
+				{
+					name: panel.title,
+					// A lone day between missing ones is a dot, which takes the colour of its own point only.
+					data: panel.values.map((y, i) => ({
+						x: panel.dates[i],
+						y,
+						fillColor: tone(y),
+						strokeColor: tone(y)
+					}))
+				}
+			],
+			markers: { colors: dot },
 			dataLabels: { enabled: false },
-			stroke: { curve: 'smooth', width: 2 },
-			fill: { type: 'gradient', gradient: { opacityFrom: 0.4, opacityTo: 0 } },
-			grid: { borderColor: dark ? '#374151' : '#e5e7eb', strokeDashArray: 4 },
+			// Straight segments: a smoothed line would show values between the days that never were.
+			stroke: { curve: 'straight', width: type === 'bar' ? 0 : 2 },
+			fill:
+				type !== 'area'
+					? { type: 'solid', opacity: 1 }
+					: { type: 'gradient', gradient: { opacityFrom: 0.25, opacityTo: 0 } },
+			grid: { borderColor: c.grid },
 			xaxis: {
 				// A datetime axis picks readable ticks for any range (category labels overlap on narrow charts).
 				type: 'datetime',
-				categories: panel.dates,
-				labels: { style: { colors: text }, datetimeUTC: true, format: 'dd MMM' },
+				axisBorder: { color: c.grid },
+				axisTicks: { show: false },
+				labels: {
+					style: { colors: c.text },
+					datetimeUTC: true,
+					// The range "All" is longer than a year; in 90 days the start of a month is a day among others.
+					datetimeFormatter: { year: 'yyyy', month: long ? "MMM 'yy" : 'd MMM', day: 'd MMM' }
+				},
 				tooltip: { enabled: false }
 			},
-			yaxis: { labels: { style: { colors: text }, formatter: panel.axis } },
+			yaxis: { labels: { style: { colors: c.text }, formatter: panel.axis } },
 			tooltip: {
 				theme: dark ? 'dark' : 'light',
+				// Anywhere above a day, not only on its bar.
+				shared: true,
+				intersect: false,
 				x: {
-					formatter: (_: number, o?: { dataPointIndex: number }) => panel.dates[o?.dataPointIndex ?? -1] ?? ''
+					formatter: (_: number, o?: { dataPointIndex: number }) => {
+						const date = panel.dates[o?.dataPointIndex ?? -1] ?? '';
+						return approximateDates.has(date) && panel.key !== 'volume' ? `${date} ≈` : date;
+					}
 				},
-				y: { formatter: panel.full }
+				// The panel's title names the value.
+				y: { title: { formatter: () => '' }, formatter: panel.full },
+				marker: { fillColors: dot }
 			}
 		};
 	}
 </script>
 
 {#if series.length === 0 && volumes.length === 0}
-	<p class="text-sm text-gray-500 dark:text-gray-400" data-empty>
+	<p class="text-sm text-muted" data-empty>
 		No price history for this period yet. Daily history builds up as prices are collected.
 	</p>
 {:else}
@@ -126,60 +211,63 @@
 		{@attach containTooltips}
 	>
 		{#each panels as panel (panel.key)}
-			<figure class="rounded-lg bg-white p-3 dark:bg-gray-700" data-chart={panel.key}>
-				<figcaption class="text-sm font-semibold text-gray-800 dark:text-gray-200">{panel.title}</figcaption>
+			<figure class="card p-4 pb-1" data-chart={panel.key}>
+				<figcaption class="title-3">{panel.title}</figcaption>
 				{#if panel.values.every((v) => v === null)}
 					<!-- ApexCharts cannot scale an axis without values. -->
-					<p
-						class="flex h-[220px] items-center justify-center text-sm text-gray-500 dark:text-gray-400"
-						data-no-values
-					>
+					<p class="flex h-[220px] items-center justify-center text-sm text-muted" data-no-values>
 						No values for this period.
 					</p>
 				{:else if Chart}
 					<!-- Recreated on a theme toggle: a live chart switching theme mode takes ApexCharts' own colours. -->
-					{#key dark}<Chart options={options(panel)} />{/key}
+					<!-- And when the line changes its kind, which a live chart cannot. -->
+					{#key `${dark} ${mixed(panel)}`}<Chart options={options(panel)} />{/key}
 				{:else}
 					<div class="h-[220px]" aria-hidden="true"></div>
 				{/if}
 			</figure>
 		{/each}
 	</div>
-	{#if approximateDays > 0}
-		<p class="mt-2 text-xs text-gray-500 dark:text-gray-400" data-approximate>
-			{approximateDays} of {series.length} days (≈ in the table) use the region's average daily trade price where
-			no hub prices were collected, for buying and selling alike.
+	{#if approximateDates.size > 0}
+		<p class="mt-2 text-xs text-muted" data-approximate>
+			<span translate="no">{approximateDates.size}</span> of
+			<span translate="no">{series.length}</span> days (≈ in the tooltip and the table) use the region's average
+			daily trade price where no hub prices were collected, for buying and selling alike.
 		</p>
 	{/if}
 	{#if series.length > 0}
 		<details class="mt-2 text-sm">
-			<summary class="cursor-pointer text-gray-600 dark:text-gray-400">
-				Data table ({series.length} days)
+			<summary class="w-fit cursor-pointer py-1 pointer-coarse:py-3 text-muted hover:text-ink">
+				Data table (<span translate="no">{series.length}</span> days)
 			</summary>
-			<div class="mt-2 overflow-x-auto">
-				<table class="w-full text-left text-gray-700 dark:text-gray-300">
-					<thead class="text-xs text-gray-500 uppercase dark:text-gray-400">
+			<div class="card mt-2 max-w-4xl overflow-x-auto">
+				<table class="data-table">
+					<thead>
 						<tr>
-							<th class="px-3 py-1">Date</th>
+							<th scope="col">Date</th>
 							{#each metrics as metric (metric.key)}
-								<th class="px-3 py-1 text-right">{metric.title}</th>
+								<th scope="col" class="num">{metric.title}</th>
 							{/each}
 							{#if volumes.length > 0}
-								<th class="px-3 py-1 text-right">Traded</th>
+								<th scope="col" class="num">Traded</th>
 							{/if}
 						</tr>
 					</thead>
-					<tbody>
+					<tbody translate="no">
 						{#each series as point (point.date)}
-							<tr class="border-t border-gray-200 dark:border-gray-700" data-series-row={point.date}>
-								<td class="px-3 py-1" title={point.approximate ? 'Region average prices' : undefined}>
+							<tr data-series-row={point.date}>
+								<th
+									scope="row"
+									class="whitespace-nowrap"
+									title={point.approximate ? 'Region average prices' : undefined}
+								>
 									{point.date}{point.approximate ? ' ≈' : ''}
-								</td>
+								</th>
 								{#each metrics as metric (metric.key)}
-									<td class="px-3 py-1 text-right tabular-nums">{formatIsk(point[metric.key])}</td>
+									<td class="num">{formatIsk(point[metric.key])}</td>
 								{/each}
 								{#if volumes.length > 0}
-									<td class="px-3 py-1 text-right tabular-nums" data-field="volume">
+									<td class="num" data-field="volume">
 										{formatNumber(volumeByDate.get(point.date) ?? null)}
 									</td>
 								{/if}

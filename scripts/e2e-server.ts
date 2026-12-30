@@ -25,7 +25,7 @@ import {
 const TITANIUM_CARBIDE_FORMULA = 46204;
 const TITANIUM_CARBIDE = 16671;
 /** Running Titanium Carbide jobs the e2e state adds to the seed's three finished ones. */
-export const E2E_RUNNING_JOBS = 8;
+export const E2E_RUNNING_JOBS = 25;
 
 /**
  * Running reaction jobs of the seed pilot, e2e only: with the seeded finished jobs they fill more than one

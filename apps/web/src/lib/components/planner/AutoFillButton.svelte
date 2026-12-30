@@ -1,14 +1,14 @@
 <script lang="ts">
+	import { CheckOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 	import { tick } from 'svelte';
 	import { FILL_SCOPES, FILL_SCOPE_IDS, type FillScope } from '#lib/planner/plan.js';
 
 	interface Props {
 		scope: FillScope;
-		disabled?: boolean;
 		onfill: () => void;
 	}
 
-	let { scope = $bindable(), disabled = false, onfill }: Props = $props();
+	let { scope = $bindable(), onfill }: Props = $props();
 
 	const menuId = $props.id();
 	let open = $state(false);
@@ -68,11 +68,10 @@
 	}}
 />
 
-<div class="relative inline-flex" bind:this={root} data-autofill>
+<div class="relative flex min-w-0 flex-1 basis-52" bind:this={root} data-autofill>
 	<button
 		type="button"
-		class="bg-primary-600 hover:bg-primary-700 rounded-l-md px-2.5 py-1 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
-		{disabled}
+		class="btn btn-primary flex-auto rounded-e-none px-3!"
 		title="Add lines of the most profitable reactions ({FILL_SCOPES[scope].label}) until no more fit"
 		onclick={onfill}
 		data-rybbit-event="planner_autofill"
@@ -83,7 +82,7 @@
 	<button
 		type="button"
 		bind:this={toggle}
-		class="bg-primary-600 hover:bg-primary-700 border-primary-500 inline-flex max-w-[12rem] items-center gap-1 rounded-r-md border-l px-2 py-1 text-xs font-medium text-white"
+		class="btn btn-primary max-w-44 min-w-0 gap-1! rounded-s-none border-s border-white/25 px-2! text-[0.8125rem]!"
 		aria-haspopup="menu"
 		aria-expanded={open}
 		aria-controls={open ? menuId : undefined}
@@ -92,11 +91,7 @@
 		onkeydown={onToggleKey}
 	>
 		<span class="truncate">{FILL_SCOPES[scope].label}</span>
-		<svg viewBox="0 0 20 20" class="h-3.5 w-3.5 shrink-0" fill="currentColor" aria-hidden="true">
-			<path
-				d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
-			/>
-		</svg>
+		<ChevronDownOutline class="h-4 w-4 shrink-0" aria-hidden="true" />
 	</button>
 	{#if open}
 		<div
@@ -104,7 +99,7 @@
 			role="menu"
 			tabindex="-1"
 			aria-label="Auto-fill picks"
-			class="absolute top-full left-0 z-20 mt-1 w-64 rounded-md border border-gray-200 bg-white py-1 text-sm shadow-lg dark:border-gray-600 dark:bg-gray-800"
+			class="absolute end-0 top-full z-20 mt-1 w-72 max-w-full min-w-64 rounded-xl border border-line bg-surface py-1 text-sm shadow-xl shadow-black/20"
 			onkeydown={onMenuKey}
 		>
 			{#each FILL_SCOPE_IDS as id, i (id)}
@@ -114,12 +109,13 @@
 					aria-checked={id === scope}
 					tabindex="-1"
 					bind:this={items[i]}
-					class="flex w-full items-center gap-2 px-3 py-1.5 text-left text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
+					class="flex w-full cursor-pointer items-center gap-2 px-3 py-2 text-start text-ink-2 hover:bg-raised hover:text-ink focus:bg-raised focus:text-ink focus-visible:-outline-offset-2 pointer-coarse:py-3"
 					onclick={() => choose(id)}
 				>
-					<span class="w-3 text-primary-600 dark:text-primary-400" aria-hidden="true">
-						{id === scope ? '✓' : ''}
-					</span>
+					<CheckOutline
+						class={['h-4 w-4 shrink-0 text-accent', id !== scope && 'invisible']}
+						aria-hidden="true"
+					/>
 					{FILL_SCOPES[id].label}
 				</button>
 			{/each}

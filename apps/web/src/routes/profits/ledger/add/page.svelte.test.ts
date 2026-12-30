@@ -103,6 +103,47 @@ describe('/profits/ledger/add page', () => {
 		expect(container.querySelector('[data-notice]')).toBeNull();
 	});
 
+	it('shows each problem under its field, marked and described by it, until the field is changed', async () => {
+		const container = renderPage(data(), {
+			action: 'add',
+			errors: { item: 'Pick one.', unitPrice: 'Bad price.' },
+			values: { item: 'Nope', typeId: '', date: '2026-10-02', quantity: '5', unitPrice: 'x', note: '' }
+		});
+		const input = (name: string) => container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+		const invalid = [...container.querySelectorAll('[aria-invalid="true"]')].map((e) =>
+			e.getAttribute('name')
+		);
+		expect(invalid).toEqual(['item', 'unitPrice']);
+		for (const [name, message] of [
+			['item', 'Pick one.'],
+			['unitPrice', 'Bad price.']
+		])
+			expect(
+				container.querySelector(`#${input(name).getAttribute('aria-describedby')}`)?.textContent?.trim()
+			).toBe(message);
+		expect(container.querySelector('[data-add-error]')).toBeNull();
+		await fireEvent.input(input('item'), { target: { value: 'Tritanium' } });
+		const marked = [...container.querySelectorAll('[data-field-error]')].map((e) =>
+			e.getAttribute('data-field-error')
+		);
+		expect(marked).toEqual(['unitPrice']);
+	});
+
+	it('keeps what was typed in one form when the other one answers', async () => {
+		const pageData = data();
+		const props = (form: ManualActionResult | null) => ({ data: pageData, form, params: {} }) as never;
+		const { container, rerender } = render(Page, { props: props(null) });
+		const quantity = () => container.querySelector<HTMLInputElement>('input[name="quantity"]')!;
+		await fireEvent.input(quantity(), { target: { value: '77' } });
+		await rerender(props({ action: 'check', text: 'nope', preview: { rows: [], errors: [] } }));
+		expect(quantity().value).toBe('77');
+		expect(container.querySelector('[data-preview]')).not.toBeNull();
+		// An added purchase empties its own form only.
+		await rerender(props({ action: 'add', notice: 'Added.' }));
+		expect(quantity().value).toBe('');
+		expect(container.querySelector<HTMLTextAreaElement>('textarea[name="text"]')?.value).toBe('nope');
+	});
+
 	it('explains the import format with an example and checks it first', () => {
 		const container = renderPage();
 		const check = container.querySelector<HTMLFormElement>('[data-import] form[action="?/check"]')!;
@@ -165,7 +206,9 @@ describe('/profits/ledger/add page', () => {
 		const form = first.querySelector('form')!;
 		expect(form.getAttribute('action')).toBe('?/remove&page=1');
 		expect(form.querySelector<HTMLInputElement>('input[name="entryId"]')?.value).toBe('1');
-		expect(form.querySelector('[data-delete="1"]')?.textContent?.trim()).toBe('Delete');
+		// Asked first: what was typed exists nowhere else.
+		expect(form.closest<HTMLDetailsElement>('details[data-confirm]')?.open).toBe(false);
+		expect(form.querySelector('[data-delete="1"]')?.textContent?.trim()).toBe('Delete purchase');
 	});
 
 	it('says when there are no purchases yet, and shows notices', () => {

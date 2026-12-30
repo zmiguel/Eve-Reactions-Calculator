@@ -88,14 +88,22 @@ describe('ProfileFields', () => {
 			).toBe(false);
 	});
 
-	it('shipping checkboxes keep the accent colour (their checked fill) and style only the label text', () => {
+	it('shipping is an on/off switch per side, named and described, that shows its fields when on', () => {
 		const { container } = setup();
 		for (const side of ['input', 'output']) {
-			const box = container.querySelector<HTMLInputElement>(`input[name="shared.shipping.${side}.enabled"]`)!;
-			// flowbite's checked fill is `currentColor`: a text colour on the input would replace the accent.
-			expect(box.classList).toContain('text-primary-600');
-			expect([...box.classList].filter((c) => /^(dark:)?text-(gray|white)/.test(c))).toEqual([]);
-			expect(box.closest('label')!.classList).toContain('dark:text-white');
+			const group = container.querySelector(`[data-shipping="${side}"]`)!;
+			const box = group.querySelector<HTMLInputElement>(`input[name="shared.shipping.${side}.enabled"]`)!;
+			expect([box.type, box.getAttribute('role'), box.checked]).toEqual(['checkbox', 'switch', false]);
+			expect(box.classList).toContain('switch');
+			expect(group.querySelector(`label[for="${box.id}"]`)!.textContent!.trim()).toMatch(/^Ship /);
+			expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toMatch(/freight/);
+			// CSS alone hides the fields while the switch is off; without scripts they are always shown.
+			const fields = group
+				.querySelector(`input[name="shared.shipping.${side}.iskPerM3"]`)!
+				.closest('.grid-cols-2')!;
+			expect([...fields.classList]).toEqual(
+				expect.arrayContaining(['hidden', 'group-has-checked/ship:grid', 'noscript:grid'])
+			);
 		}
 	});
 });

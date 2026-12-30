@@ -31,7 +31,7 @@ const BY_KIND: Record<string, Badge> = {
 export function sourceBadge(kind: string, needsReview: boolean, estimatedFees = false): Badge {
 	if (kind === 'correction' || kind === 'rule_outside') return BY_KIND[kind];
 	if (needsReview) return NEEDS_REVIEW;
-	if (kind === 'market' && estimatedFees) return { label: 'Estimated fees', tone: 'gray' };
+	if (kind === 'market' && estimatedFees) return { label: 'Estimated fees', tone: 'blue' };
 	return Object.hasOwn(BY_KIND, kind) ? BY_KIND[kind] : { label: 'Other', tone: 'gray' };
 }
 

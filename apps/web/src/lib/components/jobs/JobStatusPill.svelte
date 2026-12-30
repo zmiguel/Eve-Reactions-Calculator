@@ -1,10 +1,11 @@
 <script lang="ts">
 	import Pill, { type PillTone } from '#lib/components/profits/Pill.svelte';
-	import { formatRelative, formatSpan, formatUtc } from '#lib/format.js';
+	import { formatRelative, formatUtc } from '#lib/format.js';
 	import type { JobStatus } from '#lib/jobs/types.js';
+	import JobProgress from './JobProgress.svelte';
 
 	/**
-	 * A job's status: Running (blue) with a progress bar and "ends in 1d 4h"; Finished (green) with
+	 * A job's status: Running (accent) with a progress bar and "ends in 1d 4h"; Finished (green) with
 	 * "ended 2 d ago"; Cancelled (red). Dates in the tooltips.
 	 */
 	let {
@@ -19,35 +20,26 @@
 		finished: ['green', 'Finished'],
 		cancelled: ['red', 'Cancelled']
 	};
-	const progress = $derived(
-		endDate > startDate ? Math.min(100, Math.max(0, ((now - startDate) / (endDate - startDate)) * 100)) : 100
-	);
 	const dates = $derived(`Started ${formatUtc(startDate)}, ends ${formatUtc(endDate)}`);
 </script>
 
-<span class="inline-flex min-w-28 flex-col gap-1" data-status={status}>
-	<span><Pill tone={PILL[status][0]} title={dates}>{PILL[status][1]}</Pill></span>
+<!-- Pill and time side by side where there is room; the progress bar under both, or after them in a wide table. -->
+<span
+	class={[
+		'inline-flex flex-wrap items-center gap-x-2 gap-y-1.5 [&>[role=progressbar]]:order-last',
+		status === 'running' && 'w-full max-w-44 @min-[100rem]:max-w-72 @min-[100rem]:flex-nowrap'
+	]}
+	data-status={status}
+>
+	<Pill tone={PILL[status][0]} title={dates}>{PILL[status][1]}</Pill>
 	{#if status === 'running'}
-		<span
-			class="block h-1.5 w-full overflow-hidden rounded-full bg-blue-100 dark:bg-blue-950"
-			role="progressbar"
-			aria-label="Job progress"
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-valuenow={Math.round(progress)}
-			data-progress={Math.round(progress)}
-		>
-			<span class="block h-full rounded-full bg-blue-500 dark:bg-blue-400" style="width: {progress}%"></span>
-		</span>
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}>
-			ends in {formatSpan(endDate - now)}
-		</span>
+		<JobProgress {startDate} {endDate} {now} />
 	{:else if status === 'finished'}
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(endDate)}>
+		<span class="text-xs whitespace-nowrap text-muted" title={formatUtc(endDate)}>
 			ended {formatRelative(endDate, now)}
 		</span>
 	{:else}
-		<span class="text-xs whitespace-nowrap text-gray-500 dark:text-gray-400" title={formatUtc(startDate)}>
+		<span class="text-xs whitespace-nowrap text-muted" title={formatUtc(startDate)}>
 			started {formatRelative(startDate, now)}
 		</span>
 	{/if}

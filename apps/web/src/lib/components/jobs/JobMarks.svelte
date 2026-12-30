@@ -29,10 +29,10 @@
 		unknown_formula: ExclamationCircleOutline
 	} as const;
 	const TONE: Record<JobMark, string> = {
-		market_fallback: 'text-amber-600 dark:text-amber-400',
-		unpriced_input: 'text-red-600 dark:text-red-400',
-		no_cost: 'text-gray-500 dark:text-gray-400',
-		unknown_formula: 'text-red-600 dark:text-red-400'
+		market_fallback: 'text-warn',
+		unpriced_input: 'text-loss',
+		no_cost: 'text-muted',
+		unknown_formula: 'text-loss'
 	};
 </script>
 

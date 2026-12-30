@@ -11,7 +11,9 @@ import {
 	insertTransaction
 } from '../../test/ledger';
 import {
+	correctionNotice,
 	correctionRef,
+	parseAmount,
 	parseCorrectionTarget,
 	saveCorrection,
 	undoCorrection,
@@ -74,12 +76,30 @@ describe('parseCorrectionTarget', () => {
 	});
 });
 
+describe('parseAmount', () => {
+	it.each([
+		['1234', 1234],
+		['1,234.5', 1234.5],
+		['1 234 567', 1234567],
+		['17500 ISK', 17500],
+		['0.01', 0.01]
+	])('reads %s', (text, expected) => {
+		expect(parseAmount(text)).toBe(expected);
+	});
+
+	it.each(['1,23', '-5', '1.2.3', 'abc', '12,34,567'])('rejects %s', (text) => {
+		expect(parseAmount(text)).toBeNull();
+	});
+});
+
 describe('saveCorrection', () => {
 	it.each([
 		['empty', ''],
 		['negative', '-1'],
 		['not a number', 'abc'],
-		['above 1e13', '20000000000000']
+		['above 1e13', '20000000000000'],
+		['decimal comma', '12,5'],
+		['decimal comma, thousands point', '1.234,56']
 	])('rejects a %s price with 400 and stores nothing', async (_case, unitPrice) => {
 		const { env, rebuildLedger } = await setup();
 		const outcome = await saveCorrection(asEnv(env), 'u1', TRANSACTION, { unitPrice, note: '' });
@@ -161,6 +181,14 @@ describe('saveCorrection', () => {
 		expect(corrections(env.DB, 'u1')).toEqual([
 			{ target_kind: 'transaction', target_ref: 'transaction:11', unit_price: 0, note: null }
 		]);
+	});
+});
+
+describe('correctionNotice', () => {
+	it('says how the typed price was read', () => {
+		expect(correctionNotice('saved', true, '4.500')).toContain('Price corrected to 4.50 ISK.');
+		expect(correctionNotice('saved', true)).toContain('Price corrected.');
+		expect(correctionNotice('removed', true, null)).toContain('Correction removed.');
 	});
 });
 

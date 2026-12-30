@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CloudArrowUpOutline } from 'flowbite-svelte-icons';
-	import { tick } from 'svelte';
-	import type { PlanBook } from '#lib/planner/planBook.svelte.js';
+	import { tick, type Snippet } from 'svelte';
+	import type { OpenPlan, PlanBook } from '#lib/planner/planBook.svelte.js';
 	import { MAX_PLAN_NAME } from '#lib/planner/plans.js';
 
 	interface Props {
@@ -11,20 +11,24 @@
 		loginHref: string;
 		/** Keeps the opened shared plan in this browser. */
 		onkeep: () => void;
+		/** More actions on the open plan. */
+		actions: Snippet;
 	}
 
-	let { book, loggedIn, loginHref, onkeep }: Props = $props();
+	let { book, loggedIn, loginHref, onkeep, actions }: Props = $props();
 
 	const plan = $derived(book.active);
 
 	let bar: HTMLElement | undefined = $state();
+	/** Phones: name and actions show on demand, so the inputs stay near the top. */
+	let editing = $state(false);
 
-	/** Runs an action whose button may go away with it; the keyboard focus then moves to the open plan. */
+	/** Runs an action whose button may go away with it; the keyboard focus then moves to the open plan (or, the only one, to "New plan"). */
 	async function act(action: () => unknown) {
 		await action();
 		await tick();
 		if (document.activeElement === document.body)
-			bar?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
+			(bar?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? bar?.querySelector('button'))?.focus();
 	}
 
 	function rename(input: HTMLInputElement) {
@@ -49,110 +53,125 @@
 		return plan.place === 'account' ? 'Saved to your account' : 'Saved in this browser';
 	});
 
-	const button =
-		'inline-flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 py-1 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
-	const tab = (active: boolean) =>
-		active
-			? 'border-primary-600 bg-primary-600 text-white'
-			: 'border-gray-200 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
+	const button = 'btn btn-plain btn-sm';
 </script>
+
+{#snippet planName(p: OpenPlan)}
+	<span class="max-w-52 truncate 3xl:max-w-80" title={p.name} translate="no">{p.name}</span>
+	{#if p.place === 'account'}
+		<CloudArrowUpOutline class="h-4 w-4 shrink-0" aria-hidden="true" />
+		<span class="sr-only">(on your account)</span>
+	{/if}
+{/snippet}
 
 <section
 	bind:this={bar}
-	class="space-y-2 rounded-lg bg-white p-3 text-sm dark:bg-gray-700"
+	class="space-y-2 border-y border-line py-1.5 text-sm max-sm:py-3"
 	aria-label="Plans"
 	data-plan-bar
 >
-	<div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Open plan">
-		{#each book.plans as p (p.id)}
+	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+		<div class="flex max-w-full items-center gap-1 max-sm:w-full" role="group" aria-label="Open plan">
+			{#if book.plans.length > 1}
+				<div class="seg min-w-0 flex-wrap *:grow-0">
+					{#each book.plans as p (p.id)}
+						<button type="button" aria-pressed={p.id === plan.id} onclick={() => book.select(p.id)}>
+							{@render planName(p)}
+						</button>
+					{/each}
+				</div>
+			{:else}
+				<span class="title-3 flex min-w-0 items-center gap-1.5" data-plan-name>{@render planName(plan)}</span>
+			{/if}
+			<button type="button" class="btn btn-plain px-2.5!" onclick={() => book.add()}>+ New plan</button>
+		</div>
+		<div class="me-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] max-sm:w-full">
+			<span class={plan.error || plan.conflict ? 'text-loss' : 'text-muted'} role="status" data-plan-status>
+				<!-- A new node per text: a translated page keeps showing the old text of a changed node. -->
+				{#key status}<span>{status}</span>{/key}
+			</span>
+			{#if plan.error && (plan.unsaved || plan.failed === 'deleting')}
+				<button
+					type="button"
+					class="btn btn-sm"
+					disabled={plan.busy !== null}
+					onclick={() => act(plan.failed === 'deleting' ? remove : () => book.send(plan))}
+				>
+					Try again
+				</button>
+			{/if}
+			{#if plan.place === 'shared'}
+				<button type="button" class="btn btn-sm" onclick={() => act(onkeep)}>Keep this plan</button>
+			{/if}
+			{#if !loggedIn}
+				<a href={loginHref} data-sveltekit-reload class="link max-sm:order-last">
+					Log in to save plans to your account
+				</a>
+			{/if}
 			<button
 				type="button"
-				class="inline-flex max-w-56 items-center gap-1 rounded-md border px-2.5 py-1 text-sm font-medium {tab(
-					p.id === plan.id
-				)}"
-				aria-pressed={p.id === plan.id}
-				onclick={() => book.select(p.id)}
+				class="{button} ms-auto -me-2.5 sm:hidden"
+				aria-expanded={editing}
+				onclick={() => (editing = !editing)}
 			>
-				<span class="truncate">{p.name}</span>
-				{#if p.place === 'account'}
-					<CloudArrowUpOutline class="h-4 w-4 shrink-0" aria-hidden="true" />
-					<span class="sr-only">(on your account)</span>
-				{/if}
+				{editing ? 'Done' : 'Edit plan'}
 			</button>
-		{/each}
-		<button type="button" class={button} onclick={() => book.add()}>+ New plan</button>
-	</div>
-	<div class="flex flex-wrap items-center gap-2">
-		<input
-			type="text"
-			class="focus:border-primary-500 focus:ring-primary-500 h-8 w-48 rounded-md border border-gray-300 bg-gray-50 px-2 py-1 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-			aria-label="Plan name"
-			maxlength={MAX_PLAN_NAME}
-			value={plan.name}
-			onchange={(e) => rename(e.currentTarget)}
-		/>
-		{#if plan.place === 'shared'}
-			<button type="button" class={button} onclick={() => act(onkeep)}>Keep this plan</button>
-		{:else}
+		</div>
+		<!-- Phones: the name and "Save to account" on rows of their own, the other actions side by side below. -->
+		<div
+			class={[
+				'flex flex-wrap items-center gap-x-1 gap-y-2 max-sm:w-full sm:-me-2.5 max-sm:grid-cols-[repeat(4,auto)] max-sm:[&_button]:min-h-11 max-sm:[&_button]:bg-raised',
+				editing ? 'max-sm:grid' : 'max-sm:hidden'
+			]}
+		>
+			<label class="flex items-center gap-2 max-sm:col-span-full sm:me-1">
+				<span class="whitespace-nowrap text-muted">Plan name</span>
+				<input
+					type="text"
+					class="field field-sm sm:w-44! min-[95rem]:w-64!"
+					maxlength={MAX_PLAN_NAME}
+					value={plan.name}
+					title={plan.name}
+					onchange={(e) => rename(e.currentTarget)}
+				/>
+			</label>
 			{#if plan.place === 'browser' && loggedIn}
 				<button
 					type="button"
-					class={button}
+					class="{button} max-sm:col-span-full"
 					disabled={plan.busy !== null}
 					onclick={() => act(() => book.send(plan))}
 				>
 					Save to account
 				</button>
 			{/if}
-			<button type="button" class={button} onclick={() => book.add(plan)}>Duplicate</button>
-			<button type="button" class={button} disabled={plan.busy !== null} onclick={() => act(remove)}>
-				Delete
-			</button>
-		{/if}
-		<span
-			class="text-xs {plan.error || plan.conflict
-				? 'text-red-700 dark:text-red-400'
-				: 'text-gray-500 dark:text-gray-400'}"
-			role="status"
-			data-plan-status
-		>
-			{status}
-		</span>
-		{#if plan.error && plan.unsaved}
-			<button
-				type="button"
-				class={button}
-				disabled={plan.busy !== null}
-				onclick={() => act(() => book.send(plan))}
-			>
-				Try again
-			</button>
-		{/if}
-		{#if !loggedIn}
-			<a
-				href={loginHref}
-				data-sveltekit-reload
-				class="text-primary-700 dark:text-primary-400 text-xs hover:underline"
-			>
-				Log in to save plans to your account
-			</a>
-		{/if}
+			{#if plan.place !== 'shared'}
+				<button type="button" class={button} onclick={() => book.add(plan)}>Duplicate</button>
+			{/if}
+			{@render actions()}
+			{#if plan.place !== 'shared'}
+				<button
+					type="button"
+					class="{button} btn-danger"
+					disabled={plan.busy !== null}
+					onclick={() => act(remove)}
+				>
+					Delete
+				</button>
+			{/if}
+		</div>
 	</div>
 	{#if plan.conflict}
-		<div
-			class="flex flex-wrap items-center gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300"
-			role="alert"
-			data-plan-conflict
-		>
+		<div class="note tone-loss flex flex-wrap items-center gap-2" role="alert" data-plan-conflict>
 			<p class="basis-full">
 				{plan.conflict.saved
 					? 'This plan was changed in another tab or on another device since you opened it.'
 					: 'This plan was deleted from your account in another tab or on another device.'}
 			</p>
-			<button type="button" class={button} onclick={() => act(() => book.keepMine(plan))}>
+			<button type="button" class="btn btn-sm" onclick={() => act(() => book.keepMine(plan))}>
 				Keep my version
 			</button>
-			<button type="button" class={button} onclick={() => act(() => book.takeSaved(plan))}>
+			<button type="button" class="btn btn-sm" onclick={() => act(() => book.takeSaved(plan))}>
 				{plan.conflict.saved ? 'Use the saved version' : 'Close this plan'}
 			</button>
 		</div>

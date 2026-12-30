@@ -6,9 +6,9 @@ export interface DetailLinkState {
 	/** Explicit `?bought=` days, null for the default. */
 	bought: number | null;
 	range: string;
-	/** Explicit `?slots=` chain slot allocation (chain views), null for the visitor's setting. */
+	/** Explicit `?slots=` chain slot allocation, null for the visitor's setting. */
 	slots: SlotAllocation | null;
-	/** Explicit `?lines=` line count of optimal slots (chain views), null for the automatic choice. */
+	/** Explicit `?lines=` line count of optimal slots, null for the automatic choice. */
 	lines: number | null;
 	/** The tab this reaction opens on without `?view=` (the visitor's setting where a chain exists). */
 	defaultView?: View;
@@ -29,8 +29,9 @@ export function detailHref(
 	const s = { ...state, ...overrides };
 	const q = new URLSearchParams();
 	if (s.view !== (s.defaultView ?? 'single')) q.set('view', s.view);
-	if (s.view !== 'single' && s.slots !== null) q.set('slots', s.slots);
-	if (s.view !== 'single' && s.lines !== null) q.set('lines', String(s.lines));
+	// Also in the links of "Buy inputs", which has no slots: the way back to the chain keeps the choice.
+	if (s.slots !== null) q.set('slots', s.slots);
+	if (s.lines !== null) q.set('lines', String(s.lines));
 	if (s.outputMode !== (s.defaultOutput ?? 'product')) q.set('output', s.outputMode);
 	if (s.bought !== null) q.set('bought', String(s.bought));
 	if (s.range !== '30d') q.set('range', s.range);

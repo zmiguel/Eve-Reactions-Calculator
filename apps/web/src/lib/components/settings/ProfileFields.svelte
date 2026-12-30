@@ -6,7 +6,6 @@
 		type ReactorProfile,
 		type SecurityBand
 	} from '@reactions/engine';
-	import { Checkbox } from 'flowbite-svelte';
 	import { formatPct } from '#lib/format.js';
 	import {
 		BASIS_OPTIONS,
@@ -17,6 +16,7 @@
 		type Option,
 		type SystemSummary
 	} from '#lib/settings/fields.js';
+	import Section from '../account/Section.svelte';
 	import NumberField from './NumberField.svelte';
 	import SelectField from './SelectField.svelte';
 	import SystemAutocomplete from './SystemAutocomplete.svelte';
@@ -47,6 +47,36 @@
 
 	const SKILL_OPTIONS: Option[] = [1, 2, 3, 4, 5].map((n) => ({ value: String(n), name: `Level ${n}` }));
 	const ENGINE_BANDS: readonly string[] = ['lowsec', 'nullsec', 'wormhole'];
+	const MARKET_SIDES = [
+		{
+			side: 'input',
+			title: 'Buying inputs',
+			hub: 'Input hub',
+			method: 'Buy inputs with',
+			methods: INPUT_METHOD_OPTIONS,
+			price: 'Input price %'
+		},
+		{
+			side: 'output',
+			title: 'Selling outputs',
+			hub: 'Output hub',
+			method: 'Sell outputs with',
+			methods: OUTPUT_METHOD_OPTIONS,
+			price: 'Output price %'
+		}
+	] as const;
+	const SHIPPING_SIDES = [
+		{
+			side: 'input',
+			title: 'Ship inputs to the reactor',
+			hint: 'Adds the freight from the input hub to your costs.'
+		},
+		{
+			side: 'output',
+			title: 'Ship outputs to the market',
+			hint: 'Takes the freight to the output hub off your profit.'
+		}
+	] as const;
 
 	const hubItems = $derived.by(() => {
 		const items: Option[] = hubs.map((h) => ({
@@ -75,246 +105,236 @@
 
 	const field = (name: string) => `${prefix}.${name}`;
 	const err = (name: string) => errors[`${prefix}.${name}`];
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const heading = 'mb-3 text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
+	const uid = $props.id();
 </script>
 
-<div class="grid gap-4 lg:grid-cols-3">
-	<section class={card} aria-label="Facility">
-		<h3 class={heading}>Facility</h3>
-		<div class="grid grid-cols-2 gap-3">
-			<SelectField
-				name={field('structure')}
-				label="Structure"
-				items={STRUCTURE_OPTIONS}
-				bind:value={profile.structure}
-				error={err('structure')}
-			/>
-			<SelectField
-				name={field('reactionsSkill')}
-				label="Reactions skill"
-				items={SKILL_OPTIONS}
-				bind:value={() => String(profile.reactionsSkill), (v) => (profile.reactionsSkill = Number(v))}
-				error={err('reactionsSkill')}
-			/>
-			<SelectField
-				name={field('meRig')}
-				label="ME rig"
-				items={RIG_OPTIONS}
-				bind:value={profile.meRig}
-				error={err('meRig')}
-			/>
-			<SelectField
-				name={field('teRig')}
-				label="TE rig"
-				items={RIG_OPTIONS}
-				bind:value={profile.teRig}
-				error={err('teRig')}
-			/>
-			<div class="col-span-2">
-				<SystemAutocomplete {prefix} bind:selected={system} bind:text={systemText} error={err('systemId')} />
-			</div>
-			<NumberField
-				name={field('costIndexOverridePct')}
-				label="Cost index override %"
-				min={0}
-				max={100}
-				placeholder="From ESI"
-				bind:value={profile.costIndexOverridePct}
-				error={err('costIndexOverridePct')}
-			/>
-			<NumberField
-				name={field('facilityTaxPct')}
-				label="Facility tax %"
-				min={0}
-				max={50}
-				bind:value={profile.facilityTaxPct}
-				error={err('facilityTaxPct')}
-			/>
-			<NumberField
-				name={field('sccPct')}
-				label="SCC surcharge %"
-				min={0}
-				max={20}
-				bind:value={profile.sccPct}
-				error={err('sccPct')}
-			/>
-		</div>
-		<p
-			class="mt-3 rounded-md bg-gray-100 px-3 py-2 text-xs text-gray-700 tabular-nums dark:bg-gray-800 dark:text-gray-300"
-			aria-live="polite"
-			data-preview
-		>
-			Effective modifiers ({preview.band}):
-			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-me>
-				ME ×{preview.me.toFixed(4)}
-			</strong>
-			({formatPct((1 - preview.me) * 100, 2)} fewer materials) ·
-			<strong class="font-semibold text-gray-900 dark:text-white" data-preview-te>
-				TE ×{preview.te === null ? 'n/a' : preview.te.toFixed(4)}
-			</strong>
-			{#if preview.te !== null}({formatPct((1 - preview.te) * 100, 1)} faster){/if}
-		</p>
-	</section>
-
-	<section class={card} aria-label="Market">
-		<h3 class={heading}>Market</h3>
-		<div class="grid grid-cols-2 gap-3">
-			{#each ['input', 'output'] as const as side (side)}
-				{const method = $derived(side === 'input' ? profile.market.inputMethod : profile.market.outputMethod)}
-				<div class="group/side space-y-3" data-side={side}>
-					{#if side === 'input'}
-						<SelectField
-							name={field('market.inputHub')}
-							label="Input hub"
-							items={hubItems}
-							bind:value={profile.market.inputHub}
-							error={err('market.inputHub')}
-						/>
-						<SelectField
-							name={field('market.inputMethod')}
-							label="Buy inputs with"
-							items={INPUT_METHOD_OPTIONS}
-							bind:value={profile.market.inputMethod}
-							error={err('market.inputMethod')}
-						/>
-					{:else}
-						<SelectField
-							name={field('market.outputHub')}
-							label="Output hub"
-							items={hubItems}
-							bind:value={profile.market.outputHub}
-							error={err('market.outputHub')}
-						/>
-						<SelectField
-							name={field('market.outputMethod')}
-							label="Sell outputs with"
-							items={OUTPUT_METHOD_OPTIONS}
-							bind:value={profile.market.outputMethod}
-							error={err('market.outputMethod')}
-						/>
-					{/if}
-					{#if !enhanced || method === 'contract'}
-						<!-- Without JS, CSS shows the basis only while "Contract" is the selected method. -->
-						<div
-							class={enhanced ? '' : 'hidden group-has-[option[value=contract]:checked]/side:block'}
-							data-contract-basis={side}
-						>
-							{#if side === 'input'}
-								<SelectField
-									name={field('market.inputContractBasis')}
-									label="Contract price basis"
-									items={BASIS_OPTIONS}
-									bind:value={profile.market.inputContractBasis}
-									error={err('market.inputContractBasis')}
-								/>
-							{:else}
-								<SelectField
-									name={field('market.outputContractBasis')}
-									label="Contract price basis"
-									items={BASIS_OPTIONS}
-									bind:value={profile.market.outputContractBasis}
-									error={err('market.outputContractBasis')}
-								/>
-							{/if}
-						</div>
-					{/if}
-					{#if side === 'input'}
-						<NumberField
-							name={field('market.inputPricePct')}
-							label="Input price %"
-							min={50}
-							max={150}
-							bind:value={profile.market.inputPricePct}
-							error={err('market.inputPricePct')}
-						/>
-					{:else}
-						<NumberField
-							name={field('market.outputPricePct')}
-							label="Output price %"
-							min={50}
-							max={150}
-							bind:value={profile.market.outputPricePct}
-							error={err('market.outputPricePct')}
-						/>
-					{/if}
+<!-- Laid out by the width of the settings form; the fields of a card by the width of that card. -->
+<div class="grid gap-8 @7xl/form:grid-cols-[minmax(0,3fr)_minmax(0,4fr)]">
+	<Section title="Facility" intro="Where your reactions run: sets materials and time.">
+		<div class="card @container">
+			<div class="grid grid-cols-2 items-start gap-4 p-5 @min-[30rem]:grid-cols-3">
+				<div class="col-span-2 @min-[30rem]:col-span-1">
+					<SelectField
+						name={field('structure')}
+						label="Structure"
+						items={STRUCTURE_OPTIONS}
+						translate="no"
+						bind:value={profile.structure}
+						error={err('structure')}
+					/>
 				</div>
-			{/each}
-			<NumberField
-				name={field('market.brokerFeePct')}
-				label="Broker fee %"
-				min={0}
-				max={10}
-				bind:value={profile.market.brokerFeePct}
-				error={err('market.brokerFeePct')}
-			/>
-			<NumberField
-				name={field('market.salesTaxPct')}
-				label="Sales tax %"
-				min={0}
-				max={10}
-				bind:value={profile.market.salesTaxPct}
-				error={err('market.salesTaxPct')}
-			/>
-			<div class="col-span-2">
 				<SelectField
-					name={field('market.inputFallbackHub')}
-					label="Buy missing inputs from"
-					items={hubItems}
-					bind:value={profile.market.inputFallbackHub}
-					error={err('market.inputFallbackHub')}
-					hint="Used when the input hub lists fewer units than you need"
+					name={field('meRig')}
+					label="ME rig"
+					items={RIG_OPTIONS}
+					bind:value={profile.meRig}
+					error={err('meRig')}
+				/>
+				<SelectField
+					name={field('teRig')}
+					label="TE rig"
+					items={RIG_OPTIONS}
+					bind:value={profile.teRig}
+					error={err('teRig')}
+				/>
+				<div class="col-span-2">
+					<SystemAutocomplete
+						{prefix}
+						bind:selected={system}
+						bind:text={systemText}
+						error={err('systemId')}
+					/>
+				</div>
+				<SelectField
+					name={field('reactionsSkill')}
+					label="Reactions skill"
+					items={SKILL_OPTIONS}
+					bind:value={() => String(profile.reactionsSkill), (v) => (profile.reactionsSkill = Number(v))}
+					error={err('reactionsSkill')}
+				/>
+				<NumberField
+					name={field('facilityTaxPct')}
+					label="Facility tax %"
+					bind:value={profile.facilityTaxPct}
+					error={err('facilityTaxPct')}
+				/>
+				<NumberField
+					name={field('costIndexOverridePct')}
+					label="Cost index override %"
+					placeholder="From ESI"
+					bind:value={profile.costIndexOverridePct}
+					error={err('costIndexOverridePct')}
+				/>
+				<NumberField
+					name={field('sccPct')}
+					label="SCC surcharge %"
+					bind:value={profile.sccPct}
+					error={err('sccPct')}
 				/>
 			</div>
+			<!-- The live answer to the fields above it. -->
+			<div class="border-t border-line px-5 py-4" aria-live="polite" data-preview>
+				<p class="label">Effective modifiers (<span translate="no">{preview.band}</span>)</p>
+				<div class="mt-1 grid grid-cols-2 gap-x-4 tabular-nums">
+					<p>
+						<strong class="figure block text-lg" translate="no" data-preview-me>
+							ME ×{preview.me.toFixed(4)}
+						</strong>
+						<span class="text-xs text-gain">
+							<span translate="no">{formatPct((1 - preview.me) * 100, 2)}</span> fewer materials
+						</span>
+					</p>
+					<p>
+						<strong class="figure block text-lg" translate="no" data-preview-te>
+							TE ×{preview.te === null ? 'n/a' : preview.te.toFixed(4)}
+						</strong>
+						{#if preview.te !== null}
+							<span class="text-xs text-gain">
+								<span translate="no">{formatPct((1 - preview.te) * 100, 1)}</span> faster
+							</span>
+						{/if}
+					</p>
+				</div>
+			</div>
 		</div>
-	</section>
+	</Section>
 
-	<section class={card} aria-label="Shipping">
-		<h3 class={heading}>Shipping</h3>
-		<div class="space-y-4">
-			{#each ['input', 'output'] as const as side (side)}
-				{const shipping = $derived(profile.shipping[side])}
-				<fieldset class="space-y-3" data-shipping={side}>
-					<legend class="sr-only">{side === 'input' ? 'Input' : 'Output'} shipping</legend>
-					<Checkbox
-						name={field(`shipping.${side}.enabled`)}
-						bind:checked={profile.shipping[side].enabled}
-						classes={{ div: 'text-sm font-medium text-gray-900 dark:text-white' }}
-					>
-						{side === 'input' ? 'Ship inputs to the reactor' : 'Ship outputs to the market'}
-					</Checkbox>
-					<div class="grid grid-cols-3 gap-3">
+	<div class="space-y-8">
+		<Section title="Market" intro="Where and how you buy and sell: sets the price of every item.">
+			<div class="card @container">
+				<div class="grid gap-x-8 gap-y-6 p-5 @md:grid-cols-2">
+					{#each MARKET_SIDES as m (m.side)}
+						<div class="group/side space-y-4" data-side={m.side}>
+							<h3 class="title-3">{m.title}</h3>
+							<SelectField
+								name={field(`market.${m.side}Hub`)}
+								label={m.hub}
+								items={hubItems}
+								translate="no"
+								bind:value={profile.market[`${m.side}Hub` as const]}
+								error={err(`market.${m.side}Hub`)}
+							/>
+							<!-- Method and price side by side where a side has the room. -->
+							<div class="grid items-start gap-4 @min-[20rem]:grid-cols-2 @md:grid-cols-1 @xl:grid-cols-2">
+								<SelectField
+									name={field(`market.${m.side}Method`)}
+									label={m.method}
+									items={m.methods}
+									bind:value={profile.market[`${m.side}Method` as const]}
+									error={err(`market.${m.side}Method`)}
+								/>
+								<NumberField
+									name={field(`market.${m.side}PricePct`)}
+									label={m.price}
+									bind:value={profile.market[`${m.side}PricePct` as const]}
+									error={err(`market.${m.side}PricePct`)}
+								/>
+								{#if !enhanced || profile.market[`${m.side}Method` as const] === 'contract'}
+									<!-- Without JS, CSS shows the basis only while "Contract" is the selected method. -->
+									<div
+										class={[
+											'col-span-full',
+											!enhanced && 'hidden group-has-[option[value=contract]:checked]/side:block'
+										]}
+										data-contract-basis={m.side}
+									>
+										<SelectField
+											name={field(`market.${m.side}ContractBasis`)}
+											label="Contract price basis"
+											items={BASIS_OPTIONS}
+											bind:value={profile.market[`${m.side}ContractBasis` as const]}
+											error={err(`market.${m.side}ContractBasis`)}
+										/>
+									</div>
+								{/if}
+							</div>
+						</div>
+					{/each}
+				</div>
+				<div class="grid items-start gap-x-8 gap-y-4 border-t border-line p-5 @md:grid-cols-2">
+					<SelectField
+						name={field('market.inputFallbackHub')}
+						label="Buy missing inputs from"
+						items={hubItems}
+						translate="no"
+						bind:value={profile.market.inputFallbackHub}
+						error={err('market.inputFallbackHub')}
+						hint="Used when the input hub lists too few units"
+					/>
+					<div class="grid grid-cols-2 items-start gap-4">
 						<NumberField
-							name={field(`shipping.${side}.iskPerM3`)}
-							label="ISK per m³"
-							min={0}
-							max={1_000_000}
-							disabled={enhanced && !shipping.enabled}
-							bind:value={profile.shipping[side].iskPerM3}
-							error={err(`shipping.${side}.iskPerM3`)}
+							name={field('market.brokerFeePct')}
+							label="Broker fee %"
+							hint="On buy and sell orders"
+							bind:value={profile.market.brokerFeePct}
+							error={err('market.brokerFeePct')}
 						/>
 						<NumberField
-							name={field(`shipping.${side}.collateralPct`)}
-							label="Collateral %"
-							min={0}
-							max={100}
-							disabled={enhanced && !shipping.enabled}
-							bind:value={profile.shipping[side].collateralPct}
-							error={err(`shipping.${side}.collateralPct`)}
-						/>
-						<NumberField
-							name={field(`shipping.${side}.discountPct`)}
-							label="Discount %"
-							min={0}
-							max={100}
-							hint="e.g. a volume discount from your hauling service"
-							disabled={enhanced && !shipping.enabled}
-							bind:value={profile.shipping[side].discountPct}
-							error={err(`shipping.${side}.discountPct`)}
+							name={field('market.salesTaxPct')}
+							label="Sales tax %"
+							hint="On sell orders and instant sells"
+							bind:value={profile.market.salesTaxPct}
+							error={err('market.salesTaxPct')}
 						/>
 					</div>
-				</fieldset>
-			{/each}
-		</div>
-	</section>
+				</div>
+			</div>
+		</Section>
+
+		<Section title="Shipping" intro="Freight between the hubs and your reactor. Off means it costs nothing.">
+			<div class="card divide-y divide-line">
+				{#each SHIPPING_SIDES as s (s.side)}
+					{const shipping = $derived(profile.shipping[s.side])}
+					{const off = $derived(enhanced && !shipping.enabled)}
+					<fieldset class="group/ship px-5 py-3" data-shipping={s.side}>
+						<legend class="sr-only">{s.side === 'input' ? 'Input' : 'Output'} shipping</legend>
+						<div class="flex items-center justify-between gap-6">
+							<div>
+								<label for={`${uid}-${s.side}`} class="cursor-pointer text-sm font-medium text-ink">
+									{s.title}
+								</label>
+								<p id={`${uid}-${s.side}-hint`} class="mt-0.5 text-xs text-muted">{s.hint}</p>
+							</div>
+							<input
+								id={`${uid}-${s.side}`}
+								type="checkbox"
+								role="switch"
+								name={field(`shipping.${s.side}.enabled`)}
+								bind:checked={profile.shipping[s.side].enabled}
+								aria-describedby={`${uid}-${s.side}-hint`}
+								class="switch"
+							/>
+						</div>
+						<!-- CSS alone shows the fields with the switch on; without scripts they are always there. -->
+						<div
+							class="mt-4 hidden grid-cols-2 items-start gap-4 group-has-checked/ship:grid sm:grid-cols-3 noscript:grid"
+						>
+							<NumberField
+								name={field(`shipping.${s.side}.iskPerM3`)}
+								label="ISK per m³"
+								disabled={off}
+								bind:value={profile.shipping[s.side].iskPerM3}
+								error={err(`shipping.${s.side}.iskPerM3`)}
+							/>
+							<NumberField
+								name={field(`shipping.${s.side}.collateralPct`)}
+								label="Collateral %"
+								disabled={off}
+								bind:value={profile.shipping[s.side].collateralPct}
+								error={err(`shipping.${s.side}.collateralPct`)}
+							/>
+							<NumberField
+								name={field(`shipping.${s.side}.discountPct`)}
+								label="Discount %"
+								hint="e.g. a volume discount from your hauling service"
+								disabled={off}
+								bind:value={profile.shipping[s.side].discountPct}
+								error={err(`shipping.${s.side}.discountPct`)}
+							/>
+						</div>
+					</fieldset>
+				{/each}
+			</div>
+		</Section>
+	</div>
 </div>

@@ -1,7 +1,10 @@
 import type { ReadonlyURL } from '$app/state';
 
-/** Rows per page of every profits table. */
-export const PAGE_SIZE = 10;
+/** Rows per page of a list that has a page to itself (jobs, ledger, purchases, missing prices). */
+export const PAGE_SIZE = 25;
+
+/** Rows per page of a table that shares its page with others (profits overview, ledger item). */
+export const SHORT_PAGE_SIZE = 10;
 
 /** One page of a table: the rows plus where it is (1-based `page`, at least one page). */
 export interface Paged<T> {

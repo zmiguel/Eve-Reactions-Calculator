@@ -103,6 +103,25 @@ describe('parseSettingsForm', () => {
 		expect(tooMany.values.maxParallelLines).toBe(11);
 	});
 
+	it('reads a comma and a point as the decimal sign, and rejects text that is no number', async () => {
+		const submit = (value: string) => {
+			const form = new FormData();
+			form.set('mode', 'shared');
+			form.set('editing', 'shared');
+			form.set('shared.systemId', '30002647');
+			form.set('shared.facilityTaxPct', value);
+			return parseSettingsForm(env(), form, DEFAULT_SETTINGS, HUBS);
+		};
+		for (const text of ['2,5', ' 2.5 ']) {
+			const result = await submit(text);
+			expect(result.ok && result.settings.shared.facilityTaxPct).toBe(2.5);
+		}
+		for (const text of ['', 'abc', '1,2,3']) {
+			const result = await submit(text);
+			expect(result.ok ? null : Object.keys(result.errors)).toEqual(['shared.facilityTaxPct']);
+		}
+	});
+
 	it('copies errors of the shared profile to every reactor when switching to per-reactor', async () => {
 		const form = new FormData();
 		form.set('mode', 'per_reactor');

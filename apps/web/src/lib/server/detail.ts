@@ -72,9 +72,9 @@ export interface DetailQuery {
 	/** `?bought=` clamped to 0–60, or null when absent/invalid (the default then applies). */
 	bought: number | null;
 	range: SeriesRange;
-	/** `?slots=` override of the chain slot allocation (chain views only), or null for the setting. */
+	/** `?slots=` override of the chain slot allocation (kept, unused, while the inputs are bought), or null. */
 	slots: SlotAllocation | null;
-	/** `?lines=` 1–{@link MAX_PICKED_LINES} (chain views only), or null for the automatic choice. */
+	/** `?lines=` 1–{@link MAX_PICKED_LINES} (kept like `slots`), or null for the automatic choice. */
 	lines: number | null;
 }
 
@@ -96,13 +96,13 @@ export function parseDetailQuery(
 	const rawView = params.get('view');
 	const wantedView =
 		rawView === 'chain' || rawView === 'single' || rawView === 'unrefined' ? rawView : defaults.view;
+	const isChainable = chainable(reaction, dataset);
 	const view: View =
-		wantedView === 'single' || !chainable(reaction, dataset)
+		wantedView === 'single' || !isChainable
 			? 'single'
 			: wantedView === 'unrefined' && unrefinable(reaction, dataset)
 				? 'unrefined'
 				: 'chain';
-	const chainView = view !== 'single';
 	const rawOutput = params.get('output');
 	const wantedOutput = rawOutput === 'reprocessed' || rawOutput === 'product' ? rawOutput : defaults.output;
 	const slots = params.get('slots');
@@ -113,8 +113,8 @@ export function parseDetailQuery(
 			wantedOutput === 'reprocessed' && reprocessable(reaction, dataset) ? 'reprocessed' : 'product',
 		bought: Number.isFinite(bought) ? clampDays(bought) : null,
 		range: SERIES_RANGES.includes(range as SeriesRange) ? (range as SeriesRange) : DEFAULT_SERIES_RANGE,
-		slots: chainView && (slots === 'single' || slots === 'optimal') ? slots : null,
-		lines: chainView && Number.isInteger(lines) && lines >= 1 && lines <= MAX_PICKED_LINES ? lines : null
+		slots: isChainable && (slots === 'single' || slots === 'optimal') ? slots : null,
+		lines: isChainable && Number.isInteger(lines) && lines >= 1 && lines <= MAX_PICKED_LINES ? lines : null
 	};
 }
 
@@ -285,6 +285,7 @@ export async function loadDetail(
 		),
 		getProfitSeries(env, reaction, ctx, query.range, {
 			...sameJobs,
+			free: opts,
 			now,
 			hubRegions: Object.fromEntries(calc.hubs.map((h) => [h.hubId, h.regionId]))
 		}),

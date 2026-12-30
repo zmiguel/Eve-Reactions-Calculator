@@ -25,19 +25,18 @@ test('home: a board per reactor, with listed products @smoke', async ({ page }) 
 test('home: composite board switches between buy inputs and full chain @smoke', async ({ page }) => {
 	await gotoHydrated(page, '/');
 	const composite = board(page, 'composite');
-	const single = composite.getByRole('tab', { name: 'Buy inputs' });
-	const chain = composite.getByRole('tab', { name: 'Full chain' });
-	await expect(single).toHaveAttribute('aria-selected', 'true');
-	await expect(composite.getByRole('tabpanel')).toBeVisible();
+	const single = composite.getByRole('button', { name: 'Buy inputs' });
+	const chain = composite.getByRole('button', { name: 'Full chain' });
+	await expect(single).toHaveAttribute('aria-pressed', 'true');
 
 	await chain.click();
-	await expect(chain).toHaveAttribute('aria-selected', 'true');
-	await expect(single).toHaveAttribute('aria-selected', 'false');
+	await expect(chain).toHaveAttribute('aria-pressed', 'true');
+	await expect(single).toHaveAttribute('aria-pressed', 'false');
 	const first = composite.getByTestId('board-row').first().getByRole('link');
 	await expect(first).toHaveAttribute('href', /view=chain/);
 
 	await single.click();
-	await expect(single).toHaveAttribute('aria-selected', 'true');
+	await expect(single).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('home: input price lists are shown @smoke', async ({ page }) => {

@@ -1,91 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { BuildItem, ReactorBoard } from '#lib/components/home/types.js';
-import type { TierSectionData } from '#lib/components/listing/types.js';
+import { compositeData, homeData, reactorData } from '../test/listing-pages';
 import HomePage from './+page.svelte';
 import ReactorPage from './[reactor=reactor]/+page.svelte';
 
 afterEach(() => {
 	document.head.innerHTML = '';
+	// A picked view is remembered in a cookie.
+	document.cookie = 'rc_views=; Path=/; Max-Age=0';
 });
-
-const build = (id: number, name: string, over: Partial<BuildItem> = {}): BuildItem => ({
-	blueprintTypeId: id,
-	slug: name.toLowerCase().replace(/ /g, '-'),
-	name,
-	productTypeId: id,
-	variant: 'single',
-	unrefined: false,
-	unrefinable: false,
-	chainable: true,
-	average: 3_000_000,
-	days: 7,
-	profitableDays: 7,
-	now: 2_500_000,
-	slots: 12,
-	perSlotDay: 1000,
-	volume: 120_000,
-	...over
-});
-
-const boards: ReactorBoard[] = [
-	{
-		reactor: 'composite',
-		single: { items: [build(1, 'Fullerides')], thin: 0 },
-		chain: {
-			items: [
-				build(2, 'Sylramic Fibers', { variant: 'chain' }),
-				build(5, 'Ferrogel', { variant: 'chain', unrefined: true, unrefinable: true }),
-				build(3, 'Odd Composite', { chainable: false })
-			],
-			thin: 0
-		}
-	},
-	{
-		reactor: 'biochemical',
-		single: { items: [], thin: 2 },
-		chain: { items: [], thin: 0 }
-	},
-	{
-		reactor: 'hybrid',
-		single: {
-			items: [build(4, 'Methanofullerene', { chainable: false, slots: null, volume: null })],
-			thin: 0
-		},
-		chain: null
-	}
-];
-
-const move = (typeId: number, name: string, pct: number) => ({
-	typeId,
-	name,
-	price5d: 100 + pct,
-	price30d: 100,
-	pct,
-	reactors: ['composite' as const]
-});
-
-const homeData = {
-	home: {
-		description: 'Profit for all 119 reactions. Best over the last 7 days: Fullerides.',
-		status: {
-			pricesUpdatedAt: Date.UTC(2026, 9, 6, 12),
-			pricesAge: '5 minutes ago',
-			systems: [{ systemName: 'Ignoitton', costIndex: 0.0412, costIndexMissing: false }],
-			sdeBuild: 3421648,
-			reactionCount: 119
-		},
-		window: { from: '2026-09-29', to: '2026-10-05', days: 7, approximate: false },
-		maxSharePct: 10,
-		boards,
-		inputs: {
-			up: [move(16633, 'Hydrocarbons', 13.8)],
-			down: [move(1, 'Evaporite Deposits', -13)],
-			minPct: 1,
-			available: true
-		}
-	}
-};
 
 const board = (reactor: string) => document.querySelector(`[data-board="${reactor}"]`) as HTMLElement;
 
@@ -103,35 +27,37 @@ describe('home page', () => {
 			operatingSystem: 'Web',
 			offers: { '@type': 'Offer', price: '0' }
 		});
-		expect(screen.getByText('5 minutes ago')).toBeTruthy();
+		expect(screen.getByText('5 min ago')).toBeTruthy();
 		expect(screen.getByText('7 days, 2026-09-29 to 2026-10-05')).toBeTruthy();
 		expect(screen.getByText(/Ignoitton\s+4\.12%/)).toBeTruthy();
 		expect(screen.getByText(/3421648/)).toBeTruthy();
 
 		const composite = board('composite');
 		const row = composite.querySelector('[data-testid="board-row"]')!;
-		expect([...row.querySelectorAll('td')].map((td) => td.textContent!.trim())).toEqual([
+		const text = (key: string) =>
+			row.querySelector(`[data-field="${key}"]`)!.textContent!.replace(/\s+/g, ' ').trim();
+		expect(['name', 'average', 'days', 'market', 'now'].map(text)).toEqual([
 			'Fullerides',
 			'3.00M',
-			'7/7',
-			'12 slots',
+			'7/7 days',
+			'room for 12 slots',
 			'2.50M'
 		]);
-		expect(screen.getByRole('link', { name: 'Fullerides' }).getAttribute('href')).toBe(
+		expect(screen.getByRole('link', { name: /^Fullerides/ }).getAttribute('href')).toBe(
 			'/composite/fullerides'
 		);
 
-		await fireEvent.click(screen.getAllByRole('tab', { name: 'Full chain' })[0]);
-		expect(screen.queryByRole('link', { name: 'Fullerides' })).toBeNull();
-		expect(screen.getByRole('link', { name: 'Sylramic Fibers' }).getAttribute('href')).toBe(
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Full chain' })[0]);
+		expect(screen.queryByRole('link', { name: /^Fullerides/ })).toBeNull();
+		expect(screen.getByRole('link', { name: /^Sylramic Fibers/ }).getAttribute('href')).toBe(
 			'/composite/sylramic-fibers?view=chain'
 		);
 		// A chain priced with unrefined routes (setting on) opens on the tab that shows them.
-		expect(screen.getByRole('link', { name: 'Ferrogel' }).getAttribute('href')).toBe(
+		expect(screen.getByRole('link', { name: /^Ferrogel/ }).getAttribute('href')).toBe(
 			'/composite/ferrogel?view=unrefined'
 		);
 		// A reaction without a chain is ranked with its buy-inputs numbers and says so.
-		const odd = screen.getByRole('link', { name: 'Odd Composite' });
+		const odd = screen.getByRole('link', { name: /^Odd Composite/ });
 		expect(odd.getAttribute('href')).toBe('/composite/odd-composite');
 		expect(odd.parentElement!.textContent).toContain('Buy inputs');
 
@@ -141,20 +67,31 @@ describe('home page', () => {
 		expect(board('biochemical').querySelector('[data-thin-note]')!.textContent).toContain(
 			'2 more are profitable'
 		);
-		expect(board('hybrid').querySelector('[role="tablist"]')).toBeNull();
+		expect(board('hybrid').querySelector('[role="group"]')).toBeNull();
 		expect(board('hybrid').textContent).toContain('n/a');
 
-		expect(screen.getByText('+13.8%').className).toContain('text-red-600');
-		expect(screen.getByText('-13.0%').className).toContain('text-green-600');
+		expect(screen.getByText('+13.8%').className).toContain('text-loss');
+		expect(screen.getByText('-13.0%').className).toContain('text-gain');
 		expect(screen.getByText('Hydrocarbons').tagName).toBe('SPAN');
 	});
 
 	it('opens boards on the full chain when that is the default view', () => {
 		render(HomePage, { data: { ...homeData, defaultTabs: { view: 'chain', output: 'product' } } } as never);
-		expect(screen.getAllByRole('tab', { name: 'Full chain' })[0].getAttribute('aria-selected')).toBe('true');
-		expect(screen.getByRole('link', { name: 'Sylramic Fibers' }).getAttribute('href')).toBe(
+		expect(screen.getAllByRole('button', { name: 'Full chain' })[0].getAttribute('aria-pressed')).toBe(
+			'true'
+		);
+		expect(screen.getByRole('link', { name: /^Sylramic Fibers/ }).getAttribute('href')).toBe(
 			'/composite/sylramic-fibers'
 		);
+	});
+
+	it('opens a board on the view picked last and remembers the next pick', async () => {
+		document.cookie = 'rc_views=home-composite:chain; Path=/';
+		render(HomePage, { data: homeData } as never);
+		await tick();
+		expect(screen.getByRole('link', { name: /^Sylramic Fibers/ })).toBeTruthy();
+		await fireEvent.click(screen.getAllByRole('button', { name: 'Buy inputs' })[0]);
+		expect(document.cookie).toContain('home-composite:single');
 	});
 
 	it('says when there is no price history or market statistics', () => {
@@ -177,62 +114,6 @@ describe('home page', () => {
 	});
 });
 
-const section: TierSectionData = {
-	tier: 'polymer',
-	title: 'Polymers',
-	tabs: [{ variant: 'single', label: 'Buy inputs' }],
-	rows: [
-		{
-			blueprintTypeId: 46167,
-			slug: 'c3-ftm-acid',
-			name: 'C3-FTM Acid',
-			productTypeId: 30303,
-			single: {
-				profitPerSlotDay: 1_000_000,
-				profit: 7_000_000,
-				marginPct: 12,
-				inputCost: 1,
-				outputValue: 2,
-				jobCost: 3,
-				runs: 100,
-				missing: [],
-				slots: null
-			},
-			chain: null,
-			unrefined: null,
-			reprocessed: null
-		}
-	]
-};
-
-const reactorData = (date: string | null, approximate: boolean) => ({
-	reactor: 'hybrid',
-	date,
-	bounds: { min: '2025-09-01', max: '2026-10-05' },
-	noindex: date !== null,
-	listing: {
-		description: 'Hybrid reaction profits.',
-		sections: [section],
-		settings: {
-			structure: 'tatara',
-			meRig: 't2',
-			teRig: 't2',
-			systemName: 'Ignoitton',
-			securityBand: 'lowsec',
-			costIndex: 0.0412,
-			costIndexOverridden: false,
-			inputHub: 'Jita 4-4',
-			outputHub: 'Jita 4-4',
-			inputMethod: 'buy_order',
-			outputMethod: 'sell_order'
-		},
-		warnings: [],
-		approximate,
-		pricesAsOf: date ?? Date.UTC(2026, 9, 6),
-		pricesAge: '2 minutes ago'
-	}
-});
-
 describe('reactor page', () => {
 	it('renders title, intro, canonical, settings chip and tier sections', () => {
 		render(ReactorPage, { data: reactorData(null, false) } as never);
@@ -242,7 +123,7 @@ describe('reactor page', () => {
 		);
 		expect(document.head.querySelector('meta[name="robots"]')).toBeNull();
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Hybrid Reactions');
-		expect(screen.getByText(/Live prices, updated 2 minutes ago/)).toBeTruthy();
+		expect(screen.getByText(/Live prices, updated 2 min ago/)).toBeTruthy();
 		expect(screen.getByRole('link', { name: /Tatara/ }).getAttribute('href')).toBe('/settings');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Polymers');
 		expect(screen.queryByRole('note')).toBeNull();
@@ -260,5 +141,68 @@ describe('reactor page', () => {
 			data: { ...reactorData(null, false), listing: null }
 		} as never);
 		expect(screen.getByRole('status').textContent).toContain('Market data is not available yet');
+	});
+
+	it('changes the title and the price line on a page the browser has translated', async () => {
+		const { rerender } = render(ReactorPage, { data: compositeData } as never);
+		const heading = () => screen.getByRole('heading', { level: 1 });
+		/** Like Chrome: the words move into elements the page does not know. */
+		const translate = () => {
+			const texts = document.createTreeWalker(heading().closest('header')!, NodeFilter.SHOW_TEXT);
+			const nodes: Text[] = [];
+			while (texts.nextNode()) nodes.push(texts.currentNode as Text);
+			for (const node of nodes) {
+				const font = document.createElement('font');
+				font.textContent = node.data;
+				node.replaceWith(font);
+			}
+		};
+		translate();
+		await rerender({ data: reactorData('2026-09-06', false) } as never);
+		expect(heading().textContent).toBe('Hybrid Reactions');
+		expect(screen.queryByText(/Live prices, updated/)).toBeNull();
+		translate();
+		await rerender({ data: reactorData('2026-09-07', false) } as never);
+		expect(screen.getByText('2026-09-07')).toBeTruthy();
+		expect(screen.queryByText('2026-09-06')).toBeNull();
+	});
+
+	const names = () =>
+		screen.getAllByTestId('reaction-row').map((tr) => tr.querySelector('[data-field="name"]')!.textContent);
+
+	it('opens with the view and sorting picked last and remembers the next ones', async () => {
+		document.cookie = 'rc_views=composite:chain.sort:marginPct-desc; Path=/';
+		render(ReactorPage, { data: compositeData } as never);
+		await tick();
+		expect(screen.getByRole('button', { name: /^Full chain/ }).getAttribute('aria-pressed')).toBe('true');
+		expect(names()).toEqual(['Titanium Carbide', 'Ferrogel', 'Carbon Fiber']);
+		const sorted = () => screen.getAllByRole('columnheader').filter((h) => h.ariaSort !== 'none');
+		expect(sorted().map((h) => h.querySelector('button')!.textContent!.trim().split(' ')[0])).toEqual([
+			'Margin',
+			'Margin'
+		]);
+
+		await fireEvent.click(screen.getAllByRole('button', { name: /^Reaction/ })[1]);
+		expect(names()).toEqual(['Ferrogel', 'Titanium Carbide', 'Carbon Fiber']);
+		expect(document.cookie).toContain('composite:chain.sort:name-asc');
+	});
+
+	it('offers only the tables a search leaves, says how many reactions it found, and clears it', async () => {
+		render(ReactorPage, { data: compositeData } as never);
+		const tiers = () =>
+			[...document.querySelectorAll('nav[aria-label="Tiers"]')[0].querySelectorAll('a')].map((a) =>
+				a.textContent!.replace(/\s+/g, ' ').trim()
+			);
+		expect(tiers()).toEqual(['Composite 2', 'Intermediate 1']);
+		const search = screen.getByRole('searchbox');
+		await fireEvent.input(search, { target: { value: 'fiber' } });
+		expect(tiers()).toEqual(['Intermediate 1']);
+		expect(names()).toEqual(['Carbon Fiber']);
+		expect(screen.getByText('1 reaction found').getAttribute('role')).toBe('status');
+
+		await fireEvent.input(search, { target: { value: 'zzz' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Clear the search' }));
+		expect(names()).toHaveLength(3);
+		expect(document.activeElement).toBe(search);
 	});
 });

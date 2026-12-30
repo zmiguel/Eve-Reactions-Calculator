@@ -40,7 +40,6 @@ updates:
           - 'tailwindcss'
           - '@tailwindcss/*'
           - 'flowbite'
-          - 'flowbite-svelte'
           - 'flowbite-svelte-icons'
           - '@flowbite-svelte-plugins/*'
           - '@testing-library/svelte'

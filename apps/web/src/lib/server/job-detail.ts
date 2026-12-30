@@ -335,25 +335,15 @@ export async function jobDetailPage(
 			unsoldValueNow: unitValueNow === null ? null : unitValueNow * row.output.unsoldQty
 		};
 	}
-	const made = reaction
-		? { typeId: reaction.product.typeId, quantity: reaction.product.quantity }
-		: blueprint
-			? { typeId: blueprint.productTypeId, quantity: blueprint.productQuantity }
-			: null;
-	const productTypeId = raw.product_type_id ?? made?.typeId ?? null;
-	// A running job with current results: its unit cost and expected profit for the output it will make
-	// (a fuel block job: its unit cost only, it makes no profit of its own).
-	let running: Partial<Pick<JobDetail, 'unitCost' | 'expectedProfit' | 'expectedNote'>> &
-		Pick<JobDetail, 'runningOutputQty'> = { runningOutputQty: null };
-	if (row.status === 'running' && row.inputCost !== null && made) {
-		const outputQty = raw.runs * made.quantity;
-		const totalCost = row.inputCost + (row.jobCost ?? 0);
-		const unitValueNow = fuelBlock ? null : c.value(made.typeId);
+	const productTypeId = raw.product_type_id ?? reaction?.product.typeId ?? blueprint?.productTypeId ?? null;
+	// A running fuel block job makes no profit of its own: only its unit cost for the output it will make.
+	let running: Partial<Pick<JobDetail, 'unitCost' | 'runningOutputQty' | 'expectedNote'>> = {};
+	if (blueprint && row.status === 'running' && row.inputCost !== null) {
+		const outputQty = raw.runs * blueprint.productQuantity;
 		running = {
 			runningOutputQty: outputQty,
-			unitCost: outputQty > 0 ? totalCost / outputQty : null,
-			expectedProfit: unitValueNow === null ? null : outputQty * unitValueNow - totalCost,
-			expectedNote: fuelBlock || unitValueNow !== null ? null : c.ctx ? NOTE.unvalued : NOTE.noMarket
+			unitCost: outputQty > 0 ? (row.inputCost + (row.jobCost ?? 0)) / outputQty : null,
+			expectedNote: null
 		};
 	}
 	return {

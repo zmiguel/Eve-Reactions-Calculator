@@ -3,6 +3,7 @@ import type { Dataset } from '@reactions/engine';
 import type { SdeDataset } from '@reactions/sde';
 import { asEnv, fakeEnv } from '../../test/fakes';
 import { NOW, insertUser, loadSde, putKv } from '../../test/fixtures';
+import { PAGE_SIZE } from '#lib/paging.js';
 import { insertLot } from '../../test/ledger-item';
 import { insertManualEntry, manualEntries } from '../../test/ledger';
 import {
@@ -14,7 +15,6 @@ import {
 	deleteManualEntry,
 	itemChoices,
 	listManualEntries,
-	parseAmount,
 	parseManualDate,
 	parseManualImport,
 	readManualForm,
@@ -70,22 +70,6 @@ describe('parseManualDate', () => {
 	);
 });
 
-describe('parseAmount', () => {
-	it.each([
-		['1234', 1234],
-		['1,234.5', 1234.5],
-		['1 234 567', 1234567],
-		['17500 ISK', 17500],
-		['0.01', 0.01]
-	])('reads %s', (text, expected) => {
-		expect(parseAmount(text)).toBe(expected);
-	});
-
-	it.each(['1,23', '-5', '1.2.3', 'abc', '12,34,567'])('rejects %s', (text) => {
-		expect(parseAmount(text)).toBeNull();
-	});
-});
-
 describe('parseManualImport', () => {
 	it('reads one purchase per line: names with spaces, case-insensitive, separators, times and tabs', () => {
 		const text = [
@@ -133,7 +117,7 @@ describe('parseManualImport', () => {
 			`2002-12-31 ${SPACED.name} 10 100`,
 			`2026-99-01 ${SPACED.name} 10 100`,
 			`2026-10-01 ${SPACED.name} 0 100`,
-			`2026-10-01 ${SPACED.name} 1.5 100`,
+			`2026-10-01 ${SPACED.name} 1.000 100`,
 			`2026-10-01 ${SPACED.name} 10 lots`,
 			'2026-10-01 10 100',
 			`2026-10-01 ${dataset.types[FORMULA].name} 1 100`
@@ -196,12 +180,21 @@ describe('item choices and the purchase form', () => {
 			entry: { at: Date.UTC(2026, 9, 1), typeId: SPACED.typeId, quantity: 1000, unitPrice: 12.5, note: 'n' }
 		});
 		const bad = (fields: Partial<typeof ok>) => readManualForm(dataset, { ...ok, ...fields }, NOW);
-		expect(bad({ item: 'nope' })).toEqual({ error: MESSAGES.item });
-		expect(bad({ date: 'soon' })).toEqual({ error: MESSAGES.date });
-		expect(bad({ date: '2026-10-07' })).toEqual({ error: MESSAGES.future });
-		expect(bad({ quantity: '2000000000000' })).toEqual({ error: MESSAGES.quantity });
-		expect(bad({ unitPrice: '-1' })).toEqual({ error: MESSAGES.price });
-		expect(bad({ note: 'x'.repeat(201) })).toEqual({ error: MESSAGES.note });
+		expect(bad({ item: 'nope' })).toEqual({ errors: { item: MESSAGES.item } });
+		expect(bad({ date: 'soon' })).toEqual({ errors: { date: MESSAGES.date } });
+		expect(bad({ date: '2026-10-07' })).toEqual({ errors: { date: MESSAGES.future } });
+		expect(bad({ quantity: '2000000000000' })).toEqual({ errors: { quantity: MESSAGES.quantity } });
+		// One thousand in many languages; in a price the point is a decimal sign.
+		expect(bad({ quantity: '1.000' })).toEqual({ errors: { quantity: MESSAGES.quantity } });
+		expect(bad({ quantity: '1 000', unitPrice: '1.000' })).toMatchObject({
+			entry: { quantity: 1000, unitPrice: 1 }
+		});
+		expect(bad({ unitPrice: '-1' })).toEqual({ errors: { unitPrice: MESSAGES.price } });
+		expect(bad({ note: 'x'.repeat(201) })).toEqual({ errors: { note: MESSAGES.note } });
+		// Every wrong field at once, not the first one only.
+		expect(bad({ item: 'nope', quantity: 'abc', unitPrice: '3,75' })).toEqual({
+			errors: { item: MESSAGES.item, quantity: MESSAGES.quantity, unitPrice: MESSAGES.price }
+		});
 	});
 });
 
@@ -321,7 +314,7 @@ describe('addManualEntries / deleteManualEntry', () => {
 describe('listManualEntries', () => {
 	it("pages the user's purchases newest first with what is left of each batch", async () => {
 		const { env } = await setup();
-		const ids = Array.from({ length: 12 }, (_, i) =>
+		const ids = Array.from({ length: PAGE_SIZE + 2 }, (_, i) =>
 			insertManualEntry(env.DB, 'u1', {
 				typeId: SPACED.typeId,
 				date: NOW - (i + 1) * DAY,
@@ -341,8 +334,8 @@ describe('listManualEntries', () => {
 			originRef: `manual:${ids[0]}`
 		});
 		const first = await listManualEntries(asEnv(env), 'u1', 1);
-		expect(first).toMatchObject({ page: 1, pageCount: 2, total: 12 });
-		expect(first.rows.map((r) => r.entryId)).toEqual(ids.slice(0, 10));
+		expect(first).toMatchObject({ page: 1, pageCount: 2, total: PAGE_SIZE + 2 });
+		expect(first.rows.map((r) => r.entryId)).toEqual(ids.slice(0, PAGE_SIZE));
 		expect(first.rows[0]).toEqual({
 			entryId: ids[0],
 			at: NOW - DAY,
@@ -358,6 +351,6 @@ describe('listManualEntries', () => {
 		expect(first.rows[1].remaining).toBeNull();
 		const last = await listManualEntries(asEnv(env), 'u1', 9);
 		expect(last.page).toBe(2);
-		expect(last.rows.map((r) => r.entryId)).toEqual(ids.slice(10));
+		expect(last.rows.map((r) => r.entryId)).toEqual(ids.slice(PAGE_SIZE));
 	});
 });

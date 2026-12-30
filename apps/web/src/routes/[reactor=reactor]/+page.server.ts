@@ -1,12 +1,11 @@
 import { listReactions, rankRows } from '@reactions/engine';
 import { error } from '@sveltejs/kit';
-import { formatIsk } from '#lib/format.js';
+import { formatIsk, formatRelative } from '#lib/format.js';
 import { loadCalc } from '#lib/server/context.js';
 import {
 	MAX_HISTORY_DAYS,
 	buildTierSections,
 	dateBounds,
-	formatAge,
 	isValidDateParam,
 	summarizeSettings
 } from '#lib/server/listing.js';
@@ -32,7 +31,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	const profile = ctx.profiles[reactor];
 	const warnings = [...calc.warnings];
 	if (profile.costIndexMissing) warnings.push('COST_INDEX_MISSING');
-	const pricesAge = formatAge(Date.now() - market.snapshotAt);
+	const pricesAge = formatRelative(market.snapshotAt, Date.now());
 	const best = rankRows(rows)[0];
 	const bestProfit = best?.best.totals.profitPerSlotDay ?? null;
 	const label = REACTOR_LABEL[reactor];

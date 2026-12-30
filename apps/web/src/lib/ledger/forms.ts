@@ -22,3 +22,6 @@ export function withoutEmptyParams(path: string, params: Iterable<[string, FormD
 /** Whether a query string has an empty parameter (a GET form submitted without JS). */
 export const hasEmptyParams = (params: URLSearchParams): boolean =>
 	[...params].some(([key, value]) => value === '' && !key.startsWith('/'));
+
+/** "Clear filters" takes itself away: the focus goes to the first filter. */
+export const toFilters = () => document.querySelector<HTMLElement>('[data-filters] input')?.focus();

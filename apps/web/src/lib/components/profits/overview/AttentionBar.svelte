@@ -32,24 +32,13 @@
 </script>
 
 {#if items.length > 0}
-	<section
-		aria-label="Needs your attention"
-		class="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-700 dark:bg-amber-950/40"
-	>
+	<section aria-label="Needs your attention" class="note tone-warn">
 		<ul class="space-y-1">
 			{#each items as item (item.kind)}
 				{const v = $derived(view(item))}
-				<li
-					class="flex flex-wrap items-baseline gap-x-2 text-amber-900 dark:text-amber-200"
-					data-attention={item.kind}
-				>
-					<span>{v.text}</span>
-					<a
-						href={v.href}
-						class="font-medium text-amber-800 underline hover:no-underline dark:text-amber-300"
-					>
-						{v.action}
-					</a>
+				<li class="flex flex-wrap items-baseline gap-x-2" data-attention={item.kind}>
+					{#key v.text}<span>{v.text}</span>{/key}
+					<a href={v.href} class="link font-medium pointer-coarse:py-2">{v.action}</a>
 				</li>
 			{/each}
 		</ul>

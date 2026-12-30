@@ -1,7 +1,17 @@
+import type { SubmitFunction } from '$app/forms';
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ConnectionView, TrackingView } from '#lib/inventory/types.js';
 import ConnectionCard from './ConnectionCard.svelte';
+
+/** What the card's forms hand to SvelteKit. */
+const submits: SubmitFunction[] = [];
+vi.mock('$app/forms', () => ({
+	enhance: (submit: SubmitFunction) => {
+		submits.push(submit);
+		return () => {};
+	}
+}));
 
 const trackingOff: TrackingView = {
 	enabled: false,
@@ -58,6 +68,12 @@ function renderCard(source: Partial<ConnectionView> = {}) {
 const part = (container: HTMLElement, name: 'inventory' | 'tracking') =>
 	container.querySelector<HTMLElement>(`[data-part="${name}"]`)!;
 const status = (container: HTMLElement) => container.querySelector('[data-status]')?.textContent?.trim();
+/** The exact times (UTC) of a status line, by the words before each relative time. */
+const times = (line: Element) =>
+	[...line.querySelectorAll('time')].map((t) => [
+		t.parentElement!.firstChild!.textContent!.trim(),
+		t.getAttribute('title')
+	]);
 
 /** `[sourceId, feature, on]` posted by each switch, with its `aria-checked`. */
 const switches = (container: HTMLElement) =>
@@ -73,10 +89,12 @@ describe('ConnectionCard', () => {
 		const { container } = renderCard();
 		expect(container.querySelector('h3')?.textContent).toContain('Seed Pilot');
 		expect(container.querySelector('h3')?.textContent).toContain('Character');
-		expect(status(container)).toBe('Up to date');
-		const times = container.querySelector('[data-times]')!.textContent!;
-		expect(times).toContain('Data from ESI as of 2026-10-06 12:00 UTC');
-		expect(times).toContain('Synced 2026-10-06 12:05 UTC');
+		const line = container.querySelector('[data-status]')!;
+		expect(line.querySelector('.badge')?.textContent).toBe('Up to date');
+		expect(times(line)).toEqual([
+			['Synced', '2026-10-06 12:05 UTC'],
+			["EVE's data from", '2026-10-06 12:00 UTC']
+		]);
 	});
 
 	it('renders an Inventory part and a Profit tracking part, each with its switch', () => {
@@ -165,8 +183,9 @@ describe('ConnectionCard', () => {
 			dataAsOf: null
 		});
 		expect(container.querySelector('[data-error]')?.textContent).toBe('sync did not finish');
-		expect(container.querySelector('[data-times]')?.textContent?.trim()).toBe('Not synced yet');
-		expect(container.textContent).not.toContain('Data from ESI');
+		expect(status(container)).toContain('Not synced yet');
+		expect(container.querySelector('time')).toBeNull();
+		expect(container.textContent).not.toContain("EVE's data from");
 	});
 
 	it('posts Sync now and a confirmed Remove with the source id; Sync now waits while syncing', () => {
@@ -185,10 +204,9 @@ describe('ConnectionCard', () => {
 	it('lists the tracking streams with readable names and their states, the denied sentence included', () => {
 		const { container } = renderCard({ kind: 'corporation', ownerName: 'Seed Corp', tracking: corpTracking });
 		const tracking = part(container, 'tracking');
-		expect(tracking.querySelector('[data-tracking-status]')?.textContent?.trim()).toBe('Up to date');
-		expect(tracking.querySelector('[data-tracking-times]')?.textContent?.trim()).toBe(
-			'Synced 2026-10-06 13:10 UTC'
-		);
+		const line = tracking.querySelector('[data-tracking-status]')!;
+		expect(line.querySelector('.badge')?.textContent).toBe('Up to date');
+		expect(times(line)).toEqual([['Synced', '2026-10-06 13:10 UTC']]);
 		expect(
 			[...tracking.querySelectorAll('[data-stream]')].map((li) => [
 				li.getAttribute('data-stream'),
@@ -204,19 +222,35 @@ describe('ConnectionCard', () => {
 		]);
 	});
 
-	it('a tracking note on an ok sync is grey; a failed sync shows its error through userFacingError', () => {
+	it('opens the stream list by itself only when a stream failed or was denied', () => {
+		const list = (streams: TrackingView['streams']) => {
+			const { container, unmount } = renderCard({ tracking: { ...corpTracking, streams } });
+			const details = container.querySelector<HTMLDetailsElement>('[data-streams]')!;
+			const shown = [
+				details.open,
+				details.querySelector('summary')!.textContent!.trim().replace(/\s+/g, ' ')
+			];
+			unmount();
+			return shown;
+		};
+		expect(list(corpTracking.streams)).toEqual([true, 'What is read: 2 of 5 OK']);
+		const fine = corpTracking.streams.filter((s) => s.status === 'ok' || s.status === 'pending');
+		expect(list(fine)).toEqual([false, 'What is read: 2 of 3 OK']);
+	});
+
+	it('a tracking note on an ok sync is muted; a failed sync shows its error through userFacingError', () => {
 		const note = 'Seed Pilot Two is not in the corporation';
 		const ok = renderCard({ tracking: { ...corpTracking, lastError: note } });
 		const shown = part(ok.container, 'tracking').querySelector('[data-tracking-error]')!;
 		expect(shown.textContent).toBe(note);
-		expect(shown.className).toContain('text-gray-500');
+		expect(shown.className).toContain('text-muted');
 		ok.unmount();
 		const failed = renderCard({
 			tracking: { ...corpTracking, status: 'error', lastError: 'D1_ERROR: no such table' }
 		});
 		const error = part(failed.container, 'tracking').querySelector('[data-tracking-error]')!;
 		expect(error.textContent).not.toContain('D1_ERROR');
-		expect(error.className).toContain('text-red-600');
+		expect(error.className).toContain('text-loss');
 	});
 
 	it('posts the wallet divisions form with the counted divisions ticked', () => {
@@ -247,5 +281,17 @@ describe('ConnectionCard', () => {
 		const running = renderCard({ tracking: { ...corpTracking, status: 'running' } });
 		const button = part(running.container, 'tracking').querySelector('form[action="?/syncTracking"] button');
 		expect((button as HTMLButtonElement).disabled).toBe(true);
+	});
+
+	it('no form is reset after its request: that would untick the wallet divisions just saved', async () => {
+		submits.length = 0;
+		renderCard({ kind: 'corporation', ownerName: 'Seed Corp', tracking: corpTracking });
+		expect(submits.length).toBeGreaterThan(0);
+		for (const submit of submits) {
+			const update = vi.fn(async () => {});
+			const done = await submit({ action: new URL('https://x/?/walletDivisions') } as never);
+			await (done as (options: unknown) => Promise<void>)({ result: { type: 'success' }, update });
+			expect(update).toHaveBeenCalledWith({ reset: false });
+		}
 	});
 });

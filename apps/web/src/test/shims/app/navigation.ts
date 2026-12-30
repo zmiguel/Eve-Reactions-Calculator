@@ -3,6 +3,8 @@
  * performed; tests import `gotoCalls`/`shallowUrls`/`refreshAllCalls`/`resetNavigation` from this
  * file by relative path.
  */
+import { page } from './state.js';
+
 export interface GotoCall {
 	url: string;
 	opts?: Record<string, unknown>;
@@ -23,8 +25,11 @@ export function resetNavigation() {
 }
 
 export async function goto(url: string | URL, opts?: Record<string, unknown>): Promise<void> {
-	if (opts?.shallow) shallowUrls.push(String(url));
-	else gotoCalls.push({ url: String(url), opts });
+	if (opts?.shallow) {
+		shallowUrls.push(String(url));
+		page.shallow = { url: new URL(url, page.url) };
+		page.state = opts.state ?? {};
+	} else gotoCalls.push({ url: String(url), opts });
 }
 
 export async function refreshAll(): Promise<void> {
@@ -35,3 +40,6 @@ type Hook = (navigation: Record<string, unknown>) => unknown;
 /** `beforeNavigate` callbacks of the rendered components. */
 export const beforeNavigateHooks: Hook[] = [];
 export const beforeNavigate = (callback: Hook) => void beforeNavigateHooks.push(callback);
+/** Nothing navigates here, so the callbacks never run. */
+export const afterNavigate = () => {};
+export const snapshot = () => {};

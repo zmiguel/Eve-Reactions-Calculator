@@ -269,6 +269,45 @@ describe('/profits/jobs/[jobId] page', () => {
 		expect(container.querySelector('[data-unit-cost] [data-isk]')?.getAttribute('data-isk')).toBe('2.5');
 	});
 
+	it('result: a bar of what the output is worth, by where it went, in the colours of its rows', () => {
+		const { container } = renderPage();
+		const parts = [...container.querySelectorAll<HTMLElement>('[data-result] [data-segment]')];
+		expect(parts.map((s) => [s.dataset.segment, s.dataset.value])).toEqual([
+			['sold', '300'],
+			['used by later jobs', '25'],
+			['unsold', '120']
+		]);
+		for (const [i, key] of ['sold', 'used', 'unsold'].entries())
+			expect(container.querySelector(`[data-part="${key}"] dt > span`)!.classList).toContain(
+				[...parts[i].classList].find((c) => c.startsWith('bg-'))
+			);
+	});
+
+	it('a known realized profit says what it counts, not why the expected one is missing', () => {
+		const missing = 'Some output could not be valued.';
+		const { container } = renderPage(
+			detail({ job: { ...detail().job, expectedProfit: null, expectedNote: missing, realizedNote: missing } })
+		);
+		expect(container.querySelector('[data-profit="expected"]')!.parentElement!.textContent).toContain(
+			missing
+		);
+		const realized = container.querySelector('[data-profit="realized"]')!.parentElement!;
+		expect(realized.textContent).not.toContain(missing);
+		expect(realized.textContent).toContain('from the output sold');
+	});
+
+	it('output used at cost is no loss when the sum is a rounding rest short', () => {
+		const base = detail();
+		const { container } = renderPage(
+			detail({
+				job: { ...base.job, inputCost: 0.1 + 0.2, jobCost: 0, unitCost: 0.1, salesNet: 0 },
+				output: { ...base.output!, soldQty: 0, unsoldQty: 0, usedQty: 3 - 1e-9, manufacturing: [] }
+			})
+		);
+		expect(container.querySelector('[data-balance]')?.getAttribute('data-balance')).toBe('gain');
+		expect(container.textContent).not.toContain('Loss');
+	});
+
 	it('a running job has no profit yet and says why', () => {
 		const base = detail();
 		const running = detail({
@@ -302,11 +341,30 @@ describe('/profits/jobs/[jobId] page', () => {
 		);
 	});
 
+	it('leads with the expected profit while output is unsold, with the realized one after that', () => {
+		const base = detail();
+		const lead = (d: JobDetailData) => {
+			const first = renderPage(d).container.querySelector('[data-result] [data-profit]')!;
+			return [first.getAttribute('data-profit'), first.parentElement!.textContent!.replace(/\s+/g, ' ')];
+		};
+		expect(lead(base)[0]).toBe('expected');
+		const [sold, soldText] = lead(detail({ output: { ...base.output!, soldQty: 90, unsoldQty: 0 } }));
+		expect(sold).toBe('realized');
+		expect(soldText).toMatch(/from the output sold\s*$/);
+		const used = { ...base.output!, soldQty: 0, usedQty: 100, unsoldQty: 0, sales: [] };
+		expect(lead(detail({ output: used }))[1]).toContain('its output went into later jobs');
+		const cancelled = lead(detail({ job: { ...base.job, status: 'cancelled' }, output: null }));
+		expect(cancelled[0]).toBe('realized');
+		expect(cancelled[1]).toContain('what the inputs and the job cost you');
+	});
+
 	it('inputs: one row per material with its source mix, linked to the ledger item', () => {
 		const { container } = renderPage();
 		// A header row names the columns of the input rows.
 		expect(container.querySelectorAll('[data-inputs-head] > span')).toHaveLength(5);
 		const input = container.querySelector(`[data-input="${INPUT}"]`)!;
+		expect(input.querySelector('summary a, summary button')).toBeNull();
+		expect(container.querySelector(`[data-name-link][href="/profits/ledger/${INPUT}"]`)).not.toBeNull();
 		expect(input.querySelector('[data-item-link]')?.getAttribute('href')).toBe(`/profits/ledger/${INPUT}`);
 		expect(input.querySelector('[data-mix]')?.textContent?.trim()).toBe(
 			'4 batches: bought, made by job, market estimate, your correction'
@@ -341,7 +399,7 @@ describe('/profits/jobs/[jobId] page', () => {
 		});
 		const { container } = renderPage(detail({ inputs: [{ ...base.inputs[0], lots: [lot(1), corrected] }] }));
 		const row = lotRow(container, 4);
-		expect(row.querySelector('[data-price-from]')?.textContent?.trim()).toBe('');
+		expect(row.querySelector('[data-price-from]')).toBeNull();
 		const shown = row.querySelector('[data-correction]')?.textContent ?? '';
 		expect(shown).toContain('115.50');
 		expect(shown).toContain('From the corp hangar');

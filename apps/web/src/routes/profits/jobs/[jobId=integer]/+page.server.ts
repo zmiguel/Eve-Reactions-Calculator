@@ -55,7 +55,11 @@ async function correction(event: RequestEvent, action: 'correct' | 'undo') {
 	return {
 		action,
 		ref,
-		notice: correctionNotice(action === 'correct' ? 'saved' : 'removed', outcome.rebuilt)
+		notice: correctionNotice(
+			action === 'correct' ? 'saved' : 'removed',
+			outcome.rebuilt,
+			form.get('unitPrice')
+		)
 	} satisfies JobActionResult;
 }
 

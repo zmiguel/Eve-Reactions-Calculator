@@ -1,14 +1,17 @@
 <script lang="ts">
 	import type { ReactionResult } from '@reactions/engine';
-	import { formatDuration, formatIsk, formatIskFull, formatNumber, formatPct } from '#lib/format.js';
-	import LineItemsTable from './LineItemsTable.svelte';
+	import {
+		formatDuration,
+		formatIsk,
+		formatIskFull,
+		formatNumber,
+		formatPct,
+		toneClass
+	} from '#lib/format.js';
 	import type { ProductionStep } from './steps';
 
 	interface Props {
-		result: Pick<
-			ReactionResult,
-			'totals' | 'jobCost' | 'inputs' | 'outputs' | 'surplus' | 'outputMode' | 'runs' | 'allocation'
-		>;
+		result: Pick<ReactionResult, 'totals' | 'jobCost' | 'inputs' | 'outputs' | 'runs' | 'allocation'>;
 		steps: ProductionStep[];
 	}
 
@@ -22,7 +25,7 @@
 		strong?: boolean;
 		tone?: number | null;
 	}
-	/** The whole calculation in one card: cost build-up, sale and slot time; zero shipping rows are left out. */
+	/** The whole calculation as a receipt: cost build-up, sale and slot time; zero shipping rows are left out. */
 	const columns = $derived.by<{ title: string; rows: Row[] }[]>(() => {
 		const t = result.totals;
 		const j = result.jobCost;
@@ -40,7 +43,7 @@
 				title: 'Costs',
 				rows: [
 					{ key: 'inputCost', label: 'Purchases', ...isk(unpricedInputs ? null : t.inputCost) },
-					{ key: 'inputFees', label: 'Broker fees', ...isk(t.inputFees) },
+					{ key: 'inputFees', label: 'Broker fees', ...isk(unpricedInputs ? null : t.inputFees) },
 					...(t.inputShipping === 0
 						? []
 						: [{ key: 'inputShipping', label: 'Input shipping', ...isk(t.inputShipping) }]),
@@ -57,7 +60,11 @@
 				title: 'Sale',
 				rows: [
 					{ key: 'outputValue', label: 'Output value', ...isk(unpricedOutputs ? null : t.outputValue) },
-					{ key: 'outputFees', label: 'Sales tax & broker fees', ...isk(t.outputFees) },
+					{
+						key: 'outputFees',
+						label: 'Sales tax & broker fees',
+						...isk(unpricedOutputs ? null : t.outputFees)
+					},
 					...(t.outputShipping === 0
 						? []
 						: [{ key: 'outputShipping', label: 'Output shipping', ...isk(t.outputShipping) }]),
@@ -90,48 +97,35 @@
 						label: `Profit / run (${formatNumber(result.runs)} runs)`,
 						...isk(t.profitPerRun),
 						tone: t.profitPerRun
-					},
-					{
-						key: 'profitPerSlotDay',
-						label: 'Profit / slot / day',
-						...isk(t.profitPerSlotDay),
-						strong: true,
-						tone: t.profitPerSlotDay
 					}
 				]
 			}
 		];
 	});
-	const toneClass = (row: Row) =>
-		row.tone === undefined || row.tone === null || row.tone === 0
-			? row.strong
-				? 'text-gray-900 dark:text-white'
-				: 'text-gray-800 dark:text-gray-200'
-			: row.tone > 0
-				? 'text-green-600 dark:text-green-400'
-				: 'text-red-600 dark:text-red-300';
 </script>
 
-<div class="space-y-3" data-summary>
-	<div
-		class="grid grid-cols-1 gap-x-8 gap-y-3 rounded-lg bg-white p-3 text-sm md:grid-cols-3 dark:bg-gray-700"
-	>
+<section class="card @container p-5 pb-4 text-sm" aria-labelledby="summary-title">
+	<h2 id="summary-title" class="title-3">Costs and sale</h2>
+	<!-- A receipt; with the room of the widest screens, its three parts side by side. -->
+	<div class="mt-2 grid divide-line @max-3xl:divide-y @3xl:mt-3 @3xl:grid-cols-3 @3xl:divide-x" data-summary>
 		{#each columns as column (column.title)}
-			<section aria-label={column.title}>
-				<h3 class="text-xs font-semibold tracking-wide text-gray-500 uppercase dark:text-gray-400">
-					{column.title}
-				</h3>
-				<dl>
-					{#each column.rows as row (row.key)}
-						<div
-							class="flex justify-between gap-4 py-0.5 {row.strong
-								? 'mt-0.5 border-t border-gray-200 pt-1 dark:border-gray-600'
-								: ''}"
-						>
-							<dt class="text-gray-600 dark:text-gray-300">{row.label}</dt>
+			<section
+				aria-label={column.title}
+				class="py-2.5 first:pt-0 last:pb-0 @3xl:px-6 @3xl:py-0 @3xl:first:ps-0 @3xl:last:pe-0"
+			>
+				<dl class="space-y-1 @3xl:space-y-2.5">
+					<!-- By label: one that changes (the number of steps) is a new row, also on a translated page. -->
+					{#each column.rows as row (row.label)}
+						<div class="flex justify-between gap-4">
+							<dt class={row.strong ? 'font-medium text-ink' : 'text-muted'}>{row.label}</dt>
 							<dd
-								class="font-semibold tabular-nums {toneClass(row)}"
+								class={[
+									'tabular-nums',
+									row.strong && 'font-semibold',
+									(row.tone !== undefined && toneClass(row.tone)) || 'text-ink'
+								]}
 								title={row.title || undefined}
+								translate="no"
 								data-summary-field={row.key}
 							>
 								{row.text}
@@ -142,19 +136,4 @@
 			</section>
 		{/each}
 	</div>
-
-	<div class="grid grid-cols-1 gap-3 {result.surplus.length > 0 ? 'xl:grid-cols-2' : ''}">
-		<LineItemsTable
-			title={result.outputMode === 'reprocessed' ? 'Outputs (reprocessed)' : 'Outputs'}
-			items={result.outputs}
-			feesLabel="Tax & fees"
-		/>
-		{#if result.surplus.length > 0}
-			<LineItemsTable
-				title="Surplus intermediates (not counted as profit)"
-				items={result.surplus}
-				costs={false}
-			/>
-		{/if}
-	</div>
-</div>
+</section>

@@ -16,17 +16,17 @@ export const REACTOR_LABEL: Record<Reactor, string> = {
 /** Tier sections of each reactor (reactor pages, planner product select), in display order. */
 export const REACTOR_TIERS: Record<Reactor, { tier: Tier; title: string }[]> = {
 	composite: [
-		{ tier: 'intermediate', title: 'Intermediate' },
 		{ tier: 'composite', title: 'Composite' },
+		{ tier: 'intermediate', title: 'Intermediate' },
 		{ tier: 'unrefined', title: 'Unrefined' },
 		{ tier: 'unrefined_mineral', title: 'Unrefined Minerals' }
 	],
 	biochemical: [
+		{ tier: 'molecular_forged', title: 'Molecular-Forged' },
 		{ tier: 'booster_synth', title: 'Synth' },
 		{ tier: 'booster_standard', title: 'Standard' },
 		{ tier: 'booster_improved', title: 'Improved' },
-		{ tier: 'booster_strong', title: 'Strong' },
-		{ tier: 'molecular_forged', title: 'Molecular-Forged' }
+		{ tier: 'booster_strong', title: 'Strong' }
 	],
 	hybrid: [{ tier: 'polymer', title: 'Polymers' }]
 };

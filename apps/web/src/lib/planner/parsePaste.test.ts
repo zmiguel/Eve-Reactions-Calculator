@@ -65,14 +65,14 @@ describe('parseQuantity', () => {
 		);
 	});
 
-	it('rejects anything else', () => {
-		expect(['', 'abc', '1,23', '-5', '1.5', '12,3456'].map(parseQuantity)).toEqual([
-			null,
-			null,
-			null,
-			null,
-			null,
-			null
+	it('reads short quantities with a decimal point or comma', () => {
+		expect(['100k', '2.5m', '2,50 M', '1b'].map(parseQuantity)).toEqual([
+			100_000, 2_500_000, 2_500_000, 1_000_000_000
 		]);
+	});
+
+	it('rejects anything else', () => {
+		for (const text of ['', 'abc', '1,23', '-5', '1.5', '12,3456', '1,000k', 'k'])
+			expect(parseQuantity(text)).toBeNull();
 	});
 });

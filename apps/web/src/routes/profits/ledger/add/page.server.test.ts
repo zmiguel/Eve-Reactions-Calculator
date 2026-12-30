@@ -119,7 +119,7 @@ describe('/profits/ledger/add actions', () => {
 		);
 		expect(result.data).toEqual({
 			action: 'add',
-			notice: `Purchase of ${ITEM.name} added. Results recalculated.`
+			notice: `Purchase of 1,000 ${ITEM.name} at 12.50 ISK each added. Results recalculated.`
 		} satisfies ManualActionResult);
 		expect(manualEntries(env.DB, 'u1')).toEqual([
 			{
@@ -139,11 +139,12 @@ describe('/profits/ledger/add actions', () => {
 		['a future date', { date: '2026-10-07' }, MESSAGES.future],
 		['a quantity of 0', { quantity: '0' }, MESSAGES.quantity],
 		['a negative price', { unitPrice: '-3' }, MESSAGES.price]
-	])('rejects %s with 400 and keeps the values', async (_case, fields, message) => {
+	])('rejects %s with 400, names the field and keeps the values', async (_case, fields, message) => {
+		const [field] = Object.keys(fields);
 		const { env, user, rebuildLedger } = await setup();
 		const values = form(fields);
 		const result = await settle(actions.add(requestEvent(env, user, `${PATH}?/add`, values)));
-		expect(result).toEqual({ status: 400, data: { action: 'add', error: message, values } });
+		expect(result).toEqual({ status: 400, data: { action: 'add', errors: { [field]: message }, values } });
 		expect(manualEntries(env.DB, 'u1')).toEqual([]);
 		expect(rebuildLedger).not.toHaveBeenCalled();
 	});

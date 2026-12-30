@@ -9,6 +9,7 @@
 		formatRunsPerSlot,
 		runsPerSlotTitle
 	} from '#lib/format.js';
+	import CopyName from '#lib/components/CopyName.svelte';
 	import { typeIconUrl } from '#lib/site.js';
 	import LineItemsTable from './LineItemsTable.svelte';
 	import type { ProductionStep } from './steps';
@@ -66,158 +67,185 @@
 				]
 					.filter(Boolean)
 					.join(', ');
-	const th = 'px-3 py-1.5 text-right whitespace-nowrap';
-	const td = 'px-3 py-1 text-right tabular-nums whitespace-nowrap';
 </script>
 
+<!-- Wide enough (a step with the row to itself): the jobs beside what they buy. -->
 <article
 	id={anchor}
-	class="scroll-mt-16 space-y-2 rounded-lg bg-white p-3 text-sm dark:bg-gray-700"
+	class="card @container flex flex-col overflow-hidden text-sm"
 	aria-labelledby="{anchor}-title"
 	data-step={step.number}
 >
-	<h3 id="{anchor}-title" class="font-semibold text-gray-800 dark:text-gray-200">
-		Step {step.number}{count > 1 ? ` of ${count}` : ''}
-		<span class="font-normal text-gray-500 dark:text-gray-400">· {kind}</span>
-	</h3>
+	<div class={['grow', step.purchases.length > 0 && '@7xl:grid @7xl:grid-cols-2']}>
+		<div class="@container">
+			<h3 id="{anchor}-title" class="title-3 px-4 pt-3.5 pb-1">
+				Step {step.number}{count > 1 ? ` of ${count}` : ''}
+				<span class="font-normal text-muted">· {kind}</span>
+			</h3>
 
-	<div class="relative overflow-x-auto">
-		<table
-			class="w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800"
-		>
-			<caption class="sr-only">Reaction jobs of step {step.number}</caption>
-			<thead class="bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400">
-				<tr>
-					<th scope="col" class="px-3 py-1.5">Job</th>
-					{#if slotted}
-						<th scope="col" class={th}>Slots</th>
-					{/if}
-					<th scope="col" class={th}>{slotted ? 'Runs / slot' : 'Runs'}</th>
-					<th scope="col" class={th}>Per run</th>
-					<th scope="col" class={th}>{slotted ? 'Duration / slot' : 'Duration'}</th>
-					<th scope="col" class={th}>Produced</th>
-					<th scope="col" class={th}>Used</th>
-					{#if showSurplus}
-						<th scope="col" class={th}>Surplus</th>
-					{/if}
-					<th scope="col" class={th}>Job cost</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each step.jobs as { id, node } (id)}
-					{const slotRuns = $derived(node.runsPerSlot ?? [node.runs])}
-					<tr
-						class="border-t border-gray-200 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700"
-						data-job={id}
-					>
-						<td class="px-3 py-1">
-							<span class="flex items-center gap-2 font-medium whitespace-nowrap">
-								<img
-									src={typeIconUrl(node.productTypeId)}
-									alt=""
-									width="20"
-									height="20"
-									loading="lazy"
-									class="h-5 w-5 rounded"
-								/>
-								<span data-field="name">{node.name}</span>
+			<div class="overflow-x-auto">
+				<table class="data-table">
+					<caption class="sr-only">Reaction jobs of step {step.number}</caption>
+					<thead>
+						<tr>
+							<th scope="col">Job</th>
+							{#if slotted}
+								<th scope="col" class="num @max-2xl:hidden">Slots</th>
+							{/if}
+							<th scope="col" class="num @max-2xl:hidden">{slotted ? 'Runs / slot' : 'Runs'}</th>
+							<th scope="col" class="num @max-[52rem]:hidden">Per run</th>
+							<th scope="col" class="num @max-2xl:hidden">{slotted ? 'Duration / slot' : 'Duration'}</th>
+							<th scope="col" class="num">Produced</th>
+							<th scope="col" class="num @max-[52rem]:hidden">Used</th>
+							{#if showSurplus}
+								<th scope="col" class="num @max-2xl:hidden">Surplus</th>
+							{/if}
+							<th scope="col" class="num">Job cost</th>
+						</tr>
+					</thead>
+					<tbody translate="no">
+						{#each step.jobs as { id, node } (id)}
+							{const slotRuns = $derived(node.runsPerSlot ?? [node.runs])}
+							{const runs = $derived(slotted ? formatRunsPerSlot(slotRuns) : formatNumber(node.runs))}
+							{const duration = $derived(formatDuration(Math.max(...slotRuns) * node.runTimeSeconds))}
+							<tr data-job={id}>
+								<th scope="row" class="py-1.5!">
+									<span class="flex items-center gap-2.5 font-medium text-ink">
+										<img
+											src={typeIconUrl(node.productTypeId)}
+											alt=""
+											width="24"
+											height="24"
+											loading="lazy"
+											class="h-6 w-6 rounded"
+										/>
+										<span>
+											<span class="flex items-center">
+												<span data-field="name">{node.name}</span>
+												<CopyName name={node.name} overlay />
+											</span>
+											<!-- Narrow: the hidden columns that matter, under the name. -->
+											<span class="block text-xs font-normal text-muted tabular-nums @2xl:hidden">
+												{slotted && slotRuns.length > 1 ? `${slotRuns.length} slots × ` : ''}{runs} runs, {duration}
+												({formatDuration(node.runTimeSeconds)} each){#if node.surplus > 0},
+													<span class="text-warn">{formatNumber(node.surplus)} surplus</span>
+												{/if}
+											</span>
+											<!-- In between: only "Per run" and "Used" are hidden. -->
+											<span
+												class="block text-xs font-normal text-muted tabular-nums @max-2xl:hidden @min-[52rem]:hidden"
+											>
+												{formatDuration(node.runTimeSeconds)} per run, {formatNumber(node.quantityUsed)} used
+											</span>
+										</span>
+									</span>
+								</th>
+								{#if slotted}
+									<td class="num @max-2xl:hidden" data-field="slots">{formatNumber(slotRuns.length)}</td>
+								{/if}
+								<td
+									class="num @max-2xl:hidden"
+									title={slotted ? runsPerSlotTitle(slotRuns) : undefined}
+									data-field="runs"
+								>
+									{runs}
+								</td>
+								<td
+									class="num @max-[52rem]:hidden"
+									title="{formatNumber(node.runTimeSeconds, 1)} s per run"
+									data-field="runTime"
+								>
+									{formatDuration(node.runTimeSeconds)}
+								</td>
+								<td
+									class="num @max-2xl:hidden"
+									title="{formatNumber(Math.max(...slotRuns))} runs × {formatDuration(node.runTimeSeconds)}"
+									data-field="duration"
+								>
+									{duration}
+								</td>
+								<td class="num" data-field="produced">{formatNumber(node.quantityProduced)}</td>
+								<td class="num @max-[52rem]:hidden" data-field="used">{formatNumber(node.quantityUsed)}</td>
+								{#if showSurplus}
+									<td class={['num @max-2xl:hidden', node.surplus > 0 && 'text-warn']} data-field="surplus">
+										{node.surplus > 0 ? formatNumber(node.surplus) : ''}
+									</td>
+								{/if}
+								<td class="num" title={formatIskFull(node.jobCost.total)} data-field="jobCost">
+									{formatIsk(node.jobCost.total)}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+
+			{#each step.jobs as { id, node } (id)}
+				{#if node.reprocess}
+					{const rp = $derived(node.reprocess)}
+					<p class="border-t border-line px-4 py-2.5 text-muted" data-reprocess={id}>
+						<span class="font-medium text-ink">{node.name}</span>
+						replaces the {rp.replacesName} reaction: {formatNumber(node.quantityProduced)} units reprocessed at
+						{rp.yieldPct}% yield give
+						{#each rp.outputs.filter((o) => o.quantity > 0) as o, i (o.typeId)}
+							{i > 0 ? ', ' : ''}<span data-reprocess-output={o.typeId}>
+								<span class="font-medium text-ink tabular-nums">
+									{formatNumber(o.quantity)}
+									{o.name}
+								</span>
+								({outputNote(rp, o)})
 							</span>
-						</td>
-						{#if slotted}
-							<td class={td} data-field="slots">{formatNumber(slotRuns.length)}</td>
-						{/if}
-						<td class={td} title={slotted ? runsPerSlotTitle(slotRuns) : undefined} data-field="runs">
-							{slotted ? formatRunsPerSlot(slotRuns) : formatNumber(node.runs)}
-						</td>
-						<td class={td} title="{formatNumber(node.runTimeSeconds, 1)} s per run" data-field="runTime">
-							{formatDuration(node.runTimeSeconds)}
-						</td>
-						<td
-							class={td}
-							title="{formatNumber(Math.max(...slotRuns))} runs × {formatDuration(node.runTimeSeconds)}"
-							data-field="duration"
+						{/each}.
+					</p>
+				{/if}
+			{/each}
+
+			{#if step.intermediates.length > 0}
+				<p class="border-t border-line px-4 py-2.5 text-muted" data-intermediates>
+					Uses
+					{#each step.intermediates as m, i (`${m.byproduct}:${m.typeId}`)}
+						{i > 0 ? ' ' : ''}<span
+							data-intermediate={m.typeId}
+							data-byproduct={m.byproduct ? '' : undefined}
 						>
-							{formatDuration(Math.max(...slotRuns) * node.runTimeSeconds)}
-						</td>
-						<td class={td} data-field="produced">{formatNumber(node.quantityProduced)}</td>
-						<td class={td} data-field="used">{formatNumber(node.quantityUsed)}</td>
-						{#if showSurplus}
-							<td
-								class="{td} {node.surplus > 0 ? 'text-amber-600 dark:text-amber-400' : ''}"
-								data-field="surplus"
-							>
-								{node.surplus > 0 ? formatNumber(node.surplus) : ''}
-							</td>
-						{/if}
-						<td class={td} title={formatIskFull(node.jobCost.total)} data-field="jobCost">
-							{formatIsk(node.jobCost.total)}
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
+							<span class="font-medium text-ink tabular-nums">
+								{formatNumber(m.quantity)}
+								{m.name}
+							</span>
+							{m.byproduct
+								? m.step >= step.number
+									? "from the previous cycle's reprocessing in"
+									: 'reprocessed in'
+								: 'from'}
+							<a href="#step-{m.step}" class="link whitespace-nowrap">
+								step {m.step}
+							</a>{i < step.intermediates.length - 1 ? ',' : '.'}
+						</span>
+					{/each}
+				</p>
+			{/if}
+		</div>
+		{#if step.purchases.length > 0}
+			<div class="border-t border-line pt-3.5 @7xl:border-s @7xl:border-t-0">
+				<LineItemsTable
+					title="Buy for step {step.number}"
+					items={step.purchases}
+					feesLabel="Broker fee"
+					volume={false}
+					level={4}
+					{available}
+					{markets}
+				/>
+			</div>
+		{/if}
 	</div>
 
-	{#each step.jobs as { id, node } (id)}
-		{#if node.reprocess}
-			{const rp = $derived(node.reprocess)}
-			<p class="text-gray-600 dark:text-gray-300" data-reprocess={id}>
-				<span class="font-medium text-gray-800 dark:text-gray-200">{node.name}</span>
-				replaces the {rp.replacesName} reaction: {formatNumber(node.quantityProduced)} units reprocessed at
-				{rp.yieldPct}% yield give
-				{#each rp.outputs.filter((o) => o.quantity > 0) as o, i (o.typeId)}
-					{i > 0 ? ', ' : ''}<span data-reprocess-output={o.typeId}>
-						<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200">
-							{formatNumber(o.quantity)}
-							{o.name}
-						</span>
-						({outputNote(rp, o)})
-					</span>
-				{/each}.
-			</p>
-		{/if}
-	{/each}
-
-	{#if step.intermediates.length > 0}
-		<p class="text-gray-600 dark:text-gray-300" data-intermediates>
-			Uses
-			{#each step.intermediates as m, i (`${m.byproduct}:${m.typeId}`)}
-				{i > 0 ? ' ' : ''}<span data-intermediate={m.typeId} data-byproduct={m.byproduct ? '' : undefined}>
-					<span class="font-medium text-gray-800 tabular-nums dark:text-gray-200">
-						{formatNumber(m.quantity)}
-						{m.name}
-					</span>
-					{m.byproduct
-						? m.step >= step.number
-							? "from the previous cycle's reprocessing in"
-							: 'reprocessed in'
-						: 'from'}
-					<a href="#step-{m.step}" class="text-primary-700 dark:text-primary-400 hover:underline">
-						step {m.step}
-					</a>{i < step.intermediates.length - 1 ? ',' : '.'}
-				</span>
-			{/each}
-		</p>
-	{/if}
-
-	{#if step.purchases.length > 0}
-		<LineItemsTable
-			title="Buy for step {step.number}"
-			items={step.purchases}
-			feesLabel="Broker fee"
-			volume={false}
-			level={4}
-			{available}
-			{markets}
-		/>
-	{/if}
-
 	<div
-		class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-gray-200 pt-2 text-gray-600 dark:border-gray-600 dark:text-gray-300"
+		class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-t border-line px-4 py-2.5 text-muted"
 	>
 		<p data-step-job-cost>
 			Job cost
-			<strong class="text-gray-800 tabular-nums dark:text-gray-200" title={formatIskFull(step.jobCost.total)}>
+			<strong class="text-ink tabular-nums" title={formatIskFull(step.jobCost.total)}>
 				{formatIsk(step.jobCost.total)}
 			</strong>
 			=
@@ -231,7 +259,7 @@
 		<p>
 			Step subtotal
 			<strong
-				class="text-gray-900 tabular-nums dark:text-white"
+				class="text-ink tabular-nums"
 				title="{formatIskFull(
 					step.unpriced ? null : step.subtotal.total
 				)}: purchases, broker fees, shipping and job cost"

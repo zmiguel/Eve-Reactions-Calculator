@@ -5,7 +5,7 @@
  * the page load and the `/profits/data/*` table endpoints share them.
  */
 import type { Dataset } from '@reactions/engine';
-import { paginate, pageParam, type Paged } from '#lib/paging.js';
+import { paginate, pageParam, SHORT_PAGE_SIZE, type Paged } from '#lib/paging.js';
 import type {
 	AttentionItem,
 	InputSourceKind,
@@ -22,7 +22,8 @@ import type {
 	UnsoldTableRow
 } from '#lib/profits/types.js';
 import type { JobFilters, JobRow } from '#lib/jobs/types.js';
-import { listJobRows, rowContext, type JobListRow, type JobsLocals } from './jobs.ts';
+import { passedOn } from '#lib/jobs/passed-on.js';
+import { listJobRows, rowContext, runningOutput, type JobListRow, type JobsLocals } from './jobs.ts';
 import { getDataset } from './data.ts';
 import { ledgerReviewCount } from './ledger.ts';
 import { materialBlueprintIds } from './ledger-item.ts';
@@ -398,6 +399,13 @@ function startedJobRefs(facts: OverviewFacts, b: PeriodBounds): Set<string> {
 const sum = <T>(items: readonly T[], pick: (item: T) => number) =>
 	items.reduce((total, item) => total + pick(item), 0);
 
+/** Date of the first tracked trade or job; Infinity without any. */
+const firstTracked = (facts: OverviewFacts) =>
+	[
+		...[...facts.sales, ...facts.purchases].map((t) => t.at),
+		...[...facts.jobs, ...facts.fuelJobs].map((j) => j.startDate)
+	].reduce((first, at) => Math.min(first, at), Infinity);
+
 // ---- Blocks ----
 
 export function overviewKpis(facts: OverviewFacts, b: PeriodBounds): OverviewKpis {
@@ -406,8 +414,9 @@ export function overviewKpis(facts: OverviewFacts, b: PeriodBounds): OverviewKpi
 		events.filter((e) => inPeriod(b, e.at)),
 		(e) => e.amount
 	);
+	// Nothing tracked before the period: "more than the previous one" would only say that tracking began.
 	const realizedPrevious =
-		b.start === null || b.previousStart === null
+		b.start === null || b.previousStart === null || firstTracked(facts) >= b.start
 			? null
 			: sum(
 					events.filter((e) => e.at >= b.previousStart! && e.at < b.start!),
@@ -479,19 +488,11 @@ export function overviewKpis(facts: OverviewFacts, b: PeriodBounds): OverviewKpi
 	};
 }
 
-/** Every bucket of the period (for `all`: from the first tracked event), oldest first. */
+/** Every bucket of the period from the first tracked event on, oldest first. */
 function buckets(facts: OverviewFacts, b: PeriodBounds): number[] {
-	let start = b.start;
-	if (start === null) {
-		const dates = [
-			...facts.sales.map((s) => s.at),
-			...facts.purchases.map((p) => p.at),
-			...facts.jobs.map((j) => j.startDate),
-			...facts.fuelJobs.map((j) => j.startDate)
-		].filter((at) => at <= b.end);
-		if (dates.length === 0) return [];
-		start = Math.min(...dates);
-	}
+	const first = firstTracked(facts);
+	const start = first === Infinity ? b.start : Math.max(b.start ?? 0, first);
+	if (start === null) return [];
 	const list: number[] = [];
 	for (let at = bucketStart(b.bucket, start); at <= b.end; at = nextBucket(b.bucket, at)) list.push(at);
 	return list;
@@ -611,8 +612,9 @@ export function reactionRows(facts: OverviewFacts, b: PeriodBounds): ReactionTab
 					realized: 0,
 					expected: 0,
 					unvalued: 0,
-					marginPct: null,
+					roiPct: null,
 					profitPerSlotDay: null,
+					passedOn: true,
 					days: 0
 				})
 			);
@@ -620,6 +622,7 @@ export function reactionRows(facts: OverviewFacts, b: PeriodBounds): ReactionTab
 		row.runs += job.runs;
 		row.spent += (job.inputCost ?? 0) + (job.jobCost ?? 0);
 		row.realized += job.realizedProfit ?? 0;
+		row.passedOn &&= passedOn(job);
 		if (job.expectedProfit === null) row.unvalued += 1;
 		else {
 			row.expected += job.expectedProfit;
@@ -629,7 +632,7 @@ export function reactionRows(facts: OverviewFacts, b: PeriodBounds): ReactionTab
 	return [...byFormula.values()]
 		.map(({ days, ...row }) => ({
 			...row,
-			marginPct: row.spent > 0 ? (row.expected / row.spent) * 100 : null,
+			roiPct: row.spent > 0 ? (row.expected / row.spent) * 100 : null,
 			profitPerSlotDay: days > 0 ? row.expected / days : null
 		}))
 		.sort((a, c) => c.expected - a.expected || c.realized - a.realized || a.name.localeCompare(c.name));
@@ -703,15 +706,7 @@ export function runningRows(facts: OverviewFacts): RunningTableRow[] {
 	return facts.jobs
 		.filter((j) => j.status === 'running')
 		.map((j): RunningTableRow => {
-			const reaction = facts.dataset?.reactions.find((r) => r.blueprintTypeId === j.formula.blueprintTypeId);
-			const output = reaction
-				? {
-						typeId: reaction.product.typeId,
-						name: typeName(facts.dataset, reaction.product.typeId),
-						quantity: j.runs * reaction.product.quantity
-					}
-				: null;
-			const unitValue = output ? facts.value(output.typeId) : null;
+			const made = runningOutput(facts, j.formula.blueprintTypeId, j.runs);
 			return {
 				jobId: j.jobId,
 				blueprintTypeId: j.formula.blueprintTypeId,
@@ -720,8 +715,12 @@ export function runningRows(facts: OverviewFacts): RunningTableRow[] {
 				owner: j.owner,
 				startDate: j.startDate,
 				endDate: j.endDate,
-				output,
-				outputValue: output && unitValue !== null ? output.quantity * unitValue : null
+				output: made && {
+					typeId: made.typeId,
+					name: typeName(facts.dataset, made.typeId),
+					quantity: made.quantity
+				},
+				outputValue: made?.value ?? null
 			};
 		})
 		.sort((a, c) => a.endDate - c.endDate || a.jobId - c.jobId);
@@ -751,7 +750,7 @@ const tablePage = <K extends OverviewTable>(
 	facts: OverviewFacts,
 	b: PeriodBounds,
 	url: URL
-): Paged<TableRows[K]> => paginate(TABLES[table](facts, b), pageParam(url, table));
+): Paged<TableRows[K]> => paginate(TABLES[table](facts, b), pageParam(url, table), SHORT_PAGE_SIZE);
 
 /**
  * The whole `/profits` page for `url`'s period (else the user's `TrackingSettings.defaultPeriod`) and

@@ -28,11 +28,12 @@ export interface JobProgress {
 	total: number | null;
 }
 
-export const STATUS_CLASSES: Record<string, string> = {
-	ok: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300',
-	partial: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300',
-	failed: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300',
-	running: 'bg-sky-100 text-sky-800 dark:bg-sky-900 dark:text-sky-300'
+/** Badge tone per status; none (neutral) for an unknown one. */
+export const STATUS_TONE: Record<string, string> = {
+	ok: 'tone-gain',
+	partial: 'tone-warn',
+	failed: 'tone-loss',
+	running: 'tone-accent'
 };
 
 /** A step may legitimately take ~10 min per attempt; no sign of life for longer than this is suspicious. */
@@ -88,22 +89,28 @@ export function isPossiblyStuck(run: JobRunView, now: number): boolean {
 	return now - (run.progressAt ?? run.startedAt) > STUCK_AFTER_MS;
 }
 
-/** One-line summary of `detail_json`: the error, else its scalar fields except status/timestamps. */
-export function summarizeDetail(json: string | null): string {
-	if (!json) return '';
+/** What a run did, from `detail_json`: its error, else its scalar fields except status/timestamps. */
+export function runDetail(json: string | null): { error: string } | { fields: [string, string][] } {
+	if (!json) return { fields: [] };
 	let detail: unknown;
 	try {
 		detail = JSON.parse(json);
 	} catch {
-		return json;
+		return { error: json };
 	}
-	if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return String(detail);
-	if ('error' in detail && typeof detail.error === 'string') return detail.error;
-	return Object.entries(detail)
-		.filter(
-			([key, value]) =>
-				key !== 'status' && !key.endsWith('At') && ['string', 'number', 'boolean'].includes(typeof value)
-		)
-		.map(([key, value]) => `${key}: ${typeof value === 'number' ? value.toLocaleString('en-US') : value}`)
-		.join(' · ');
+	if (!detail || typeof detail !== 'object' || Array.isArray(detail)) return { error: String(detail) };
+	if ('error' in detail && typeof detail.error === 'string') return { error: detail.error };
+	return {
+		fields: Object.entries(detail)
+			.filter(
+				([key, value]) =>
+					key !== 'status' && !key.endsWith('At') && ['string', 'number', 'boolean'].includes(typeof value)
+			)
+			.map(([key, value]) => [
+				// releaseDate → release date
+				key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`),
+				// A build number is a name, not an amount.
+				typeof value === 'number' && key !== 'build' ? value.toLocaleString('en-US') : String(value)
+			])
+	};
 }

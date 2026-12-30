@@ -1,21 +1,28 @@
 <script lang="ts">
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import AttentionBar from '#lib/components/profits/overview/AttentionBar.svelte';
 	import KpiCards from '#lib/components/profits/overview/KpiCards.svelte';
 	import OverviewCharts from '#lib/components/profits/overview/OverviewCharts.svelte';
-	import PeriodSwitch, { periodWords } from '#lib/components/profits/overview/PeriodSwitch.svelte';
+	import PeriodSwitch, { inPeriod, periodWords } from '#lib/components/profits/overview/PeriodSwitch.svelte';
+	import ProfitTimeline from '#lib/components/profits/overview/ProfitTimeline.svelte';
+	import ReactionsChart from '#lib/components/profits/overview/ReactionsChart.svelte';
 	import ReactionsTable from '#lib/components/profits/overview/ReactionsTable.svelte';
 	import RunningTable from '#lib/components/profits/overview/RunningTable.svelte';
 	import SalesTable from '#lib/components/profits/overview/SalesTable.svelte';
 	import UnsoldTable from '#lib/components/profits/overview/UnsoldTable.svelte';
-	import { formatRelative, formatUtc } from '#lib/format.js';
+	import { formatNumber, formatRelative, formatUtc } from '#lib/format.js';
 	import Seo from '#lib/seo/Seo.svelte';
 
 	let { data } = $props();
-
-	const section = 'space-y-2';
-	const heading = 'text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
-	const note = 'text-xs text-gray-500 dark:text-gray-400';
 </script>
+
+{#snippet heading(key: string, title: string, text: string)}
+	<div>
+		<h2 id="{key}-heading" class="title-2">{title}</h2>
+		<!-- A new element with a new text: a translated page would keep the old one. -->
+		{#key text}<p class="mt-0.5 text-sm text-muted">{text}</p>{/key}
+	</div>
+{/snippet}
 
 <Seo
 	title="Profits"
@@ -26,79 +33,112 @@
 
 {#if data.overview}
 	{const o = $derived(data.overview)}
-	<div class="space-y-6 pb-6">
-		<header
-			class="flex flex-wrap items-end justify-between gap-3 border-b-2 border-gray-300 pb-3 dark:border-gray-600"
-		>
-			<div>
-				<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">Profits</h1>
-				<p class="text-sm text-gray-500 dark:text-gray-400" data-recalculated>
-					{#if o.dirty || o.rebuiltAt === null}
-						Waiting to be recalculated
-					{:else}
-						Results recalculated <span title={formatUtc(o.rebuiltAt)}>
-							{formatRelative(o.rebuiltAt, o.now)}
-						</span>
-					{/if}
-				</p>
-			</div>
+	<PageHeader title="Profits">
+		{#snippet intro()}
+			<span data-recalculated>
+				{#if o.dirty}
+					Waiting to be recalculated
+				{:else if o.rebuiltAt}
+					Results recalculated <span title={formatUtc(o.rebuiltAt)}>
+						{formatRelative(o.rebuiltAt, o.now)}
+					</span>
+				{:else}
+					Not calculated yet
+				{/if}
+			</span>
+		{/snippet}
+		{#snippet aside()}
 			<PeriodSwitch period={o.period} defaultPeriod={o.defaultPeriod} />
-		</header>
+		{/snippet}
+	</PageHeader>
 
-		<AttentionBar items={o.attention} />
+	<!-- What is true now, then what happened in the period. -->
+	<div class="space-y-10">
+		<div class="space-y-4">
+			<AttentionBar items={o.attention} />
+			<section aria-labelledby="kpis-heading">
+				{#key o.period}
+					<h2 id="kpis-heading" class="sr-only">Summary of {periodWords(o.period)}</h2>
+				{/key}
+				<KpiCards kpis={o.kpis} period={o.period}>
+					{#snippet chart()}
+						<ProfitTimeline charts={o.charts} class="border-line p-5 max-lg:border-t lg:border-s" />
+					{/snippet}
+				</KpiCards>
+			</section>
+		</div>
 
-		<section class={section} aria-labelledby="kpis-heading">
-			<h2 id="kpis-heading" class={heading}>Summary of {periodWords(o.period)}</h2>
-			<KpiCards kpis={o.kpis} period={o.period} />
-		</section>
+		<!-- Two sections side by side where each keeps the width of a table; three on ultra-wide screens. -->
+		<div class="grid items-start gap-x-4 gap-y-10 xl:grid-cols-2 min-[210rem]:grid-cols-3">
+			<section class="min-w-0 space-y-3" aria-labelledby="running-heading">
+				{@render heading(
+					'running',
+					'Running jobs',
+					o.running.total > 0
+						? `${formatNumber(o.running.total)} now, the first to end on top.`
+						: 'What your reactors are working on.'
+				)}
+				<RunningTable data={o.running} now={o.now} />
+			</section>
+			<section class="min-w-0 space-y-3" aria-labelledby="unsold-heading">
+				{@render heading(
+					'unsold',
+					'Unsold output',
+					'What your jobs made that you still hold, whenever it was made.'
+				)}
+				<UnsoldTable data={o.unsold} />
+			</section>
+			<section
+				class="min-w-0 space-y-3 xl:col-span-2 min-[210rem]:order-2"
+				aria-labelledby="reactions-heading"
+			>
+				{@render heading(
+					'reactions',
+					'Reactions',
+					`Jobs that ended ${inPeriod(o.period)}, by formula, the most expected profit first.`
+				)}
+				{#if o.reactions.total > 0}
+					<div class="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+						<div class="min-w-0">
+							<ReactionsTable data={o.reactions} period={o.period} defaultPeriod={o.defaultPeriod} />
+						</div>
+						<ReactionsChart charts={o.charts} />
+					</div>
+				{:else}
+					<ReactionsTable data={o.reactions} period={o.period} defaultPeriod={o.defaultPeriod} />
+				{/if}
+			</section>
+			<section class="min-w-0 space-y-3 min-[210rem]:order-3" aria-labelledby="charts-heading">
+				{@render heading(
+					'charts',
+					'Income and costs',
+					`What came in and what you paid ${inPeriod(o.period)}.`
+				)}
+				<OverviewCharts charts={o.charts} />
+			</section>
+			<section class="min-w-0 space-y-3 min-[210rem]:order-1" aria-labelledby="sales-heading">
+				{@render heading('sales', 'Recent sales', `Everything you sold ${inPeriod(o.period)}, newest first.`)}
+				<SalesTable data={o.sales} now={o.now} />
+			</section>
+		</div>
 
-		<section class={section} aria-labelledby="charts-heading">
-			<h2 id="charts-heading" class={heading}>Charts</h2>
-			<OverviewCharts charts={o.charts} />
-		</section>
-
-		<section class={section} aria-labelledby="reactions-heading">
-			<h2 id="reactions-heading" class={heading}>Reactions</h2>
-			<p class={note}>
-				Jobs that ended in {periodWords(o.period)}, by formula, the most expected profit first.
-			</p>
-			<ReactionsTable data={o.reactions} period={o.period} defaultPeriod={o.defaultPeriod} />
-		</section>
-
-		<section class={section} aria-labelledby="sales-heading">
-			<h2 id="sales-heading" class={heading}>Recent sales</h2>
-			<p class={note}>Everything you sold in {periodWords(o.period)}, newest first.</p>
-			<SalesTable data={o.sales} now={o.now} />
-		</section>
-
-		<section class={section} aria-labelledby="unsold-heading">
-			<h2 id="unsold-heading" class={heading}>Unsold output</h2>
-			<p class={note}>What your jobs made that you still hold, whenever it was made.</p>
-			<UnsoldTable data={o.unsold} />
-		</section>
-
-		<section class={section} aria-labelledby="running-heading">
-			<h2 id="running-heading" class={heading}>Running jobs</h2>
-			<RunningTable data={o.running} now={o.now} />
-		</section>
-
-		<details class="rounded-lg bg-white p-4 text-sm text-gray-700 dark:bg-gray-700 dark:text-gray-300">
-			<summary class="cursor-pointer font-semibold text-gray-800 dark:text-gray-200">
+		<details class="text-sm text-muted">
+			<summary class="w-fit cursor-pointer py-1 hover:text-ink pointer-coarse:py-3">
 				How these numbers work
 			</summary>
-			<ul class="mt-2 list-disc space-y-1 pl-5">
+			<ul class="mt-1 max-w-prose list-disc space-y-2 ps-5">
 				<li>
-					<strong>Realized profit</strong> counts what your jobs made and you sold: the sale price after tax
-					and broker fees minus what those units cost you, on the day of the sale. Output your manufacturing
-					jobs used counts on the day the manufacturing job started, at its buy value or at what it cost you
-					(your choice in
-					<a href="/account/tracking" class="text-primary-700 hover:underline dark:text-primary-400">
-						Profit tracking settings
-					</a>). A cancelled job counts as a loss of its inputs and job cost on the day it ended.
+					<strong class="font-medium text-ink">Realized profit</strong> counts what your jobs made and you
+					sold: the sale price after tax and broker fees minus what those units cost you, on the day of the
+					sale. Output your manufacturing jobs used counts on the day the manufacturing job started, at its
+					buy value or at what it cost you (your choice in
+					<a href="/account/tracking" class="link"> Profit tracking settings </a>). A cancelled job counts as
+					a loss of its inputs and job cost on the day it ended.
 				</li>
 				<li>
-					<strong>Expected profit</strong> adds the output you still hold, valued at today's market price with your
-					calculator settings. Output used by your later jobs is counted by those jobs.
+					<strong class="font-medium text-ink">Expected profit</strong> adds the output you still hold, valued at
+					today's market price with your calculator settings. Output used by your later jobs is counted by those
+					jobs.
 				</li>
 				<li>
 					What a unit cost you comes from your batches, oldest first: the purchase, contract or job it came
@@ -109,12 +149,8 @@
 					they are valued at their buy price when the job started. These are estimates and are marked as such.
 				</li>
 				<li>
-					You can correct any price on the <a
-						href="/profits/ledger"
-						class="text-primary-700 hover:underline dark:text-primary-400"
-					>
-						Ledger tab
-					</a>; the results are recalculated afterwards.
+					You can correct any price on the <a href="/profits/ledger" class="link"> Ledger tab </a>; the
+					results are recalculated afterwards.
 				</li>
 			</ul>
 		</details>

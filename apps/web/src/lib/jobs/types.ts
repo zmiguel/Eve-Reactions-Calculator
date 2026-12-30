@@ -15,8 +15,8 @@ export type JobPeriod = '7' | '30' | '90' | '365' | 'all';
 
 /**
  * Order of the job table: `newest` end date first; `profit_desc`/`profit_asc` by expected profit (else
- * realized; jobs without either last); `spent` most input + job cost first; `ending` running jobs ending
- * soonest first, then the rest newest first.
+ * realized; jobs without either last), running jobs by their estimate; `spent` most input + job cost
+ * first; `ending` running jobs ending soonest first, then the rest newest first.
  */
 export type JobSort = 'newest' | 'profit_desc' | 'profit_asc' | 'spent' | 'ending';
 
@@ -69,15 +69,20 @@ export interface JobRow {
 	jobCost: number | null;
 	/** null for running, cancelled and not yet calculated jobs. */
 	output: JobOutputView | null;
+	/** A running job: the output it will make (runs × the formula's product quantity). Null otherwise. */
+	runningOutputQty: number | null;
 	/** null while running or not yet calculated; a cancelled job shows its loss. */
 	realizedProfit: number | null;
-	/** Realized + unsold output at today's value (the account's output settings); null when not valued. */
+	/**
+	 * Realized + unsold output at today's value (the account's output settings); null when not valued. A
+	 * running job: an estimate, `runningOutputQty` at today's value minus its costs.
+	 */
 	expectedProfit: number | null;
 	/** Why `expectedProfit` is null (shown as a hint); null when it has a value. */
 	expectedNote: string | null;
 }
 
-/** Sums over jobs; profits sum the jobs that have one. */
+/** Sums over jobs; profits sum the jobs that have one, without the estimates of running jobs. */
 export interface JobTotalsView {
 	jobs: number;
 	runs: number;
@@ -207,11 +212,6 @@ export interface JobDetail extends JobRow {
 	unitCost: number | null;
 	/** Net value of the sold output (after tax and fees); null without results. */
 	salesNet: number | null;
-	/**
-	 * A running job: the output it will make (runs × the formula's product quantity). Its `expectedProfit`
-	 * is then an estimate: that output at today's net value minus its costs. Null otherwise.
-	 */
-	runningOutputQty: number | null;
 	/** Why `realizedProfit` is null (shown as a hint); null when it has a value. */
 	realizedNote: string | null;
 }

@@ -37,7 +37,7 @@ export function formatIskAxis(n: number): string {
 
 export function formatPct(n: number | null | undefined, digits = 1): string {
 	if (n === null || n === undefined || !Number.isFinite(n)) return 'n/a';
-	return `${n.toFixed(digits)}%`;
+	return `${formatNumber(n, digits)}%`;
 }
 
 export function formatNumber(n: number | null | undefined, digits = 0): string {
@@ -86,10 +86,10 @@ export function formatRunsPerSlot(runsPerSlot: readonly number[]): string {
 }
 
 /** Tooltip of a "Runs / slot" cell: `5 slots of 62 runs and 3 slots of 61 runs, 493 runs in total`. */
-export function runsPerSlotTitle(runsPerSlot: readonly number[]): string {
+export function runsPerSlotTitle(runsPerSlot: readonly number[], place: 'slot' | 'job' = 'slot'): string {
 	const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? '' : 's'}`;
 	const groups = slotRunGroups(runsPerSlot).map(
-		(g) => `${plural(g.slots, 'slot')} of ${plural(g.runs, 'run')}`
+		(g) => `${plural(g.slots, place)} of ${plural(g.runs, 'run')}`
 	);
 	const total = runsPerSlot.reduce((a, b) => a + b, 0);
 	return `${groups.join(' and ')}, ${plural(total, 'run')} in total`;
@@ -140,3 +140,7 @@ export function formatSpan(ms: number): string {
 		.map(([n, unit]) => `${n}${unit}`)
 		.join(' ');
 }
+
+/** Text colour of an ISK amount or percentage: green when earned, red when lost, none for zero or unknown. */
+export const toneClass = (n: number | null | undefined): string =>
+	!n ? '' : n > 0 ? 'text-gain' : 'text-loss';

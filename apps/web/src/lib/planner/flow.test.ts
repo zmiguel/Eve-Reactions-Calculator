@@ -1,5 +1,6 @@
 import type { PlanReaction, PlanResult } from '@reactions/engine';
 import { describe, expect, it } from 'vitest';
+import { FLOW_GEOMETRY } from '#lib/components/detail/flow.js';
 import { layoutPlanFlow } from './flow';
 
 // Final (depth 0) takes 100 Xite from Unrefined Xite plus D and fuel; Unrefined Xite (depth 1) buys C and
@@ -87,6 +88,12 @@ describe('layoutPlanFlow', () => {
 		expect([node('buy:1003').reused, node('buy:1003').kind]).toEqual([0, 'bought']);
 	});
 
+	it('counts the slots a job uses, not its jobs that take turns in one slot', () => {
+		const shared = { ...FINAL, slots: 2, runsPerSlot: [10, 1], jobSlots: [0, 0] };
+		const layout = layoutPlanFlow(plan([shared, UNREFINED]));
+		expect(layout.nodes.find((n) => n.id === 'job:5003')!.slots).toBe(1);
+	});
+
 	it('draws fuel blocks at the top of the bought materials', () => {
 		// The final job lists its fuel block last, as 4 SDE blueprints do.
 		const final = { ...FINAL, materials: [...FINAL.materials.slice(1), FINAL.materials[0]] };
@@ -143,6 +150,6 @@ describe('layoutPlanFlow', () => {
 		};
 		const layout = layoutPlanFlow(plan([final, regular]));
 		expect(layout.backEdges).toEqual([]);
-		expect(Math.min(...layout.nodes.map((n) => n.x))).toBe(16);
+		expect(Math.min(...layout.nodes.map((n) => n.x))).toBe(FLOW_GEOMETRY.padding);
 	});
 });

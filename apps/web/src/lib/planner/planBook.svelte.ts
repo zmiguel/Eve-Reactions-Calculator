@@ -25,6 +25,8 @@ export interface OpenPlan extends SavedPlan {
 	busy: 'saving' | 'deleting' | null;
 	/** Why the last save or delete failed. */
 	error: string | null;
+	/** Which of the two it was, for "Try again". */
+	failed: OpenPlan['busy'];
 	/** The account holds another version (`saved`) or lost the plan (`null`); saving waits for a choice. */
 	conflict: { saved: AccountPlan | null } | null;
 }
@@ -38,6 +40,19 @@ const contentOf = (plan: SavedPlan) => JSON.stringify([plan.name, plan.state]);
 /** {@link contentOf} in the field order of a stored plan, to compare with the account's version. */
 const storedContentOf = (plan: SavedPlan) => JSON.stringify([plan.name, parseState(plan.state)]);
 
+/** Makes `target` equal to `source` in place: rows of what did not change stay, with a number half typed in them. */
+function patch(target: object, source: object) {
+	if (Array.isArray(target)) target.length = (source as unknown[]).length;
+	const to = target as Record<string, unknown>;
+	const from = source as Record<string, unknown>;
+	for (const key of Object.keys({ ...to, ...from })) {
+		const [now, next] = [to[key], from[key]];
+		if (typeof now === 'object' && typeof next === 'object' && now && next) patch(now, next);
+		else if (!(key in from)) delete to[key];
+		else if (now !== next) to[key] = next;
+	}
+}
+
 const openPlan = (plan: SavedPlan, place: OpenPlan['place'], revision: number | null = null): OpenPlan => ({
 	id: plan.id,
 	name: plan.name,
@@ -47,6 +62,7 @@ const openPlan = (plan: SavedPlan, place: OpenPlan['place'], revision: number | 
 	unsaved: false,
 	busy: null,
 	error: null,
+	failed: null,
 	conflict: null
 });
 
@@ -148,9 +164,22 @@ export class PlanBook {
 	/** Stores a browser or shared plan in this browser. */
 	keepInBrowser(plan: OpenPlan) {
 		plan.error = storePlan(this.#store, $state.snapshot(plan) as OpenPlan) ? null : NOT_STORED;
+		plan.failed = null;
 		if (plan.place !== 'shared') return;
 		plan.place = 'browser';
 		this.#remember();
+	}
+
+	/** Another tab wrote to the storage: its version of a plan that is open here too becomes this one. */
+	takeStored() {
+		for (const stored of loadPlans(this.#store)) {
+			const plan = this.plans.find((p) => p.id === stored.id);
+			// Edits that could not be stored are only here.
+			if (plan?.place !== 'browser' || plan.error === NOT_STORED) continue;
+			plan.name = stored.name;
+			patch(plan.state, stored.state);
+			this.#seen.set(plan.id, contentOf(plan));
+		}
 	}
 
 	/** Adds a plan in this browser and shows it: blank, or a copy of `source`. */
@@ -215,6 +244,7 @@ export class PlanBook {
 			plan.busy = busy;
 			await task();
 			plan.busy = null;
+			plan.failed = plan.error ? busy : null;
 		});
 		this.#tail.set(plan.id, run);
 		return run;

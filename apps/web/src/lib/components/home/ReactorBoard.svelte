@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { formatIsk, formatIskFull, formatNumber } from '#lib/format.js';
+	import { onMount } from 'svelte';
+	import { formatIsk, formatIskFull, formatNumber, toneClass } from '#lib/format.js';
 	import { DEFAULT_TABS, reactionHref, tabsFor, type DefaultTabs } from '#lib/components/listing/links.js';
 	import TabBar from '#lib/components/listing/TabBar.svelte';
+	import { remember, remembered } from '#lib/components/listing/views.js';
 	import { REACTOR_LABEL, typeIconUrl } from '#lib/site.js';
 	import type { BuildItem, BuildView, ReactorBoard } from './types';
 
@@ -14,23 +16,22 @@
 		maxSharePct: number;
 		/** The visitor's preferred tabs: the board opens on its view, links to it need no query. */
 		defaults?: DefaultTabs;
+		/** The request's cookie of picked views: a board opens on the one picked last. */
+		views?: string;
 	}
 
-	let { board, subtitle, days, maxSharePct, defaults = DEFAULT_TABS }: Props = $props();
+	let { board, subtitle, days, maxSharePct, defaults = DEFAULT_TABS, views = '' }: Props = $props();
 
 	const VIEW_LABEL: Record<BuildView, string> = { single: 'Buy inputs', chain: 'Full chain' };
 
-	const panelId = $props.id();
-	let picked = $state<BuildView | null>(null);
+	const viewKey = $derived(`home-${board.reactor}`);
+	// svelte-ignore state_referenced_locally (the page keys boards by reactor)
+	let picked = $state(remembered<BuildView>(viewKey, ['single', 'chain'], views));
+	onMount(() => {
+		picked = remembered<BuildView>(viewKey, ['single', 'chain']);
+	});
 	const view = $derived<BuildView>(board.chain ? (picked ?? defaults.view) : 'single');
 	const list = $derived(view === 'chain' && board.chain ? board.chain : board.single);
-
-	const tone = (n: number | null) =>
-		n === null || n === 0
-			? ''
-			: n > 0
-				? 'text-green-600 dark:text-green-400'
-				: 'text-red-600 dark:text-red-300';
 
 	const href = (item: BuildItem) =>
 		reactionHref(
@@ -46,19 +47,21 @@
 			: `One slot makes ${formatNumber(item.perSlotDay)} units per day; the region trades ${formatNumber(item.volume)} per day`;
 </script>
 
-<div class="rounded-lg bg-white p-4 text-sm dark:bg-gray-700" data-board={board.reactor}>
-	<div
-		class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 border-b-2 border-gray-200 pb-2 dark:border-gray-600"
-	>
-		<h3 class="text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200">
-			{REACTOR_LABEL[board.reactor]}
-		</h3>
-		{#if subtitle}
-			<span class="text-xs text-gray-500 dark:text-gray-300">{subtitle}</span>
-		{/if}
-	</div>
-	{#if board.chain}
-		<div class="mb-2">
+<div class="card @container overflow-hidden" data-board={board.reactor}>
+	<div class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2">
+		<div>
+			<h3 class="title-3">
+				<a
+					href="/{board.reactor}"
+					class="link pointer-coarse:py-3.5"
+					title="All {REACTOR_LABEL[board.reactor].toLowerCase()} reactions"
+				>
+					{REACTOR_LABEL[board.reactor]}
+				</a>
+			</h3>
+			{#if subtitle}<p class="text-xs text-muted">{subtitle}</p>{/if}
+		</div>
+		{#if board.chain}
 			<TabBar
 				tabs={[
 					{ id: 'single', label: VIEW_LABEL.single },
@@ -66,113 +69,103 @@
 				]}
 				active={view}
 				label={`${REACTOR_LABEL[board.reactor]} view`}
-				controls={panelId}
-				onselect={(id) => (picked = id)}
+				onselect={(id) => {
+					picked = id;
+					remember(viewKey, id);
+				}}
 			/>
-		</div>
-	{/if}
-	<div id={panelId} role={board.chain ? 'tabpanel' : undefined}>
+		{/if}
+	</div>
+	<div class="border-t border-line text-sm">
 		{#if days === 0}
-			<p class="py-2 text-gray-500 dark:text-gray-300">No daily price history yet.</p>
+			<p class="p-4 text-muted">No daily price history yet.</p>
 		{:else if list.items.length === 0}
-			<p class="py-2 text-gray-500 dark:text-gray-300">
-				No product was profitable on most of the last {days} days.
-			</p>
+			<p class="p-4 text-muted">No product was profitable on most of the last {days} days.</p>
 		{:else}
-			<div class="overflow-x-auto">
-				<table class="w-full text-left">
-					<thead class="text-xs text-gray-500 uppercase dark:text-gray-400">
-						<tr>
-							<th scope="col" class="w-full py-1 pr-2 font-medium">Product</th>
-							<th
-								scope="col"
-								class="px-2 py-1 text-right font-medium whitespace-nowrap"
-								title={`Average profit per slot per day over the last ${days} days`}
-							>
-								Avg / day
-							</th>
-							<th
-								scope="col"
-								class="px-2 py-1 text-right font-medium"
-								title="Days with a profit out of the days with complete prices"
-							>
-								Days
-							</th>
-							<th
-								scope="col"
-								class="px-2 py-1 text-right font-medium"
-								title={`Slots the region's daily trade absorbs at ${maxSharePct}% of its volume`}
-							>
-								Market
-							</th>
-							<th
-								scope="col"
-								class="hidden py-1 pl-2 text-right font-medium sm:table-cell"
-								title="Profit per slot per day at the current prices"
-							>
-								Now
-							</th>
-						</tr>
-					</thead>
-					<tbody class="divide-y divide-gray-200 text-gray-700 dark:divide-gray-600 dark:text-gray-300">
-						{#each list.items as item (item.blueprintTypeId)}
-							<tr data-testid="board-row">
-								<td class="w-full max-w-0 py-1.5 pr-2">
-									<span class="flex items-center gap-2">
-										<img
-											src={typeIconUrl(item.productTypeId)}
-											width="32"
-											height="32"
-											loading="lazy"
-											alt={`${item.name} icon`}
-											class="h-8 w-8 shrink-0 rounded"
-										/>
-										<span class="min-w-0">
-											<a
-												href={href(item)}
-												class="block truncate font-medium text-gray-900 hover:text-primary-700 hover:underline dark:text-white dark:hover:text-primary-300"
-											>
-												{item.name}
-											</a>
-											{#if item.variant !== view}
-												<span class="block text-xs text-gray-500 dark:text-gray-300">
-													{VIEW_LABEL[item.variant]}
-												</span>
-											{/if}
-										</span>
+			<!-- Named for the eye only: in a row's link each figure would be read without its column. -->
+			<p class="flex gap-3 border-b border-line px-4 py-2 text-xs text-muted" aria-hidden="true">
+				<span class="flex-1">Product</span>
+				<span class="hidden w-32 @[38rem]:block">Days, market</span>
+				<span class="min-w-20 text-end">Avg / slot / day</span>
+				<span class="hidden w-16 text-end @md:block">Now</span>
+			</p>
+			<ol class="divide-y divide-line">
+				<!-- New rows for each view: a browser's translation keeps the old words of a changed one. -->
+				{#each list.items as item, i (view + item.blueprintTypeId)}
+					<li data-testid="board-row">
+						<a
+							href={href(item)}
+							class={[
+								'group flex items-center gap-3 px-4 hover:bg-raised/80 focus-visible:-outline-offset-2',
+								i === 0 ? 'py-3.5' : 'py-2'
+							]}
+						>
+							<img
+								src={typeIconUrl(item.productTypeId, 64)}
+								width="64"
+								height="64"
+								loading="lazy"
+								alt=""
+								class="h-8 w-8 shrink-0 rounded-md"
+							/>
+							<!-- In a wide board the days and the market stand between the name and the profit. -->
+							<span class="min-w-0 flex-1 @[38rem]:flex @[38rem]:items-center @[38rem]:gap-3">
+								<span
+									class={[
+										'block min-w-0 flex-1 font-medium text-ink group-hover:text-accent',
+										i === 0 && 'text-[0.9375rem]'
+									]}
+									translate="no"
+									data-field="name"
+								>
+									{item.name}
+								</span>
+								<span class="block text-xs text-muted tabular-nums @[38rem]:w-32">
+									{#if item.variant !== view}{`${VIEW_LABEL[item.variant]} · `}{/if}<span
+										title="Days with a profit out of the days with complete prices"
+										data-field="days"
+									>
+										{item.profitableDays}/{item.days} days
 									</span>
-								</td>
-								<td
-									class="px-2 py-1.5 text-right font-semibold whitespace-nowrap tabular-nums text-green-600 dark:text-green-400"
+									<span class="@[38rem]:hidden">·</span>
+									<span class="@[38rem]:block" title={marketTitle(item)} data-field="market">
+										{item.slots === null
+											? 'market n/a'
+											: `room for ${formatNumber(item.slots)} slot${item.slots === 1 ? '' : 's'}`}
+									</span>
+								</span>
+							</span>
+							<span
+								class="min-w-20 text-end whitespace-nowrap tabular-nums @md:flex @md:items-baseline @md:gap-3"
+							>
+								<span
+									class={[
+										'block text-gain @md:min-w-20',
+										i === 0 ? 'figure text-xl text-gain!' : 'text-[0.9375rem] font-semibold'
+									]}
 									title={formatIskFull(item.average)}
+									translate="no"
+									data-field="average"
 								>
 									{formatIsk(item.average)}
-								</td>
-								<td class="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
-									{item.profitableDays}/{item.days}
-								</td>
-								<td class="px-2 py-1.5 text-right whitespace-nowrap tabular-nums" title={marketTitle(item)}>
-									{item.slots === null
-										? 'n/a'
-										: `${formatNumber(item.slots)} slot${item.slots === 1 ? '' : 's'}`}
-								</td>
-								<td
-									class={[
-										'hidden py-1.5 pl-2 text-right whitespace-nowrap tabular-nums sm:table-cell',
-										tone(item.now)
-									]}
-									title={formatIskFull(item.now)}
+								</span>
+								<span
+									class="block text-xs text-muted @md:min-w-16 @md:text-sm"
+									title={`At current prices: ${formatIskFull(item.now)}`}
 								>
-									{formatIsk(item.now)}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
+									<span class="@md:sr-only">now</span>
+									<span class={toneClass(item.now)} translate="no" data-field="now">
+										{formatIsk(item.now)}
+									</span>
+								</span>
+							</span>
+						</a>
+					</li>
+				{/each}
+			</ol>
 		{/if}
 		{#if days > 0 && list.thin > 0}
-			<p class="mt-2 text-xs text-gray-500 dark:text-gray-300" data-thin-note>
+			<p class="border-t border-line px-4 py-2.5 text-xs text-muted" data-thin-note>
 				{list.thin} more {list.thin === 1 ? 'is' : 'are'} profitable, but one slot would sell over {maxSharePct}%
 				of the region's daily volume.
 			</p>

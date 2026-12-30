@@ -156,7 +156,7 @@ describe('fillOptions', () => {
 
 	it('maps every scope to engine options with the volume cap', () => {
 		expect(FILL_SCOPE_IDS.map((id) => FILL_SCOPES[id].label)).toEqual([
-			'All',
+			'All reactions',
 			'Composite chains',
 			'Composites, buying intermediates',
 			'Intermediates',

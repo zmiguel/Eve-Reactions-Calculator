@@ -37,6 +37,7 @@ function setup(selected: SystemSummary | null = system(30002647, 'Ignoitton', 'l
 }
 
 async function type(input: HTMLInputElement, value: string) {
+	input.focus();
 	await fireEvent.input(input, { target: { value } });
 }
 
@@ -82,7 +83,9 @@ describe('SystemAutocomplete', () => {
 		await vi.waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
 		expect(hidden().value).toBe('30004605');
 		expect(input.value).toBe('67-PBA');
-		expect(screen.getByText(/cost index 5\.00%/)).toBeTruthy();
+		expect(document.getElementById(input.getAttribute('aria-describedby')!)!.textContent).toMatch(
+			/cost index\s+5\.00%/
+		);
 	});
 
 	it('ArrowUp wraps to the last result and Escape closes the list', async () => {
@@ -102,10 +105,22 @@ describe('SystemAutocomplete', () => {
 		await type(input, 'zz');
 		await vi.advanceTimersByTimeAsync(250);
 		await vi.waitFor(() => expect(screen.getByText('No reaction system found')).toBeTruthy());
+		expect(screen.queryByRole('listbox')).toBeNull();
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		expect(screen.queryByText('No reaction system found')).toBeNull();
 		fetchMock.mockResolvedValueOnce(new Response('{}', { status: 429 }));
 		await type(input, 'zzz');
 		await vi.advanceTimersByTimeAsync(250);
 		await vi.waitFor(() => expect(screen.getByText(/Search failed/)).toBeTruthy());
+	});
+
+	it('an answer after the field was left opens no list, but a name typed to the end counts as picked', async () => {
+		const { input, hidden } = setup(null);
+		await type(input, '67-pba');
+		input.blur();
+		await vi.advanceTimersByTimeAsync(250);
+		await vi.waitFor(() => expect(hidden().value).toBe('30004605'));
+		expect(screen.queryByRole('listbox')).toBeNull();
 	});
 
 	it('renders a field error', () => {

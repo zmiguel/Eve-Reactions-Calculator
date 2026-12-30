@@ -43,7 +43,7 @@ async function status(promise: Promise<unknown>): Promise<number> {
 	}
 }
 
-/** u1 tracks Alpha: 30 trades, one per day (bought on even days, sold on odd ones); u2 tracks nothing. */
+/** u1 tracks Alpha: 60 trades, one per day (bought on even days, sold on odd ones); u2 tracks nothing. */
 async function scenario() {
 	const env = fakeEnv();
 	const sde = await loadSde();
@@ -56,7 +56,7 @@ async function scenario() {
 		characterId: ALPHA.characterId,
 		trackingEnabled: true
 	});
-	for (let day = 1; day <= 30; day++) {
+	for (let day = 1; day <= 60; day++) {
 		const isBuy = day % 2 === 0;
 		insertTransaction(env.DB, { userId: 'u1', sourceId, transactionId: day, typeId, isBuy });
 		insertPrice(env.DB, {
@@ -93,11 +93,11 @@ describe('GET /profits/data/ledger', () => {
 		}
 	);
 
-	it('pages 10 rows with the filters applied', async () => {
+	it('pages the rows with the filters applied', async () => {
 		const { env, user } = await scenario();
 		const response = await GET(event(env, user, '/profits/data/ledger?direction=out&page=2'));
 		const paged = (await response.json()) as Paged<LedgerRow>;
-		expect(paged).toMatchObject({ page: 2, pageCount: 2, total: 15 });
-		expect(ids(paged.rows)).toEqual([21, 23, 25, 27, 29]);
+		expect(paged).toMatchObject({ page: 2, pageCount: 2, total: 30 });
+		expect(ids(paged.rows)).toEqual([51, 53, 55, 57, 59]);
 	});
 });

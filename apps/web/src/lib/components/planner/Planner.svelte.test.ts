@@ -124,7 +124,7 @@ describe('Planner', () => {
 		expect(listQuantity(container, 'Shopping list per cycle', CARBON_POLYMERS)).toBeGreaterThan(0);
 		// The final reaction buys it, from its first cycle (2) on.
 		expect(listQuantity(container, 'Cycle 1, start-up', CARBON_POLYMERS)).toBeNull();
-		expect(listQuantity(container, 'Cycle 2, first steady cycle', CARBON_POLYMERS)).toBeGreaterThan(0);
+		expect(listQuantity(container, 'Cycle 2, steady', CARBON_POLYMERS)).toBeGreaterThan(0);
 		expect(screen.getByRole('button', { name: 'Buy Carbon Polymers' }).getAttribute('aria-pressed')).toBe(
 			'true'
 		);
@@ -147,8 +147,8 @@ describe('Planner', () => {
 		expect(startupQuantity(container, COBALT)).toBe(before - 1000);
 		expect(listQuantity(container, 'Cycle 1, start-up', COBALT)).toBe(firstCycle - 1000);
 		expect(text(container.querySelector('[data-metric="Recurring / cycle"] dd'))).toBe(recurring);
-		expect(text(screen.getByRole('list', { name: 'Stock errors' }))).toBe(
-			'Line 2: “Unobtainium” is not a known item'
+		expect(text(container.querySelector('[data-paste="item"] [data-paste-errors]'))).toBe(
+			'Not used by any reaction, ignored: Line 2: Unobtainium'
 		);
 	});
 
@@ -208,7 +208,30 @@ describe('Planner', () => {
 		expect(used).toBeGreaterThan(0);
 		expect(used).toBeLessThanOrEqual(20);
 		expect(container.querySelector('[data-warning="SLOTS_EXCEEDED"]')).toBeNull();
+		expect(container.querySelector('[data-fill-note]')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
+		expect(text(container.querySelector('[data-fill-note]'))).toContain('Nothing changed');
 	}, 15_000);
+
+	it('auto-fill leaves the order helper at the target it was set to', async () => {
+		const targets = [
+			{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1 },
+			{ blueprintTypeId: 46209, lines: 1 }
+		];
+		await setup(stored(stateWith({ slots: 20, targets })), null, 20);
+		const target = () => (screen.getByLabelText('Target of the order') as HTMLInputElement).value;
+		await fireEvent.change(screen.getByLabelText('Target of the order'), { target: { value: '1' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
+		expect(screen.getByRole('list', { name: 'Auto-fill targets' })).toBeTruthy();
+		expect(target()).toBe('1');
+	}, 15_000);
+
+	it('auto-fill says why it added nothing', async () => {
+		const { container } = await setup(stored(stateWith({ slots: 3 })), null, 3);
+		expect(container.querySelector('[data-fill-note]')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
+		expect(text(container.querySelector('[data-fill-note]'))).toContain('no slot is free');
+	});
 
 	it('auto-fill honours the chosen scope and the daily-volume cap', async () => {
 		const dataset = plannerData().dataset;
@@ -394,7 +417,7 @@ describe('Planner', () => {
 		expect(screen.queryByRole('textbox', { name: 'Owned formulas' })).toBeNull();
 		const summary = container.querySelector('[data-inventory-summary]')!;
 		expect(text(summary.querySelector('p'))).toBe(
-			'1 material and 2 formulas from Alpha, synced 2026-10-06 12:05 UTC.'
+			'1 material and 2 formulas from Alpha, synced 2026-10-06 12:05 UTC. Choose places'
 		);
 		expect(summary.querySelector('a')!.getAttribute('href')).toBe('/account/inventory');
 		expect(startupQuantity(container, COBALT)).toBe(pastedCobalt - 1000);
@@ -415,7 +438,7 @@ describe('Planner', () => {
 		const { container } = await setup(stored(stateWith({})), null, 150, plannerData({ inventory: inv }));
 		expect(text(container.querySelector('[data-inventory-summary] p'))).toContain('from Alpha, Seed Corp');
 		expect(text(container.querySelector('[data-inventory-error]'))).toBe(
-			'The last sync of Seed Corp failed; the items of the sync before are used.'
+			'Last sync of Seed Corp failed: the sync before is used.'
 		);
 		expect(container.querySelector('[data-inventory-stale]')).not.toBeNull();
 	});
@@ -447,6 +470,40 @@ describe('Planner', () => {
 			'Cobalt\t1,000'
 		);
 		expect(startupQuantity(container, COBALT)).toBe(before - 1000);
+	});
+});
+
+describe('Planner: closed options and the result bar', () => {
+	it('shows the values behind More options and the headline once there is a result', async () => {
+		// jsdom has no layout: the summary lies below the window at first.
+		let top = 5000;
+		const rect = vi
+			.spyOn(Element.prototype, 'getBoundingClientRect')
+			.mockImplementation(() => ({ top, bottom: top + 200 }) as DOMRect);
+		const storage = stored(stateWith({ targets: [], maxVolumePct: 25, slotSharing: 'never' }));
+		const { container } = await setup(storage, null, 150, { ...plannerData(), inputsDaysAgo: 2 });
+		expect(text(container.querySelector('[data-more-options] summary'))).toBe(
+			'More options Auto-fill to 25% of volume · inputs of 2 days ago'
+		);
+		expect(container.querySelector('[data-result-bar]')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: '+ Add target' }));
+		const bar = container.querySelector<HTMLAnchorElement>('[data-result-bar]')!;
+		expect(bar.getAttribute('href')).toBe('#plan-results');
+		expect(text(bar)).toContain(
+			text(container.querySelector('[data-results] [data-metric="Profit / slot / day"] dd'))
+		);
+		// Wide screens: only while the summary is scrolled out of the window.
+		expect(bar.className).toContain('lg:hidden');
+		expect(bar.className).not.toContain('max-lg:invisible');
+		// Phones: not while the summary itself is on the screen, also when it got there without a scroll.
+		top = 100;
+		await fireEvent.click(screen.getByRole('button', { name: '+ Add target' }));
+		expect(bar.className).toContain('max-lg:invisible');
+		top = -200;
+		await fireEvent.scroll(window);
+		expect(bar.className).not.toContain('lg:hidden');
+		expect(bar.className).not.toContain('max-lg:invisible');
+		rect.mockRestore();
 	});
 });
 
@@ -620,11 +677,16 @@ describe('Planner: Use what I have', () => {
 
 describe('Planner: several plans', () => {
 	const slots = () => (screen.getByLabelText('Slots') as HTMLInputElement).value;
-	const tabs = () =>
-		within(screen.getByRole('group', { name: 'Open plan' }))
+	const tabs = () => {
+		const group = screen.getByRole('group', { name: 'Open plan' });
+		// The only plan is a name, not a switch with one choice.
+		const only = group.querySelector('[data-plan-name]');
+		if (only) return [`${text(only)} *`];
+		return within(group)
 			.getAllByRole('button')
 			.map((b) => text(b) + (b.getAttribute('aria-pressed') === 'true' ? ' *' : ''))
 			.slice(0, -1);
+	};
 	const status = (c: HTMLElement) => text(c.querySelector('[data-plan-status]'));
 	const setSlots = (value: string) => fireEvent.change(screen.getByLabelText('Slots'), { target: { value } });
 	const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -683,6 +745,7 @@ describe('Planner: several plans', () => {
 		storage.setItem(LEGACY_KEY, JSON.stringify(stateWith({})));
 		await setup(storage);
 		expect(tabs()).toEqual(['Plan 1 *']);
+		expect(screen.queryByRole('button', { name: 'Plan 1' })).toBeNull();
 		expect(savedPlans(storage).map((p) => p.state)).toEqual([stateWith({})]);
 	});
 
@@ -724,6 +787,49 @@ describe('Planner: several plans', () => {
 		unmount();
 		await setup(storage, null, 20);
 		expect(tabs()).toEqual(['Plan 1', 'Boosters *']);
+	});
+
+	it('takes over what another tab changed in the same plan, and keeps a number half typed here', async () => {
+		const target = { blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 2, quantity: 500 };
+		const storage = stored(stateWith({ targets: [target] }));
+		await setup(storage);
+		const quantity = () => screen.getByLabelText('Quantity per cycle of target 1') as HTMLInputElement;
+		const field = quantity();
+		await fireEvent.input(field, { target: { value: '2.5' } });
+		const other = stateWith({
+			slots: 44,
+			buy: [CARBON_POLYMERS],
+			targets: [target, { ...target, lines: 7 }]
+		});
+		storage.setItem(PLANS_KEY, JSON.stringify([{ id: 'p1', name: 'Fuel', state: other }]));
+		await fireEvent(window, new StorageEvent('storage', { key: PLANS_KEY }));
+		expect(slots()).toBe('44');
+		expect((screen.getByLabelText('Plan name') as HTMLInputElement).value).toBe('Fuel');
+		expect(quantity()).toBe(field);
+		expect(field.value).toBe('2.5');
+
+		await fireEvent.change(field, { target: { value: '2.5m' } });
+		expect(savedPlans(storage)).toEqual([
+			{
+				id: 'p1',
+				name: 'Fuel',
+				state: { ...other, targets: [{ ...target, quantity: 2_500_000 }, other.targets[1]] }
+			}
+		]);
+	});
+
+	it('Clear asks first, unless the plan is empty', async () => {
+		const storage = stored(stateWith({}));
+		await setup(storage);
+		const ask = vi.fn(() => false);
+		vi.stubGlobal('confirm', ask);
+		await click('Clear');
+		expect(savedState(storage)).toEqual(stateWith({}));
+		ask.mockReturnValue(true);
+		await click('Clear');
+		expect(savedState(storage).targets).toEqual([]);
+		await click('Clear');
+		expect(ask).toHaveBeenCalledTimes(2);
 	});
 
 	it('deleting the last plan leaves a blank one', async () => {
@@ -886,7 +992,8 @@ describe('Planner: several plans', () => {
 		expect(status(container)).toBe('Deleting…');
 		await waitFor(() => expect(status(container)).toBe('Not deleted: the server did not answer.'));
 		answer = { status: 204 };
-		await click('Delete');
+		// Deletes again, it does not save.
+		await click('Try again');
 		await waitFor(() => expect(tabs()).toEqual(['Plan 1 *']));
 		expect(calls.map((c) => [c.method, c.url])).toEqual([
 			['DELETE', '/planner/plans/a1'],
@@ -927,7 +1034,7 @@ describe('Planner: several plans', () => {
 		expect(tabs()).toEqual(['Moon goo (on your account) *']);
 		expect(savedPlans(storage)).toEqual([]);
 		// The button is gone; the keyboard focus stays in the plan bar.
-		await waitFor(() => expect(text(document.activeElement)).toContain('Moon goo'));
+		await waitFor(() => expect(text(document.activeElement)).toBe('+ New plan'));
 	});
 
 	it('goes on from saves whose answer was lost instead of reporting a conflict', async () => {

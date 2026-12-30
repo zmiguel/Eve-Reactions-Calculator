@@ -8,6 +8,8 @@ import {
 } from '@reactions/engine';
 import { fail, redirect, type Cookies } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
+import { defaultTabsOf } from '#lib/components/listing/links.js';
+import { forgetViews } from '#lib/server/cookies.js';
 import { getDataset } from '#lib/server/data.js';
 import { getAccessibleHubs } from '#lib/server/hubs.js';
 import { throttled } from '#lib/server/ledger-actions.js';
@@ -39,8 +41,13 @@ const INVALID_IMPORT = 'This share link is not valid (it may be truncated). Your
  * account's fees and reactor profile. Over the account's rate limit the ledger is only marked dirty
  * (the next cron tick rebuilds it): saving never fails on it.
  */
-async function saveSettings(env: Env, cookies: Cookies, userId: string | null, settings: Settings) {
+async function saveSettings(locals: App.Locals, cookies: Cookies, settings: Settings) {
+	const env = locals.env;
+	const userId = locals.user?.userId ?? null;
 	await persistSettings(env, cookies, userId, settings);
+	// A new default view would stay hidden behind the views picked before.
+	if (JSON.stringify(defaultTabsOf(locals.settings)) !== JSON.stringify(defaultTabsOf(settings)))
+		forgetViews(cookies);
 	if (!userId || !(await hasTrackingConnection(env, userId))) return;
 	if (await throttled(env, userId)) await markLedgerDirty(env, userId);
 	else await requestLedgerRebuild(env, userId);
@@ -114,13 +121,12 @@ export const actions: Actions = {
 			const { errors, values, systemText } = result;
 			return fail(400, { errors, values, systemText });
 		}
-		await saveSettings(env, cookies, locals.user?.userId ?? null, result.settings);
+		await saveSettings(locals, cookies, result.settings);
 		redirect(303, '/settings?notice=saved');
 	},
 
 	reset: async ({ locals, cookies }) => {
-		const env = locals.env;
-		await saveSettings(env, cookies, locals.user?.userId ?? null, DEFAULT_SETTINGS);
+		await saveSettings(locals, cookies, DEFAULT_SETTINGS);
 		redirect(303, '/settings?notice=reset');
 	},
 
@@ -142,7 +148,7 @@ export const actions: Actions = {
 				importError: `These settings cannot be applied: ${problems.join('; ')}. Your settings were not changed.`
 			});
 		}
-		await saveSettings(env, cookies, locals.user?.userId ?? null, settings);
+		await saveSettings(locals, cookies, settings);
 		redirect(303, '/settings?notice=imported');
 	}
 };

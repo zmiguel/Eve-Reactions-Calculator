@@ -20,7 +20,7 @@ describe('/planner (server-rendered)', () => {
 		expect(head).not.toContain('noindex');
 	});
 
-	it('renders the planner form and the empty state before the client loads a plan', () => {
+	it('renders the planner form and a loading note, not an empty plan, before the client loads a plan', () => {
 		const { body } = ssr(plannerData());
 		expect(body).toContain('Reaction planner</h1>');
 		expect(body).toMatch(/id="planner-slots"[^>]*value="11"/);
@@ -29,8 +29,9 @@ describe('/planner (server-rendered)', () => {
 		expect(body).toContain('Auto-fill best');
 		expect(body).toMatch(/<form[^>]*method="GET"[^>]*action="\/planner"/);
 		expect(body).toContain('name="inputsDaysAgo"');
-		expect(body).toContain('data-empty');
-		expect(body).toContain('add a target or use Auto-fill best');
+		expect(body).toContain('Loading your plan…');
+		expect(body).not.toContain('data-empty');
+		expect(body).toMatch(/<noscript>[\s\S]*The planner needs JavaScript\./);
 	});
 
 	it('explains missing reference data', () => {

@@ -32,19 +32,19 @@
 		readonly
 		value={url}
 		aria-label="Share link"
-		class="min-w-0 flex-1 rounded-md border border-gray-300 bg-gray-50 p-2 font-mono text-xs text-gray-700 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-300"
+		class="field min-w-0 flex-1 basis-60 font-mono text-xs!"
 		onfocus={(event) => event.currentTarget.select()}
 	/>
 	<button
 		type="button"
-		class="cursor-pointer rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
+		class="btn"
 		onclick={copy}
 		data-rybbit-event="share_link_copy"
 		data-rybbit-prop-kind="settings"
 	>
 		{status === 'copied' ? 'Copied' : 'Copy share link'}
 	</button>
-	<span role="status" class="text-xs text-gray-500 dark:text-gray-400">
+	<span role="status" class={status === 'idle' ? 'sr-only' : 'basis-full text-xs text-muted'}>
 		{#if status === 'copied'}
 			Link copied to the clipboard.
 		{:else if status === 'failed'}

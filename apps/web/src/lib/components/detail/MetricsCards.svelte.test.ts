@@ -1,4 +1,4 @@
-import type { ReactionTotals } from '@reactions/engine';
+import type { ReactionResult, ReactionTotals } from '@reactions/engine';
 import { render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { TIC_ALLOCATION } from '../../../test/chain';
@@ -41,21 +41,47 @@ describe('MetricsCards', () => {
 			'Profit',
 			'Margin',
 			'ROI',
-			'Total cost',
-			'Output value',
 			'Runs',
 			'Time per run',
 			'Job duration'
 		]);
 		expect(v['Profit'].textContent!.trim()).toBe('28.68M');
-		expect(v['Profit'].className).toContain('text-green-600');
+		expect(v['Profit'].className).toContain('text-gain');
 		expect(v['Profit / slot / day'].textContent!.trim()).toBe('4.12M');
 		expect(v['Margin'].textContent!.trim()).toBe('23.4%');
-		expect(v['Total cost'].textContent!.trim()).toBe('85.20M');
 		expect(v['Runs'].textContent!.trim()).toBe('122');
 		expect(v['Time per run'].textContent!.trim()).toBe('1h 22m 5s');
 		// 122 runs × 4924.8 s = 600,825.6 s; a single job's slot time equals its duration, so no separate card.
 		expect(v['Job duration'].textContent!.trim()).toBe('6d 22h 53m');
+	});
+
+	it('shows the average of the last days beside today, as many days as there are', () => {
+		const { container } = render(MetricsCards, {
+			result: { totals: totals(28_680_000), runs: 122, runTimeSeconds: 4924.8 },
+			recentDays: [1_000_000, 2_000_000, -600_000]
+		});
+		const v = values(container);
+		expect(Object.keys(v).slice(0, 2)).toEqual(['Profit / slot / day', '3-day average']);
+		expect(v['3-day average'].textContent!.trim()).toBe('800.00K');
+	});
+
+	it('splits the output value into what it pays for, a loss named as one', () => {
+		const shares = (profit: number) => {
+			const { container } = render(MetricsCards, {
+				result: { totals: totals(profit), runs: 122, runTimeSeconds: 4924.8 }
+			});
+			return [...container.querySelectorAll('[data-shares] li')].map((li) =>
+				li.textContent!.replace(/\s+/g, ' ').trim()
+			);
+		};
+		expect(shares(28_680_000)).toEqual([
+			'Inputs 80.00M 66.7%',
+			'Job cost 4.00M 3.3%',
+			'Fees and shipping 7.32M 6.1%',
+			'Profit 28.68M 23.9%'
+		]);
+		// The bar stands for the costs at a loss, so no share of the output value.
+		expect(shares(-2_400_000).at(-1)).toBe('Loss -2.40M');
 	});
 
 	it('adds the slot time of all chain jobs when it differs from the top job duration', () => {
@@ -86,9 +112,28 @@ describe('MetricsCards', () => {
 		const v = values(container);
 		for (const key of ['Profit / slot / day', 'Profit', 'Margin', 'ROI']) {
 			expect(v[key].textContent!.trim()).toBe('n/a');
-			expect(v[key].className).not.toMatch(/text-(green|red)-600/);
+			expect(v[key].className).not.toMatch(/text-(gain|loss)/);
 		}
-		expect(v['Output value'].textContent!.trim()).toBe('120.00M');
+		expect(container.querySelector('[data-shares]')).toBeNull();
+	});
+
+	it('shows what the reaction costs when only the output has no price', () => {
+		const inputs = [{ unitPrice: 10 }] as ReactionResult['inputs'];
+		const result = { totals: totals(null), runs: 122, runTimeSeconds: 4924.8, inputs };
+		// The average that brought the visitor here from the home page stays, by its full name.
+		const { container: recent } = render(MetricsCards, { result, recentDays: [860_000] });
+		expect(values(recent)['Profit / slot / day, 1-day average'].textContent!.trim()).toBe('860.00K');
+		const { container } = render(MetricsCards, { result });
+		const v = values(container);
+		expect(Object.keys(v)).toEqual(['Total cost', 'Runs', 'Time per run', 'Job duration']);
+		expect(v['Total cost'].textContent!.trim()).toBe('85.20M');
+		expect(
+			[...container.querySelectorAll('[data-shares] li')].map((li) =>
+				li.textContent!.replace(/\s+/g, ' ').trim()
+			)
+		).toEqual(['Inputs 80.00M 93.9%', 'Job cost 4.00M 4.7%', 'Fees and shipping 1.20M 1.4%']);
+		// Neither a profit nor a loss at the end of the bar.
+		expect(container.querySelectorAll('[data-balance] > span')).toHaveLength(3);
 	});
 
 	it('shows the allocated slots and the per-slot job with optimal slots', () => {

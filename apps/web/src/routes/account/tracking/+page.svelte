@@ -1,33 +1,63 @@
 <script lang="ts">
 	import { DEFAULT_BLUEPRINT_ME } from '@reactions/engine';
+	import type { SubmitFunction } from '$app/forms';
+	import { tick, untrack } from 'svelte';
 	import { enhance } from '#lib/forms.js';
+	import Ago from '#lib/components/Ago.svelte';
 	import FacilityEditor from '#lib/components/account/FacilityEditor.svelte';
-	import { formatNumber, formatUtc } from '#lib/format.js';
+	import Section from '#lib/components/account/Section.svelte';
+	import SettingRow from '#lib/components/account/SettingRow.svelte';
+	import SyncStatus from '#lib/components/account/SyncStatus.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import NumberField from '#lib/components/settings/NumberField.svelte';
+	import { formatNumber } from '#lib/format.js';
 	import { blueprintIconUrl } from '#lib/site.js';
 	import Seo from '#lib/seo/Seo.svelte';
 
 	let { data, form } = $props();
 
+	// The values of all forms: saving one loads the page data anew, and the others keep what was typed.
+	const edited = $state(untrack(() => structuredClone(data.settings)));
+
 	type FormName = 'contracts' | 'facilities' | 'manufacturing' | 'period';
 	let saving = $state<FormName | null>(null);
-	const submit = (name: FormName) => () => {
-		saving = name;
-		return async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
-			await update({ reset: false });
-			saving = null;
+	let facilitiesChanged = $state(false);
+	const submit =
+		(name: FormName): SubmitFunction =>
+		({ formElement }) => {
+			saving = name;
+			if (name === 'facilities') facilitiesChanged = false;
+			return async ({ result, update }) => {
+				await update({ reset: false });
+				saving = null;
+				if (result.type === 'success') return;
+				if (name === 'facilities') facilitiesChanged = true;
+				await tick();
+				formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+			};
 		};
-	};
+	const meOf = (settings: typeof edited, blueprint: string) =>
+		settings.blueprintMe[blueprint] ?? DEFAULT_BLUEPRINT_ME;
+	/** Forms that hold something else than what is saved. */
+	const unsaved: Record<FormName, boolean> = $derived({
+		contracts: JSON.stringify(edited.contractRule) !== JSON.stringify(data.settings.contractRule),
+		facilities: facilitiesChanged,
+		manufacturing:
+			edited.manufacturingUse !== data.settings.manufacturingUse ||
+			data.blueprints.some(({ blueprintTypeId: id }) => meOf(edited, id) !== meOf(data.settings, id)),
+		period: edited.defaultPeriod !== data.settings.defaultPeriod
+	});
+	/** Rejected numbers of the contract form, each until it is changed. */
+	// The inferred action types fold `fail(…, { error, errors })` into `{ error }`.
+	let contractErrors = $derived((form as { errors?: Record<string, string> } | null)?.errors ?? null);
 	const hasManufacturing = $derived(data.facilities.list.some((f) => f.jobs.manufacturing > 0));
 
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const heading = 'text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
-	const button =
-		'inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-wait disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
-	const field =
-		'rounded-md border border-gray-300 bg-gray-50 px-2 py-1.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
-	const label = 'flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400';
-	const muted = 'text-gray-500 dark:text-gray-400';
-	const link = 'text-primary-700 hover:underline dark:text-primary-400';
+	/** Facilities that need input first, else in the given order. */
+	const facilities = $derived(
+		[...data.facilities.list].sort(
+			(a, b) => Number(b.needs.structure || b.needs.rigs) - Number(a.needs.structure || a.needs.rigs)
+		)
+	);
 
 	const USES = [
 		[
@@ -53,306 +83,377 @@
 	noindex
 />
 
-<!-- The outcome of a save, next to the Save button that was clicked. -->
-{#snippet message(name: FormName)}
-	{#if form?.form === name && (form.notice || form.error)}
-		<p
-			role={form.error ? 'alert' : 'status'}
-			data-notice={form.error ? 'error' : 'ok'}
-			class="rounded-md border px-3 py-1.5 text-sm {form.error
-				? 'border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300'
-				: 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300'}"
+<!-- The Save button of a form, with "Not saved" or the outcome of the save next to it. -->
+{#snippet save(name: FormName, label: string)}
+	<!-- Every rejected number changed: the message about them goes too. -->
+	{const fixed = $derived(
+		name === 'contracts' && contractErrors && !Object.values(contractErrors).some(Boolean)
+	)}
+	{const outcome = $derived(form?.form === name && (form.error ? !fixed : !unsaved[name]) ? form : null)}
+	<div class="flex flex-wrap items-center justify-start gap-3">
+		<button
+			type="submit"
+			class={['btn', unsaved[name] ? 'btn-primary' : 'btn-accent']}
+			disabled={saving === name}
 		>
-			{form.error ?? form.notice}
+			{label}
+		</button>
+		{#if outcome}
+			<p
+				role={outcome.error ? 'alert' : 'status'}
+				data-notice={outcome.error ? 'error' : 'ok'}
+				class={['note py-1.5', outcome.error ? 'tone-loss' : 'tone-gain']}
+			>
+				{outcome.error ?? outcome.notice}
+			</p>
+		{/if}
+		<p role="status" class="text-sm text-warn" data-unsaved>
+			{unsaved[name] && !outcome && saving !== name ? 'Not saved' : ''}
 		</p>
-	{/if}
+	</div>
 {/snippet}
 
-<div class="space-y-4 pb-4">
-	<header class="border-b-2 border-gray-300 pb-3 dark:border-gray-600">
-		<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">Profit tracking</h1>
-		<p class="mt-1 text-sm text-gray-600 dark:text-gray-400">
-			How the jobs, trades and contracts of your connections with Profit tracking on are priced.
-		</p>
-	</header>
+<PageHeader
+	title="Profit tracking"
+	intro="How the jobs, trades and contracts of your tracked connections are priced."
+/>
 
-	<section class={card} data-summary>
-		<h2 class="mb-3 {heading}">Tracked connections</h2>
-		{#if data.connections.length}
-			<ul class="space-y-1" data-connections>
-				{#each data.connections as c (c.sourceId)}
-					<li class="flex flex-wrap items-baseline gap-2">
-						<span class="font-semibold text-gray-900 dark:text-gray-100">{c.ownerName}</span>
-						<span class="text-xs {muted}">{c.kind === 'corporation' ? 'Corporation' : 'Character'}</span>
-						<span class="text-xs {muted}">
-							{c.trackingSyncedAt ? `Synced ${formatUtc(c.trackingSyncedAt)}` : 'Not synced yet'}
-						</span>
-					</li>
-				{/each}
-			</ul>
-			<p class="mt-2 {muted}">
-				Switch Profit tracking on or off per connection on <a href="/account/connections" class={link}>
-					Connections
-				</a>.
-			</p>
-		{:else}
-			<p class={muted} data-empty>
-				No connection has Profit tracking on. Switch it on for a connection on <a
-					href="/account/connections"
-					class={link}
-				>
-					Connections
-				</a>. A character needs the "Profit tracking" permission, a corporation the "Corporation profit
-				tracking" permission.
-			</p>
-		{/if}
-		<p class="mt-2 {muted}" data-rebuilt>
-			{#if data.dirty}
-				Waiting to be recalculated.
-			{:else if data.rebuiltAt}
-				Results recalculated {formatUtc(data.rebuiltAt)}.
-			{:else}
-				Not calculated yet.
-			{/if}
-		</p>
-		{#if data.reviewCount > 0}
-			<p class="mt-1 {muted}">
-				<a href="/profits/ledger?review=1" class={link}>
-					Prices needing review: <span data-review>{formatNumber(data.reviewCount)}</span>
-				</a>
-			</p>
-		{/if}
-	</section>
-
-	<section class={card}>
-		<h2 class="mb-3 {heading}">Contract prices</h2>
-		<p class="mb-3 {muted}">
-			A contract with one item type gives that item its exact price. A contract with several item types is
-			split by the Janice appraisal linked in its title, when there is one. Otherwise it is split by these
-			reference prices, and flagged for review when the contract total is outside the expected % plus or minus
-			the tolerance.
-		</p>
-		<form
-			method="POST"
-			action="?/contracts"
-			class="flex flex-wrap items-end gap-3"
-			data-form="contracts"
-			{@attach enhance(submit('contracts'))}
-		>
-			<label class={label}>
-				Market hub
-				<select name="hubId" class="{field} pr-8">
-					{#each data.hubs as hub (hub.hubId)}
-						<option value={hub.hubId} selected={hub.hubId === data.settings.contractRule.hubId}>
-							{hub.name}{hub.private ? ' (private)' : ''}
-						</option>
-					{/each}
-				</select>
-			</label>
-			<label class={label}>
-				Basis
-				<select name="basis" class="{field} pr-8">
-					{#each [['buy', 'Buy'], ['sell', 'Sell'], ['split', 'Split']] as [value, text] (value)}
-						<option {value} selected={value === data.settings.contractRule.basis}>{text}</option>
-					{/each}
-				</select>
-			</label>
-			<label class={label}>
-				Expected %
-				<input
-					type="number"
-					name="expectedPct"
-					min="1"
-					max="200"
-					step="any"
-					required
-					value={data.settings.contractRule.expectedPct}
-					class="{field} w-24"
-				/>
-			</label>
-			<label class={label}>
-				Tolerance (percentage points)
-				<input
-					type="number"
-					name="tolerancePct"
-					min="0"
-					max="50"
-					step="any"
-					required
-					value={data.settings.contractRule.tolerancePct}
-					class="{field} w-24"
-				/>
-			</label>
-			<button type="submit" class={button} disabled={saving === 'contracts'}>Save</button>
-			{@render message('contracts')}
-		</form>
-		<p class="mt-3 {muted}" data-janice>
-			Contracts with a Janice link in the title: {formatNumber(data.janice.linked)}, appraisal read for {formatNumber(
-				data.janice.appraised
-			)}.
-		</p>
-	</section>
-
-	<section class={card} id="facilities" data-facilities>
-		<h2 class="mb-3 {heading}">Facilities</h2>
-		{#if data.facilities.list.length}
-			{#if data.facilities.needsInput > 0}
-				<p class="mb-3 font-medium text-amber-800 dark:text-amber-300" data-needs-count>
-					{data.facilities.needsInput === 1
-						? '1 facility needs your input.'
-						: `${formatNumber(data.facilities.needsInput)} facilities need your input.`}
-				</p>
-			{/if}
-			<p class="mb-3 {muted}">
-				The materials of each reaction and manufacturing job depend on the structure it ran in and on the
-				installed rigs that affect its product. The structure is looked up in EVE when one of your characters
-				can dock there, and the rigs are read from the corporation assets of structures owned by a corporation
-				you connected. Pick what EVE could not tell. A reaction facility in the system of your reactor
-				settings takes its unknown structure and rigs from those settings; elsewhere, reaction jobs whose
-				structure or rigs are not known use the ME rig of your reactor settings.
-			</p>
-			{#if !data.facilities.industryAvailable}
-				<p class="mb-3 {muted}" data-no-industry>
-					Rig data is not available yet, so rigs cannot be picked and no structure or rig bonus is applied for
-					now. The structures you pick are kept for when it is.
-				</p>
-			{/if}
-			<form
-				method="POST"
-				action="?/facilities"
-				data-form="facilities"
-				{@attach enhance(submit('facilities'))}
-			>
-				<ul class="space-y-3">
-					{#each data.facilities.list as f (f.facilityId)}
-						<FacilityEditor
-							facility={f}
-							rigs={data.facilities.rigs}
-							industryAvailable={data.facilities.industryAvailable}
-						/>
-					{/each}
-				</ul>
-				<div class="mt-3 flex flex-wrap items-center gap-3">
-					<button type="submit" class={button} disabled={saving === 'facilities'}>Save</button>
-					{@render message('facilities')}
-				</div>
-			</form>
-		{:else}
-			<p class={muted} data-no-facilities>
-				No tracked jobs yet. Facilities appear here after the first jobs sync.
-			</p>
-		{/if}
-	</section>
-
-	<section class={card}>
-		<h2 class="mb-3 {heading}">Manufacturing</h2>
-		<p class="mb-3 {muted}">
-			When one of your manufacturing jobs uses what your reactions made, those units count as used on the day
-			the job started.
-		</p>
-		<form
-			method="POST"
-			action="?/manufacturing"
-			class="space-y-4"
-			data-form="manufacturing"
-			{@attach enhance(submit('manufacturing'))}
-		>
-			<fieldset class="space-y-2" data-manufacturing-use>
-				<legend class="mb-1 font-semibold text-gray-900 dark:text-gray-100">How used output counts</legend>
-				{#each USES as [value, title, text] (value)}
-					<label class="flex items-start gap-2">
-						<input
-							type="radio"
-							name="manufacturingUse"
-							{value}
-							checked={data.settings.manufacturingUse === value}
-							class="mt-0.5 h-4 w-4 shrink-0 border-gray-300 bg-gray-50 text-primary-600 focus:ring-primary-500 dark:border-gray-500 dark:bg-gray-800"
-						/>
-						<span>
-							<span class="font-medium text-gray-900 dark:text-gray-100">{title}</span>
-							<span class="block text-xs {muted}">{text}</span>
-						</span>
-					</label>
-				{/each}
-			</fieldset>
-
-			<div>
-				<h3 class="mb-1 font-semibold text-gray-900 dark:text-gray-100">Blueprint ME</h3>
-				<p class="mb-2 {muted}">
-					The material efficiency (ME) of a blueprint is read from EVE when the blueprint can be seen, which
-					needs the blueprint permissions included in Profit tracking. Enter the ME of the blueprints that
-					could not be read.
-				</p>
-				{#if data.blueprints.length}
-					<ul class="divide-y divide-gray-200 dark:divide-gray-600">
-						{#each data.blueprints as b (b.blueprintTypeId)}
-							<li class="flex flex-wrap items-end gap-3 py-2" data-blueprint={b.blueprintTypeId}>
-								<div class="flex min-w-48 flex-1 items-center gap-2">
-									<img
-										src={blueprintIconUrl(Number(b.blueprintTypeId))}
-										alt=""
-										width="32"
-										height="32"
-										loading="lazy"
-										class="h-8 w-8 shrink-0 rounded"
-									/>
-									<div>
-										<div class="font-semibold text-gray-900 dark:text-gray-100">{b.name}</div>
-										<div class="text-xs {muted}">
-											{b.jobs === 1 ? '1 job' : `${formatNumber(b.jobs)} jobs`} without a readable ME
-										</div>
-									</div>
-								</div>
-								<label class={label}>
-									ME
-									<input
-										type="number"
-										name="me-{b.blueprintTypeId}"
-										min="0"
-										max="10"
-										step="1"
-										required
-										value={data.settings.blueprintMe[b.blueprintTypeId] ?? DEFAULT_BLUEPRINT_ME}
-										class="{field} w-20"
-									/>
-								</label>
+<div class="grid items-start gap-x-8 gap-y-10 xl:grid-cols-2 3xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+	<div class="space-y-10">
+		<Section title="Tracked connections" data-summary>
+			{#snippet intro()}
+				{#if data.connections.length}
+					<p>
+						Switch Profit tracking on or off per connection on
+						<a href="/account/connections" class="link">Connections</a>.
+					</p>
+				{/if}
+			{/snippet}
+			<div class="card divide-y divide-line text-sm">
+				{#if data.connections.length}
+					<ul class="rows" data-connections>
+						{#each data.connections as c (c.sourceId)}
+							<li>
+								<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+									<span class="font-medium text-ink" translate="no">{c.ownerName}</span>
+									{#if c.kind === 'corporation'}
+										<span class="badge tone-violet">Corporation</span>
+									{:else}
+										<span class="badge tone-accent">Character</span>
+									{/if}
+								</span>
+								<SyncStatus
+									source={{ kind: c.kind, characterName: c.ownerName }}
+									status={c.trackingStatus}
+									syncedAt={c.trackingSyncedAt}
+								/>
 							</li>
 						{/each}
 					</ul>
-				{:else if hasManufacturing}
-					<p class={muted} data-no-blueprints>Every blueprint of your manufacturing jobs was read.</p>
 				{:else}
-					<p class={muted} data-no-manufacturing>No manufacturing jobs are tracked yet.</p>
+					<div class="px-5 py-4" data-empty>
+						<p class="max-w-prose text-muted">
+							No connection has Profit tracking on. A character needs the "Profit tracking" permission, a
+							corporation the "Corporation profit tracking" permission.
+						</p>
+						<a href="/account/connections" class="btn btn-primary mt-3">Open Connections</a>
+					</div>
 				{/if}
+				<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 py-3 text-muted">
+					<p data-rebuilt>
+						{#if data.dirty}
+							Waiting to be recalculated.
+						{:else if data.rebuiltAt}
+							Results recalculated <Ago ms={data.rebuiltAt} />
+						{:else}
+							Not calculated yet.
+						{/if}
+					</p>
+					{#if data.reviewCount > 0}
+						<a href="/profits/ledger?review=1" class="font-medium text-warn hover:underline">
+							Prices needing review: <span data-review>{formatNumber(data.reviewCount)}</span>
+						</a>
+					{/if}
+				</div>
 			</div>
+		</Section>
 
-			<div class="flex flex-wrap items-center gap-3">
-				<button type="submit" class={button} disabled={saving === 'manufacturing'}>Save</button>
-				{@render message('manufacturing')}
+		<Section title="Facilities" id="facilities" data-facilities>
+			{#snippet intro()}
+				{#if data.facilities.needsInput > 0}
+					<p class="font-medium text-warn" data-needs-count>
+						{data.facilities.needsInput === 1
+							? '1 facility needs your input.'
+							: `${formatNumber(data.facilities.needsInput)} facilities need your input.`}
+					</p>
+				{/if}
+				<p>
+					The structure and rigs a job ran in decide how many materials it used. Pick what EVE could not tell.
+				</p>
+			{/snippet}
+			{#if data.facilities.list.length}
+				{#if !data.facilities.industryAvailable}
+					<p class="note" data-no-industry>
+						Rig data is not available yet, so rigs cannot be picked and no structure or rig bonus is applied
+						for now. The structures you pick are kept for when it is.
+					</p>
+				{/if}
+				<!-- autocomplete: Firefox would restore a picked structure on reload, without its rig fields. -->
+				<form
+					method="POST"
+					action="?/facilities"
+					autocomplete="off"
+					class="card"
+					data-form="facilities"
+					onchange={() => (facilitiesChanged = true)}
+					{@attach enhance(submit('facilities'))}
+				>
+					<ul class="divide-y divide-line">
+						{#each facilities as f (f.facilityId)}
+							<FacilityEditor
+								facility={f}
+								rigs={data.facilities.rigs}
+								industryAvailable={data.facilities.industryAvailable}
+							/>
+						{/each}
+					</ul>
+					<!-- In reach while a long list scrolls. -->
+					<div
+						class={[
+							'rounded-b-xl border-t border-line bg-surface px-5 py-3',
+							facilities.length > 5 && 'sticky bottom-(--tabbar-h)'
+						]}
+					>
+						{@render save('facilities', 'Save facilities')}
+					</div>
+				</form>
+			{:else}
+				<p class="card px-5 py-4 text-sm text-muted" data-no-facilities>
+					No tracked jobs yet. Facilities appear here after the first jobs sync.
+				</p>
+			{/if}
+			<details class="max-w-2xl text-sm text-muted">
+				<summary class="w-fit cursor-pointer hover:text-ink">Where these come from</summary>
+				<p class="mt-1">
+					The materials of each reaction and manufacturing job depend on the structure it ran in and on the
+					installed rigs that affect its product. The structure is looked up in EVE when one of your
+					characters can dock there, and the rigs are read from the corporation assets of structures owned by
+					a corporation you connected. A reaction facility in the system of your reactor settings takes its
+					unknown structure and rigs from those settings; elsewhere, reaction jobs whose structure or rigs are
+					not known use the ME rig of your reactor settings.
+				</p>
+			</details>
+		</Section>
+	</div>
+
+	<div class="grid items-start gap-x-8 gap-y-10 3xl:grid-cols-2">
+		<Section title="Contract prices">
+			{#snippet intro()}
+				<p>What each item of a contract with several item types is worth.</p>
+			{/snippet}
+			<form
+				method="POST"
+				action="?/contracts"
+				class="card rows"
+				data-form="contracts"
+				oninput={({ target }) => {
+					if (!contractErrors) return;
+					const { [(target as HTMLInputElement).name]: _, ...others } = contractErrors;
+					contractErrors = others;
+				}}
+				{@attach enhance(submit('contracts'))}
+			>
+				<SettingRow id="contract-hub" label="Market hub" hint="Whose prices the split uses.">
+					<select
+						id="contract-hub"
+						name="hubId"
+						bind:value={edited.contractRule.hubId}
+						translate="no"
+						class="field sm:w-60"
+						aria-describedby="contract-hub-hint"
+					>
+						{#each data.hubs as hub (hub.hubId)}
+							<option value={hub.hubId}>{hub.name}{hub.private ? ' (private)' : ''}</option>
+						{/each}
+						{#if !data.hubs.some((hub) => hub.hubId === data.settings.contractRule.hubId)}
+							<option value={data.settings.contractRule.hubId}>
+								{data.settings.contractRule.hubId} (unavailable)
+							</option>
+						{/if}
+					</select>
+				</SettingRow>
+				<SettingRow id="contract-basis" label="Basis" hint="Buy orders, sell orders or halfway between.">
+					<select
+						id="contract-basis"
+						name="basis"
+						bind:value={edited.contractRule.basis}
+						class="field sm:w-60"
+						aria-describedby="contract-basis-hint"
+					>
+						{#each [['buy', 'Buy'], ['sell', 'Sell'], ['split', 'Split']] as [value, text] (value)}
+							<option {value}>{text}</option>
+						{/each}
+					</select>
+				</SettingRow>
+				<NumberField
+					row
+					name="expectedPct"
+					label="Expected %"
+					hint="What your contracts usually pay, as a share of those prices."
+					bind:value={edited.contractRule.expectedPct}
+					error={contractErrors?.expectedPct}
+				/>
+				<NumberField
+					row
+					name="tolerancePct"
+					label="Tolerance (percentage points)"
+					hint="Contracts further off than this are flagged for review."
+					bind:value={edited.contractRule.tolerancePct}
+					error={contractErrors?.tolerancePct}
+				/>
+				{@render save('contracts', 'Save contract prices')}
+			</form>
+			<div class="max-w-2xl space-y-2 text-sm text-muted">
+				<p data-janice>
+					Contracts with a Janice link in the title: {formatNumber(data.janice.linked)}, appraisal read for {formatNumber(
+						data.janice.appraised
+					)}.
+				</p>
+				<details>
+					<summary class="w-fit cursor-pointer hover:text-ink">How contracts are split</summary>
+					<p class="mt-1">
+						A contract with one item type gives that item its exact price. A contract with several item types
+						is split by the Janice appraisal linked in its title, when there is one. Otherwise it is split by
+						these reference prices, and flagged for review when the contract total is outside the expected %
+						plus or minus the tolerance.
+					</p>
+				</details>
 			</div>
-		</form>
-	</section>
+		</Section>
 
-	<section class={card}>
-		<h2 class="mb-3 {heading}">Profits pages</h2>
-		<form
-			method="POST"
-			action="?/period"
-			class="flex flex-wrap items-end gap-3"
-			data-form="period"
-			{@attach enhance(submit('period'))}
-		>
-			<label class={label}>
-				Default period
-				<select name="defaultPeriod" class="{field} pr-8">
-					{#each PERIODS as [value, text] (value)}
-						<option {value} selected={value === data.settings.defaultPeriod}>{text}</option>
-					{/each}
-				</select>
-			</label>
-			<button type="submit" class={button} disabled={saving === 'period'}>Save</button>
-			{@render message('period')}
-		</form>
-		<p class="mt-2 {muted}">The period the Overview and Jobs tabs open on.</p>
-	</section>
+		<div class="space-y-10">
+			<Section title="Manufacturing">
+				{#snippet intro()}
+					<p>What your manufacturing jobs use of your output counts as used on the day the job started.</p>
+				{/snippet}
+				<form
+					method="POST"
+					action="?/manufacturing"
+					class="card divide-y divide-line text-sm"
+					data-form="manufacturing"
+					{@attach enhance(submit('manufacturing'))}
+				>
+					<fieldset class="space-y-3 px-5 py-4" data-manufacturing-use>
+						<legend class="title-3 float-start mb-2 w-full">How used output counts</legend>
+						{#each USES as [value, title, text] (value)}
+							<label class="clear-both flex cursor-pointer items-start gap-3">
+								<input
+									type="radio"
+									name="manufacturingUse"
+									{value}
+									bind:group={edited.manufacturingUse}
+									class="check mt-px"
+								/>
+								<span>
+									<span class="font-medium text-ink">{title}</span>
+									<span class="block text-muted">{text}</span>
+								</span>
+							</label>
+						{/each}
+					</fieldset>
+
+					<div>
+						<div class="px-5 py-4">
+							<h3 class="title-3">Blueprint ME</h3>
+							<p class="mt-1 max-w-2xl text-muted">
+								{#if data.blueprints.length}
+									Enter the material efficiency (ME) of the blueprints EVE could not read.
+								{:else if hasManufacturing}
+									<span data-no-blueprints>Every blueprint of your manufacturing jobs was read.</span>
+								{:else}
+									<span data-no-manufacturing>No manufacturing jobs are tracked yet.</span>
+								{/if}
+								ME is read from EVE when the blueprint can be seen, which needs the blueprint permissions included
+								in Profit tracking.
+							</p>
+						</div>
+						{#if data.blueprints.length}
+							<ul class="rows border-t border-line">
+								{#each data.blueprints as b (b.blueprintTypeId)}
+									<li data-blueprint={b.blueprintTypeId}>
+										<div class="flex min-w-0 flex-1 items-center gap-3">
+											<img
+												src={blueprintIconUrl(Number(b.blueprintTypeId))}
+												alt=""
+												width="32"
+												height="32"
+												loading="lazy"
+												class="h-8 w-8 shrink-0 rounded"
+											/>
+											<div>
+												<p class="font-medium text-ink" translate="no">{b.name}</p>
+												<p class="text-xs text-muted">
+													{b.jobs === 1 ? '1 job' : `${formatNumber(b.jobs)} jobs`} without a readable ME
+												</p>
+											</div>
+										</div>
+										<label class="flex items-center gap-2 text-muted">
+											ME
+											<input
+												type="number"
+												name="me-{b.blueprintTypeId}"
+												min="0"
+												max="10"
+												step="1"
+												required
+												bind:value={
+													() =>
+														b.blueprintTypeId in edited.blueprintMe
+															? edited.blueprintMe[b.blueprintTypeId]
+															: DEFAULT_BLUEPRINT_ME,
+													(me) => (edited.blueprintMe[b.blueprintTypeId] = me)
+												}
+												class="field w-20"
+											/>
+										</label>
+									</li>
+								{/each}
+							</ul>
+						{/if}
+					</div>
+
+					<div class="px-5 py-3">{@render save('manufacturing', 'Save manufacturing')}</div>
+				</form>
+			</Section>
+
+			<Section title="Profits pages">
+				<form
+					method="POST"
+					action="?/period"
+					class="card rows"
+					data-form="period"
+					{@attach enhance(submit('period'))}
+				>
+					<SettingRow
+						id="default-period"
+						label="Default period"
+						hint="The period the Overview and Jobs tabs open on."
+					>
+						<select
+							id="default-period"
+							name="defaultPeriod"
+							bind:value={edited.defaultPeriod}
+							class="field sm:w-40"
+							aria-describedby="default-period-hint"
+						>
+							{#each PERIODS as [value, text] (value)}
+								<option {value}>{text}</option>
+							{/each}
+						</select>
+					</SettingRow>
+					{@render save('period', 'Save period')}
+				</form>
+			</Section>
+		</div>
+	</div>
 </div>
