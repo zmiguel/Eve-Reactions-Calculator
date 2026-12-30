@@ -1,8 +1,9 @@
 <script lang="ts">
 	import type { ReactionConstants, Reactor, Settings } from '@reactions/engine';
-	import { MAX_PARALLEL_LINES } from '@reactions/engine';
-	import { Button, Radio } from 'flowbite-svelte';
-	import { onMount, untrack } from 'svelte';
+	import type { SubmitFunction } from '$app/forms';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance } from '#lib/forms.js';
 	import {
 		DEFAULT_OUTPUT_OPTIONS,
@@ -15,12 +16,17 @@
 		type SystemSummary
 	} from '#lib/settings/fields.js';
 	import { REACTOR_LABEL } from '#lib/site.js';
+	import Confirm from '../account/Confirm.svelte';
+	import Section from '../account/Section.svelte';
+	import ChoiceField from './ChoiceField.svelte';
 	import NumberField from './NumberField.svelte';
 	import ProfileFields from './ProfileFields.svelte';
 
 	interface Props {
-		/** Initial values: the saved settings, or the rejected submission after a failed save. */
+		/** Initial values: the saved settings, or without JS the rejected submission after a failed save. */
 		settings: Settings;
+		/** The saved settings, when `settings` are not. */
+		saved?: Settings;
 		hubs: { hubId: string; name: string; private: boolean }[];
 		/** Systems referenced by `settings`, keyed by id. */
 		systems: Record<number, SystemSummary>;
@@ -31,7 +37,15 @@
 		constants: ReactionConstants;
 	}
 
-	let { settings, hubs, systems, errors = {}, systemText = {}, constants }: Props = $props();
+	let {
+		settings,
+		saved = settings,
+		hubs,
+		systems,
+		errors = {},
+		systemText = {},
+		constants
+	}: Props = $props();
 
 	const TABS: Reactor[] = ['composite', 'biochemical', 'hybrid'];
 	// Tailwind needs literal class names: each panel shows while its tab radio is checked (works without JS).
@@ -42,9 +56,10 @@
 	};
 	const KEYS: ProfileKey[] = ['shared', ...TABS];
 
-	// The form edits a copy of the initial values; the page re-creates this component for new data or a
-	// failed submission, so later prop changes are intentionally not tracked here.
-	const init = untrack(() => {
+	const systemName = (id: number) => systems[id]?.name ?? String(id);
+
+	/** What the fields start from: the form edits a copy, taken when it opens and after every save. */
+	function copyOf() {
 		const values = structuredClone($state.snapshot(settings)) as Settings;
 		const profileOf = (key: ProfileKey) => (key === 'shared' ? values.shared : values.reactors[key]);
 		const selected = {} as Record<ProfileKey, SystemSummary | null>;
@@ -53,292 +68,349 @@
 			const id = profileOf(key).systemId;
 			const typed = systemText[profilePath(key)];
 			selected[key] = typed === undefined ? (systems[id] ?? null) : null;
-			texts[key] = typed ?? systems[id]?.name ?? String(id);
+			texts[key] = typed ?? systemName(id);
 		}
 		return { values, selected, texts };
-	});
+	}
+	const init = untrack(copyOf);
 	let draft = $state(init.values);
 	let selected = $state(init.selected);
 	let texts = $state(init.texts);
 
-	const tabErrors = (r: Reactor) => Object.keys(errors).filter((k) => k.startsWith(`reactors.${r}.`)).length;
-	const firstTab = untrack(() => TABS.find((r) => tabErrors(r) > 0) ?? 'composite');
+	/** What a save would store, as text to compare. The system counts by its name: it may be typed. */
+	function content(values: Settings, nameOf: (key: ProfileKey) => string) {
+		const { shared, reactors, ...rest } = values;
+		const [profiles, keys] = values.mode === 'shared' ? [shared, ['shared' as const]] : [reactors, TABS];
+		return JSON.stringify([rest, profiles, keys.map((key) => nameOf(key).trim().toLowerCase())]);
+	}
+	const edited = $derived(content(draft, (key) => texts[key]));
+	const unsaved = $derived(
+		edited !==
+			content(saved, (key) => systemName((key === 'shared' ? saved.shared : saved.reactors[key]).systemId))
+	);
+	export const hasChanges = () => unsaved;
+	let saving = $state(false);
+	/** Page picked while a save was under way: it opens after the answer, with the new settings. */
+	let next: URL | null = null;
+	beforeNavigate((navigation) => {
+		if (saving && (navigation.type === 'link' || navigation.type === 'popstate') && !navigation.willUnload) {
+			navigation.cancel();
+			const url = navigation.to?.url;
+			next = url && url.pathname !== '/settings' ? url : null;
+		}
+		if (!unsaved || saving || navigation.shallow) return;
+		// Leaving the site: `cancel` makes the browser ask.
+		if (navigation.type === 'leave' || !confirm('Leave without saving your changes?')) navigation.cancel();
+	});
+
+	/** Fields changed since the last answer: what it said about them no longer counts. */
+	let changed = $state<string[]>([]);
+	const openErrors = $derived(
+		Object.fromEntries(Object.entries(errors).filter(([name]) => !changed.includes(name)))
+	);
+	const invalid = $derived(Object.keys(openErrors).length > 0);
+	const tabErrors = (r: Reactor) =>
+		Object.keys(openErrors).filter((k) => k.startsWith(`reactors.${r}.`)).length;
+	const tabWithErrors = () => TABS.find((r) => tabErrors(r) > 0);
+	/** The reactor whose page led here. */
+	const cameFrom = TABS.find((r) => r === page.url.searchParams.get('reactor'));
+	let tab = $state(untrack(tabWithErrors) ?? cameFrom ?? 'composite');
 
 	let enhanced = $state(false);
-	onMount(() => (enhanced = true));
+	let formElement: HTMLFormElement;
+	let resetQuestion: Confirm;
+	/** After a failed save: go to the first rejected field, it may be a screen or a tab away. */
+	async function showErrors() {
+		tab = tabWithErrors() ?? tab;
+		await tick();
+		formElement.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+	}
+	onMount(() => {
+		enhanced = true;
+		void showErrors();
+	});
+
+	const submit: SubmitFunction = ({ action }) => {
+		const sent = edited;
+		saving = true;
+		next = null;
+		return async ({ result, update }) => {
+			if (result.type === 'redirect') {
+				// What was typed on during a save stays, and so does the page.
+				const leaving = edited === sent ? next : null;
+				// Replaces the address: Back leads out of the settings, however often one saved.
+				await goto(leaving ?? result.location, {
+					refreshAll: true,
+					replace: !leaving,
+					reset: edited === sent
+				});
+				if (leaving) return;
+			} else await update();
+			saving = false;
+			if (result.type !== 'error') changed = [];
+			if (result.type === 'failure') return showErrors();
+			if (result.type !== 'redirect') return;
+			const reset = action.search === '?/reset';
+			if (reset) resetQuestion.close();
+			// What was typed on during a save stays.
+			if (reset || edited === sent) {
+				({ values: draft, selected, texts } = copyOf());
+				copied = copyState();
+			}
+		};
+	};
+
+	/** The reactor profiles while they are only a copy of the shared one; null once a player set them up. */
+	const copyState = () =>
+		draft.mode === 'shared' ? JSON.stringify([draft.reactors, TABS.map((r) => texts[r])]) : null;
+	let copied = untrack(copyState);
 
 	function setMode(mode: Settings['mode']) {
-		if (mode === 'per_reactor' && draft.mode === 'shared') {
-			// Switching to per-reactor starts every reactor from the shared profile.
+		if (mode === 'per_reactor' && copyState() === copied) {
 			for (const r of TABS) {
 				draft.reactors[r] = structuredClone($state.snapshot(draft.shared));
 				selected[r] = selected.shared;
 				texts[r] = texts.shared;
 			}
+			copied = copyState();
 		}
 		draft.mode = mode;
 	}
-
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const heading = 'mb-3 text-sm font-semibold tracking-wide text-gray-800 uppercase dark:text-gray-200';
 </script>
 
-<form method="POST" action="?/save" {@attach enhance()} class="space-y-4" data-settings-form>
+<!--
+	The scroll margins keep a focused field and its error clear of the sticky bars. `novalidate`: the
+	browser cannot point at a field on a reactor tab that is not open; the server checks every field.
+-->
+<form
+	method="POST"
+	action="?/save"
+	novalidate
+	bind:this={formElement}
+	{@attach enhance(submit)}
+	oninput={(event) => {
+		// The system is typed in one field and its error belongs to the other, its id.
+		changed.push((event.target as HTMLInputElement).name.replace(/\.system$/, '.systemId'));
+	}}
+	class="@container/form [&_:is(input,select,button,summary)]:scroll-mt-16 [&_:is(input,select,button,summary)]:scroll-mb-24 max-sm:[&_:is(input,select,button,summary)]:scroll-mb-36"
+	data-settings-form
+>
 	<!-- Which profiles this form shows; the server copies shared → reactors when the mode was just switched. -->
 	<input type="hidden" name="editing" value={draft.mode} />
 
-	<section class={card} aria-label="General">
-		<h2 class={heading}>General</h2>
-		<div class="grid gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)]">
-			<div class="space-y-3">
-				<fieldset>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
-						Reactor profiles
-					</legend>
-					<div class="space-y-2">
-						{#each MODE_OPTIONS as option (option.value)}
-							<Radio
-								name="mode"
-								value={option.value}
-								group={draft.mode}
-								onchange={() => setMode(option.value)}
-								class="dark:border-gray-500 dark:bg-gray-800"
-								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-							>
-								{option.name}
-							</Radio>
-						{/each}
-					</div>
-					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-						Switching to separate settings starts every reactor from the shared settings.
-					</p>
-				</fieldset>
-				<fieldset data-default-view>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
-						Open reactions on
-					</legend>
-					<div class="flex gap-4">
-						{#each DEFAULT_VIEW_OPTIONS as option (option.value)}
-							<Radio
-								name="defaultView"
-								value={option.value}
-								bind:group={draft.defaultView}
-								class="dark:border-gray-500 dark:bg-gray-800"
-								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-							>
-								{option.name}
-							</Radio>
-						{/each}
-					</div>
-					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-						Tab shown first on reaction lists and pages that have a full chain.
-					</p>
-					{#if errors.defaultView}
-						<p class="mt-1 text-xs text-red-600 dark:text-red-400">{errors.defaultView}</p>
-					{/if}
-				</fieldset>
-				<fieldset data-default-output>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
-						Open reprocessable reactions on
-					</legend>
-					<div class="flex gap-4">
-						{#each DEFAULT_OUTPUT_OPTIONS as option (option.value)}
-							<Radio
-								name="defaultOutput"
-								value={option.value}
-								bind:group={draft.defaultOutput}
-								class="dark:border-gray-500 dark:bg-gray-800"
-								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-							>
-								{option.name}
-							</Radio>
-						{/each}
-					</div>
-					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-						Tab shown first for unrefined products and Prismaticite formulas.
-					</p>
-					{#if errors.defaultOutput}
-						<p class="mt-1 text-xs text-red-600 dark:text-red-400">{errors.defaultOutput}</p>
-					{/if}
-				</fieldset>
-			</div>
-			<div class="space-y-3">
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-					<NumberField
-						name="cycleDays"
-						label="Cycle days"
-						min={0.25}
-						max={30}
-						bind:value={draft.cycleDays}
-						error={errors.cycleDays}
-					/>
-					<NumberField
-						name="reprocessing.unrefinedYieldPct"
-						label="Unrefined yield %"
-						min={0}
-						max={100}
-						bind:value={draft.reprocessing.unrefinedYieldPct}
-						error={errors['reprocessing.unrefinedYieldPct']}
-					/>
-					<NumberField
-						name="reprocessing.prismaticiteYieldPct"
-						label="Prismaticite yield %"
-						min={0}
-						max={100}
-						bind:value={draft.reprocessing.prismaticiteYieldPct}
-						error={errors['reprocessing.prismaticiteYieldPct']}
-					/>
-					<NumberField
-						name="reprocessing.prismaticiteRollPct"
-						label="Prismaticite roll %"
-						min={0}
-						max={100}
-						bind:value={draft.reprocessing.prismaticiteRollPct}
-						error={errors['reprocessing.prismaticiteRollPct']}
-					/>
-				</div>
-				<fieldset data-slot-allocation>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
-						Chain slot allocation
-					</legend>
-					<div class="space-y-1.5">
-						{#each SLOT_ALLOCATION_OPTIONS as option (option.value)}
-							<Radio
-								name="slotAllocation"
-								value={option.value}
-								bind:group={draft.slotAllocation}
-								class="dark:border-gray-500 dark:bg-gray-800"
-								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-							>
-								{option.name}
-								<span class="text-xs text-gray-500 dark:text-gray-400">· {option.hint}</span>
-							</Radio>
-						{/each}
-					</div>
-					{#if errors.slotAllocation}
-						<p class="mt-1 text-xs text-red-600 dark:text-red-400">{errors.slotAllocation}</p>
-					{/if}
-				</fieldset>
-				<div class="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
-					<NumberField
-						name="maxParallelLines"
-						label="Max parallel lines"
-						min={1}
-						max={MAX_PARALLEL_LINES}
-						step={1}
-						bind:value={draft.maxParallelLines}
-						error={errors.maxParallelLines}
-					/>
-					<p class="text-xs text-gray-500 sm:col-span-3 dark:text-gray-400">
-						Optimal slots tries 1 to this many parallel lines per chain and keeps the highest profit per
-						slot-day. More lines can add a few percent but need more slots.
-					</p>
-				</div>
-				<fieldset data-unrefined-in-chains>
-					<legend class="mb-1 block text-sm font-medium text-gray-900 dark:text-white">
-						Unrefined reactions in chains
-					</legend>
-					<div class="flex gap-4">
-						{#each UNREFINED_IN_CHAINS_OPTIONS as option (option.value)}
-							<Radio
-								name="unrefinedInChains"
-								value={option.value}
-								bind:group={draft.unrefinedInChains}
-								class="dark:border-gray-500 dark:bg-gray-800"
-								classes={{ label: 'text-sm font-normal text-gray-800 dark:text-gray-200' }}
-							>
-								{option.name}
-							</Radio>
-						{/each}
-					</div>
-					<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-						Where no tab is picked: the home page, the planner and the API's best view. Never: full chains use
-						the regular reactions. When better: an intermediate is built with its unrefined reaction and
-						reprocessed where that raises the chain's profit/slot/day, and reaction lists and pages open on
-						Using unrefined. Full chain always shows the regular reactions, so the two can be compared.
-					</p>
-					{#if errors.unrefinedInChains}
-						<p class="mt-1 text-xs text-red-600 dark:text-red-400">{errors.unrefinedInChains}</p>
-					{/if}
-				</fieldset>
-			</div>
+	<div class="border-y border-line py-3">
+		<div class="w-fit">
+			<ChoiceField
+				name="mode"
+				legend="Reactor profiles"
+				items={MODE_OPTIONS}
+				bind:value={() => draft.mode, setMode}
+				hint="Separate settings start as a copy of the shared ones."
+			/>
 		</div>
-	</section>
+	</div>
 
-	{#if draft.mode === 'shared'}
-		<ProfileFields
-			prefix="shared"
-			bind:profile={draft.shared}
-			bind:system={selected.shared}
-			bind:systemText={texts.shared}
-			{hubs}
-			{errors}
-			{constants}
-			{enhanced}
-		/>
-	{:else}
-		<div class="group/tabs space-y-4" data-reactor-tabs>
-			<div
-				role="radiogroup"
-				aria-label="Reactor profile"
-				class="flex flex-wrap border-b border-gray-200 text-sm font-medium dark:border-gray-700"
-			>
+	<!--
+		The profile (which tabs switch per reactor) beside what is the same for every reactor. With room for
+		three columns the profile takes two, with room for four (2560 px screens) each half takes two.
+	-->
+	<div
+		class="mt-6 grid gap-8 @5xl/form:grid-cols-2 @7xl/form:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] @min-[120rem]/form:grid-cols-2"
+	>
+		{#if draft.mode === 'shared'}
+			<ProfileFields
+				prefix="shared"
+				bind:profile={draft.shared}
+				bind:system={selected.shared}
+				bind:systemText={texts.shared}
+				{hubs}
+				errors={openErrors}
+				{constants}
+				{enhanced}
+			/>
+		{:else}
+			<div class="group/tabs" data-reactor-tabs>
+				<!-- Stays under the header (not on a screen too low for it): which reactor the fields belong to. -->
+				<div
+					class="top-(--header-h) [@media(min-height:30rem)]:sticky z-20 -mx-1 -mt-3 mb-3 bg-page px-1 py-3"
+				>
+					<div role="radiogroup" aria-label="Reactor profile" class="seg flex-wrap max-sm:flex">
+						{#each TABS as r (r)}
+							{const count = $derived(tabErrors(r))}
+							<label>
+								<input type="radio" name="_tab" value={r} bind:group={tab} class="sr-only" />
+								{REACTOR_LABEL[r]}
+								{#if count > 0}
+									<span class="badge tone-loss">{count} {count === 1 ? 'error' : 'errors'}</span>
+								{/if}
+							</label>
+						{/each}
+					</div>
+				</div>
 				{#each TABS as r (r)}
-					{const count = $derived(tabErrors(r))}
-					<label
-						class="-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 border-transparent px-3 py-2 leading-tight text-gray-500 hover:border-gray-300 hover:text-gray-700 has-checked:border-primary-600 has-checked:text-primary-600 has-focus-visible:ring-2 has-focus-visible:ring-primary-500 dark:text-gray-400 dark:hover:text-gray-200 dark:has-checked:border-primary-500 dark:has-checked:text-primary-500"
+					<div
+						class={PANEL_CLASS[r]}
+						role="group"
+						aria-label={`${REACTOR_LABEL[r]} reactor settings`}
+						data-panel={r}
 					>
-						<input type="radio" name="_tab" value={r} checked={r === firstTab} class="sr-only" />
-						{REACTOR_LABEL[r]}
-						{#if count > 0}
-							<span
-								class="rounded-sm bg-red-100 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-red-800 dark:bg-red-900 dark:text-red-300"
-							>
-								{count}
-								{count === 1 ? 'error' : 'errors'}
-							</span>
-						{/if}
-					</label>
+						<ProfileFields
+							prefix={`reactors.${r}`}
+							bind:profile={draft.reactors[r]}
+							bind:system={selected[r]}
+							bind:systemText={texts[r]}
+							{hubs}
+							errors={openErrors}
+							{constants}
+							{enhanced}
+						/>
+					</div>
 				{/each}
 			</div>
-			{#each TABS as r (r)}
-				<div
-					class={PANEL_CLASS[r]}
-					role="group"
-					aria-label={`${REACTOR_LABEL[r]} reactor settings`}
-					data-panel={r}
-				>
-					<ProfileFields
-						prefix={`reactors.${r}`}
-						bind:profile={draft.reactors[r]}
-						bind:system={selected[r]}
-						bind:systemText={texts[r]}
-						{hubs}
-						{errors}
-						{constants}
-						{enhanced}
+		{/if}
+
+		<div class="grid content-start gap-8 @min-[120rem]/form:grid-cols-2">
+			<Section title="General" intro="Cycle length and which tab opens first. The same for every reactor.">
+				<div class="card rows">
+					<NumberField
+						row
+						name="cycleDays"
+						label="Cycle days"
+						hint="One round of jobs: every job gets as many runs as fit in it."
+						bind:value={draft.cycleDays}
+						error={openErrors.cycleDays}
+					/>
+					<ChoiceField
+						name="defaultView"
+						legend="Open reactions on"
+						items={DEFAULT_VIEW_OPTIONS}
+						bind:value={draft.defaultView}
+						hint="Tab shown first on reaction lists and pages that have a full chain."
+						error={openErrors.defaultView}
+						data-default-view
+					/>
+					<ChoiceField
+						name="defaultOutput"
+						legend="Open reprocessable reactions on"
+						items={DEFAULT_OUTPUT_OPTIONS}
+						bind:value={draft.defaultOutput}
+						hint="Tab shown first for unrefined products and Prismaticite formulas."
+						error={openErrors.defaultOutput}
+						data-default-output
 					/>
 				</div>
-			{/each}
+			</Section>
+			<Section title="Chains and reprocessing" intro="How full chains are built. The same for every reactor.">
+				<div class="card rows @container">
+					<fieldset class="min-w-0" data-slot-allocation>
+						<!-- Floated, a legend is an ordinary flex item instead of sitting on the row's top border. -->
+						<legend class="float-start basis-full text-sm font-medium text-ink">Chain slot allocation</legend>
+						<div class="grid gap-x-8 gap-y-3 @xl:grid-cols-2">
+							{#each SLOT_ALLOCATION_OPTIONS as option (option.value)}
+								<label class="flex cursor-pointer items-start gap-2.5">
+									<input
+										type="radio"
+										name="slotAllocation"
+										value={option.value}
+										bind:group={draft.slotAllocation}
+										class="check mt-px"
+									/>
+									<span class="text-sm text-ink">
+										{option.name}
+										<span class="mt-0.5 block text-xs text-muted">{option.hint}</span>
+									</span>
+								</label>
+							{/each}
+						</div>
+						{#if openErrors.slotAllocation}
+							<p class="text-xs text-loss">{openErrors.slotAllocation}</p>
+						{/if}
+					</fieldset>
+					<NumberField
+						row
+						name="maxParallelLines"
+						label="Max parallel lines"
+						hint="Optimal slots tries 1 to this many parallel lines per chain and keeps the highest profit per slot-day. More lines can add a few percent but need more slots."
+						bind:value={draft.maxParallelLines}
+						error={openErrors.maxParallelLines}
+					/>
+					<ChoiceField
+						name="unrefinedInChains"
+						legend="Unrefined reactions in chains"
+						items={UNREFINED_IN_CHAINS_OPTIONS}
+						bind:value={draft.unrefinedInChains}
+						error={openErrors.unrefinedInChains}
+						data-unrefined-in-chains
+					>
+						{#snippet hint()}
+							<p>
+								Never: full chains use the regular reactions. When better: an intermediate is built with its
+								unrefined reaction and reprocessed where that raises the chain's profit/slot/day.
+							</p>
+							<details class="mt-1">
+								<summary class="cursor-pointer hover:text-ink">Where this counts</summary>
+								<p class="mt-1">
+									Where no tab is picked: the home page, the planner and the API's best view. When better also
+									opens reaction lists and pages on Using unrefined. Full chain always shows the regular
+									reactions, so the two can be compared.
+								</p>
+							</details>
+						{/snippet}
+					</ChoiceField>
+					<div class="grid grid-cols-2 items-start gap-4 @md:grid-cols-3">
+						<NumberField
+							name="reprocessing.unrefinedYieldPct"
+							label="Unrefined yield %"
+							hint="Your reprocessing yield for unrefined products."
+							bind:value={draft.reprocessing.unrefinedYieldPct}
+							error={openErrors['reprocessing.unrefinedYieldPct']}
+						/>
+						<NumberField
+							name="reprocessing.prismaticiteYieldPct"
+							label="Prismaticite yield %"
+							hint="Your reprocessing yield for Prismaticite."
+							bind:value={draft.reprocessing.prismaticiteYieldPct}
+							error={openErrors['reprocessing.prismaticiteYieldPct']}
+						/>
+						<NumberField
+							name="reprocessing.prismaticiteRollPct"
+							label="Prismaticite roll %"
+							hint="Its outputs vary: 0 counts the minimum quantity, 100 the maximum."
+							bind:value={draft.reprocessing.prismaticiteRollPct}
+							error={openErrors['reprocessing.prismaticiteRollPct']}
+						/>
+					</div>
+				</div>
+			</Section>
 		</div>
-	{/if}
+	</div>
 
 	<div
-		class="sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t border-gray-300 bg-gray-100 py-3 dark:border-gray-600 dark:bg-gray-800"
+		class="bottom-(--tabbar-h) z-20 [&_:is(button,summary)]:-scroll-m-4! [@media(min-height:30rem)]:sticky -mx-4 mt-8 flex flex-wrap items-center gap-3 border-t border-line bg-page px-4 py-3 sm:mx-0 sm:px-0"
 	>
-		<Button type="submit" color="primary" size="sm" class="cursor-pointer">Save settings</Button>
-		<button
-			type="submit"
-			formaction="?/reset"
-			formnovalidate
-			class="cursor-pointer rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-		>
-			Reset to defaults
-		</button>
-		{#if Object.keys(errors).length > 0}
-			<p role="alert" class="text-sm text-red-600 dark:text-red-400">
+		{#if invalid}
+			<p role="alert" class="text-sm text-loss max-sm:basis-full">
 				Some values are invalid; nothing was saved. Fix the highlighted fields.
 			</p>
 		{/if}
+		<button type="submit" class="btn btn-primary sm:-order-1" disabled={saving}>
+			{saving ? 'Saving…' : 'Save settings'}
+		</button>
+		<!-- Takes the room that is left, so the reset stands apart from Save. -->
+		<p role="status" class="min-w-0 flex-1 text-sm text-warn max-sm:text-xs" data-unsaved>
+			{#if unsaved && !saving && !invalid}<span>Unsaved changes</span>{/if}
+		</p>
+		<div class="-me-2.5">
+			<Confirm
+				bind:this={resetQuestion}
+				up
+				label="Reset to defaults…"
+				warning="Set everything back to the defaults? Your own values are lost."
+			>
+				<button type="submit" formaction="?/reset" disabled={saving} class="btn btn-danger-fill">
+					Yes, reset
+				</button>
+			</Confirm>
+		</div>
 	</div>
 </form>

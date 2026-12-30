@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import JobStatusTable from './JobStatusTable.svelte';
-import { summarizeDetail, type JobRunView } from './job-runs';
+import { runDetail, type JobRunView } from './job-runs';
 
 const NOW = Date.UTC(2026, 9, 7, 12);
 const MIN = 60_000;
@@ -69,8 +69,8 @@ describe('JobStatusTable', () => {
 			'failed',
 			'running'
 		]);
-		expect(container.querySelector('[data-status="failed"]')?.className).toContain('bg-red-100');
-		expect(container.querySelector('[data-status="ok"]')?.className).toContain('bg-green-100');
+		expect(container.querySelector('[data-status="failed"]')?.className).toContain('tone-loss');
+		expect(container.querySelector('[data-status="ok"]')?.className).toContain('tone-gain');
 		expect(rows[0].textContent).toContain('5 min ago');
 		expect(rows[0].textContent).toContain('45s');
 		expect(rows[1].textContent).toContain('2 d ago');
@@ -169,9 +169,18 @@ describe('JobStatusTable', () => {
 	});
 
 	it('summarises job details without the status field', () => {
-		expect(summarizeDetail(runs[0].detailJson)).toBe('esi: 1,842 · fuzzwork: 0 · archived: 6');
-		expect(summarizeDetail(null)).toBe('');
-		expect(summarizeDetail('not json')).toBe('not json');
+		expect(runDetail(runs[0].detailJson)).toEqual({
+			fields: [
+				['esi', '1,842'],
+				['fuzzwork', '0'],
+				['archived', '6']
+			]
+		});
+		expect(runDetail(JSON.stringify({ releaseDate: '2026-10-06' }))).toEqual({
+			fields: [['release date', '2026-10-06']]
+		});
+		expect(runDetail(null)).toEqual({ fields: [] });
+		expect(runDetail('not json')).toEqual({ error: 'not json' });
 	});
 
 	it('says so when there are no runs', () => {

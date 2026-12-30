@@ -1,6 +1,7 @@
 import { render, waitFor } from '@testing-library/svelte';
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatUtc } from '#lib/format.js';
 import { paginate } from '#lib/paging.js';
 import type {
 	OverviewCharts as Charts,
@@ -15,6 +16,8 @@ import AttentionBar from './AttentionBar.svelte';
 import KpiCards from './KpiCards.svelte';
 import OverviewCharts from './OverviewCharts.svelte';
 import PeriodSwitch from './PeriodSwitch.svelte';
+import ProfitTimeline from './ProfitTimeline.svelte';
+import ReactionsChart from './ReactionsChart.svelte';
 import ReactionsTable from './ReactionsTable.svelte';
 import RunningTable from './RunningTable.svelte';
 import SalesTable from './SalesTable.svelte';
@@ -24,15 +27,6 @@ const loadChart = async () => ChartStub as unknown as Component<{ options: objec
 
 beforeEach(() => {
 	setPage({ url: 'https://reactions.coalition.space/profits?period=30' });
-	// The charts measure their panel (`bind:clientWidth`); jsdom has no layout nor ResizeObserver.
-	vi.stubGlobal(
-		'ResizeObserver',
-		class {
-			observe() {}
-			unobserve() {}
-			disconnect() {}
-		}
-	);
 });
 afterEach(() => {
 	resetPage();
@@ -65,14 +59,14 @@ const isk = (el: Element) => el.querySelector('[data-isk]')!;
 describe('KpiCards', () => {
 	it('colors profits by sign and shows the change against the previous period', () => {
 		const { container } = render(KpiCards, { kpis: kpis(), period: '30' });
-		expect(isk(card(container, 'realized')).className).toContain('text-green');
+		expect(isk(card(container, 'realized')).className).toContain('text-gain');
 		const change = card(container, 'realized').querySelector('[data-change]')!;
 		expect(change.getAttribute('data-change')).toBe('-500000');
-		expect(change.querySelector('span')!.className).toContain('text-red');
+		expect(change.querySelector('span')!.className).toContain('text-loss');
 		expect(change.textContent).toContain('-500.00K');
 		const gain = card(container, 'unsold').querySelector('[data-gain]')!;
 		expect(gain.getAttribute('data-gain')).toBe('loss');
-		expect(gain.className).toContain('text-red');
+		expect(gain.className).toContain('text-loss');
 		const held = render(KpiCards, {
 			kpis: kpis({
 				unsold: { quantity: 10, value: 1_500_000, cost: 1_200_000, gain: 300_000, unvaluedTypes: 0 }
@@ -87,8 +81,8 @@ describe('KpiCards', () => {
 			kpis: kpis({ realized: -10, realizedPrevious: null, expected: 0 }),
 			period: 'all'
 		});
-		expect(isk(card(loss.container, 'realized')).className).toContain('text-red');
-		expect(isk(card(loss.container, 'expected')).className).toContain('text-gray');
+		expect(isk(card(loss.container, 'realized')).className).toContain('text-loss');
+		expect(isk(card(loss.container, 'expected')).className).toContain('text-muted');
 		expect(card(loss.container, 'realized').querySelector('[data-change]')).toBeNull();
 	});
 
@@ -209,28 +203,78 @@ const charts = (over: Partial<Charts> = {}): Charts => ({
 	...over
 });
 
-describe('OverviewCharts', () => {
-	it('renders the four charts client-side with their series', async () => {
-		const { container } = render(OverviewCharts, { charts: charts(), loadChart });
+/** Every chart of the overview: profit over time (in the hero card), income and costs, profit by reaction. */
+function renderCharts(over: Partial<Charts> = {}) {
+	const props = { charts: charts(over), loadChart };
+	render(ProfitTimeline, props);
+	render(OverviewCharts, props);
+	render(ReactionsChart, props);
+	return document.body;
+}
+
+describe('overview charts', () => {
+	it('renders the charts client-side with their series', async () => {
+		const container = renderCharts();
 		await waitFor(() => expect(container.querySelectorAll('[data-chart-stub]')).toHaveLength(4));
 		const stub = (key: string) => container.querySelector(`[data-chart="${key}"] [data-chart-stub]`)!;
 		const all = (key: string) => JSON.parse(stub(key).getAttribute('data-series-all')!);
 
 		expect(all('profit').map((s: { data: number[] }) => s.data)).toEqual([
-			[100, -40],
-			[100, 60]
+			[100, null],
+			[null, -40]
 		]);
+		// The running total has a scale of its own.
+		expect(all('total').map((s: { data: number[] }) => s.data)).toEqual([[100, 60]]);
 		expect(JSON.parse(stub('profit').getAttribute('data-categories')!)).toEqual(['2026-10-05', '2026-10-06']);
+		// What was paid goes below the zero line.
 		expect(all('money').map((s: { data: number[] }) => s.data)).toEqual([
 			[300, 0],
-			[50, 0],
-			[20, 0]
+			[-50, 0],
+			[-20, 0]
 		]);
 		expect(all('reactions').map((s: { data: number[] }) => s.data)).toEqual([[60], [30]]);
-		expect(all('inputs')).toEqual([750, 250]);
-		expect(JSON.parse(stub('inputs').getAttribute('data-labels')!)).toHaveLength(2);
-		expect(container.querySelector('[data-slice="market"]')!.textContent).toContain('25%');
 		expect(container.querySelector('[data-empty]')).toBeNull();
+	});
+
+	it('profit by reaction: losses are their own series, only when there are some', async () => {
+		const reaction = (realized: number, unrealized: number) => ({
+			blueprintTypeId: 1,
+			name: 'A',
+			realized,
+			unrealized
+		});
+		const { container } = render(ReactionsChart, {
+			charts: charts({ reactions: [reaction(60, -30), reaction(-5, 0)] }),
+			loadChart
+		});
+		await waitFor(() => expect(container.querySelector('[data-chart-stub]')).not.toBeNull());
+		const series = JSON.parse(container.querySelector('[data-chart-stub]')!.getAttribute('data-series-all')!);
+		expect(
+			series.map((s: { name: string; data: (number | null)[] }) => [s.name.split(' (')[0], s.data])
+		).toEqual([
+			['Realized', [60, null]],
+			['Not yet realized', [null, null]],
+			['Realized loss', [null, -5]],
+			['Loss not yet realized', [-30, null]]
+		]);
+	});
+
+	it('lists where input costs come from with cost and share, without a chart library', () => {
+		const container = renderCharts();
+		const slices = [...container.querySelectorAll('[data-chart="inputs"] [data-slice]')];
+		expect(slices.map((s) => s.getAttribute('data-slice'))).toEqual(['transaction', 'market']);
+		expect(slices[0].textContent).toMatch(/750\s+75%/);
+		expect(slices[1].textContent).toMatch(/250\s+25%/);
+	});
+
+	it('repeats the values over time in a table, costs as positive amounts', () => {
+		const container = renderCharts();
+		const cells = (label: string) =>
+			[...container.querySelectorAll(`[data-bucket="${label}"] :is(th, td)`)].map((td) =>
+				td.textContent?.trim()
+			);
+		expect(cells('2026-10-05')).toEqual(['5 Oct 2026', '100', '100', '300', '50', '20']);
+		expect(cells('2026-10-06')).toEqual(['6 Oct 2026', '-40', '60', '0', '0', '0']);
 	});
 
 	it('shows an empty state per chart without data', () => {
@@ -242,10 +286,7 @@ describe('OverviewCharts', () => {
 			purchases: 0,
 			jobCosts: 0
 		}));
-		const { container } = render(OverviewCharts, {
-			charts: charts({ timeline: quiet, reactions: [], inputSources: [] }),
-			loadChart
-		});
+		const container = renderCharts({ timeline: quiet, reactions: [], inputSources: [] });
 		expect(
 			[...container.querySelectorAll('[data-chart]')].filter((c) => c.querySelector('[data-empty]')).length
 		).toBe(4);
@@ -256,7 +297,7 @@ describe('OverviewCharts', () => {
 		const html = document.documentElement;
 		html.classList.add('dark');
 		try {
-			const { container } = render(OverviewCharts, { charts: charts(), loadChart });
+			const container = renderCharts();
 			await waitFor(() => expect(container.querySelectorAll('[data-chart-stub]')).toHaveLength(4));
 			const themes = () =>
 				[...container.querySelectorAll('[data-chart-stub]')].map((s) => s.getAttribute('data-theme'));
@@ -308,6 +349,19 @@ describe('overview tables', () => {
 		expect(row('transaction:3').querySelector('[data-untracked]')!.textContent).toContain('5 of 10');
 	});
 
+	it('sales show their date and a coloured label for what was made and what was resold', () => {
+		const rows = (['made', 'bought', 'mixed', null] as const).map((origin, i) =>
+			sale({ ref: `transaction:${i}`, origin })
+		);
+		const { container } = render(SalesTable, { data: paginate(rows, 1), now: NOW });
+		const cells = [...container.querySelectorAll('[data-sale] > td:nth-child(2)')];
+		expect(cells.map((c) => c.textContent?.trim())).toEqual(['Made', 'Resold', 'Made and resold', '']);
+		expect(new Set(cells.slice(0, 3).map((c) => c.firstElementChild!.className)).size).toBe(3);
+		expect(container.querySelector('tbody th[scope="row"]')!.textContent).toContain(
+			formatUtc(NOW - 3_600_000)
+		);
+	});
+
 	it('sales and running jobs say what to do when empty', () => {
 		const empty = paginate([], 1);
 		expect(
@@ -318,7 +372,7 @@ describe('overview tables', () => {
 		).not.toBeNull();
 	});
 
-	it('reactions show their total cost (inputs and job costs) with the margin over it', () => {
+	it('reactions show their total cost (inputs and job costs) with the ROI over it', () => {
 		const row: ReactionTableRow = {
 			blueprintTypeId: 46182,
 			name: 'Titanium Chromide Reaction Formula',
@@ -328,13 +382,64 @@ describe('overview tables', () => {
 			realized: 500_000,
 			expected: 1_000_000,
 			unvalued: 0,
-			marginPct: 25,
-			profitPerSlotDay: 200_000
+			roiPct: 25,
+			profitPerSlotDay: 200_000,
+			passedOn: false
 		};
 		const { container } = render(ReactionsTable, { data: paginate([row], 1), period: '30' });
 		const tr = container.querySelector('[data-reaction="46182"]')!;
 		expect(tr.querySelector('[data-total-cost] [data-isk]')!.getAttribute('data-isk')).toBe('4000000');
 		expect([...tr.querySelectorAll('td')].map((td) => td.textContent?.trim())).toContain('25.0%');
+		expect(tr.querySelector('[data-passed-on]')).toBeNull();
+	});
+
+	it('a reaction whose whole output went into later jobs says so instead of a profit of 0', () => {
+		const row: ReactionTableRow = {
+			blueprintTypeId: 46182,
+			name: 'Titanium Chromide Reaction Formula',
+			jobs: 2,
+			runs: 60,
+			spent: 4_000_000,
+			realized: 0,
+			expected: 0,
+			unvalued: 0,
+			roiPct: 0,
+			profitPerSlotDay: 0,
+			passedOn: true
+		};
+		const { container } = render(ReactionsTable, { data: paginate([row], 1), period: '30' });
+		expect(container.querySelector('[data-passed-on]')?.textContent).toBe('used in your jobs');
+		expect(container.querySelector('[data-isk="0"]')).toBeNull();
+	});
+
+	it('reactions offer to copy the name of the item they make, not one the item does not have', () => {
+		const row = (name: string): ReactionTableRow => ({
+			blueprintTypeId: name.length,
+			name,
+			jobs: 1,
+			runs: 1,
+			spent: 1,
+			realized: 1,
+			expected: 1,
+			unvalued: 0,
+			roiPct: 100,
+			profitPerSlotDay: 1,
+			passedOn: false
+		});
+		const names = [
+			'Titanium Chromide Reaction Formula',
+			'Unrefined Isogen Formula',
+			// Makes the item "Pure Standard Drop Booster".
+			'Standard Drop Booster Reaction Formula'
+		];
+		const { container } = render(ReactionsTable, { data: paginate(names.map(row), 1), period: '30' });
+		const buttons = [...container.querySelectorAll('tbody button')];
+		expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+			'Copy Titanium Chromide',
+			'Copy Unrefined Isogen'
+		]);
+		// Beside the link, not in it.
+		expect(container.querySelector('a button')).toBeNull();
 	});
 
 	it('running jobs link to the job with a progress bar', () => {

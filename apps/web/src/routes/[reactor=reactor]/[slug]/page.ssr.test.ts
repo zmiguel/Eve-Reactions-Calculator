@@ -73,10 +73,23 @@ describe('detail page (server-rendered)', () => {
 		expect(multibuy.split('\n')).toHaveLength(data.result.inputs.length);
 	});
 
+	it('shows what is left of the intermediates only when something is; one table alone needs no title', async () => {
+		const chain = (await ssr('/composite/titanium-carbide?view=chain')).body;
+		expect(chain).toContain('aria-label="Surplus intermediates (not counted as profit)"');
+		expect(chain).toMatch(/<h3[^>]*>\s*Outputs\s*</);
+		const single = (await ssr('/composite/titanium-carbide')).body;
+		expect(single).not.toContain('Surplus intermediates');
+		expect(single).toContain('aria-label="Outputs"');
+		expect(single).not.toMatch(/<h3[^>]*>\s*Outputs\s*</);
+	});
+
 	it('offers a Using unrefined tab on chains with an unrefined route and renders that view', async () => {
 		const chain = await ssr('/composite/titanium-carbide?view=chain');
 		expect(chain.body).toContain('href="/composite/titanium-carbide?view=unrefined"');
-		expect((await ssr('/composite/caesarium-cadmide')).body).not.toContain('Using unrefined');
+		// No chain to build: a switch with "Buy inputs" alone would do nothing.
+		const single = (await ssr('/composite/caesarium-cadmide')).body;
+		expect(single).not.toContain('Using unrefined');
+		expect(single).not.toContain('aria-label="Calculation view"');
 
 		const { data, body, head } = await ssr('/composite/fermionic-condensates?view=unrefined');
 		expect(body).toMatch(/aria-current="page"[^>]*>Using unrefined</);
@@ -151,6 +164,8 @@ describe('detail page (server-rendered)', () => {
 		expect(auto).toContain('name="slots" value="optimal"');
 		expect(auto.replace(/\s+/g, ' ')).toMatch(/<option value=""[^>]*selected[^>]*>Auto \(2 lines\)/);
 		expect(auto.match(/<option /g)).toHaveLength(11);
+		// Without JavaScript the button sends the choice.
+		expect(auto).toMatch(/<button type="submit"[^>]*>Set<\/button>/);
 
 		const { body, data } = await ssr('/composite/titanium-carbide?view=chain&slots=optimal&lines=3');
 		expect(form(body)).toMatch(/<option value="3"[^>]*selected/);

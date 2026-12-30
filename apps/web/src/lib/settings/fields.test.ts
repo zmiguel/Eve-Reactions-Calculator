@@ -1,6 +1,20 @@
 import { DEFAULT_SETTINGS, Settings } from '@reactions/engine';
 import { describe, expect, it } from 'vitest';
-import { describePath, profilePath, settingsChanges } from './fields';
+import { describePath, parseDecimal, profilePath, settingsChanges } from './fields';
+
+describe('parseDecimal', () => {
+	it.each([
+		['3.5', 3.5],
+		[' 3,5 ', 3.5],
+		['0,125', 0.125],
+		['1,000', 1000],
+		['1,250,000.5', 1_250_000.5],
+		['-1', -1],
+		['', NaN],
+		['1,00,0', NaN],
+		['abc', NaN]
+	])('reads %j as %d', (text, value) => expect(parseDecimal(text)).toBe(value));
+});
 
 describe('profilePath', () => {
 	it('maps profiles to their field-name prefix', () => {

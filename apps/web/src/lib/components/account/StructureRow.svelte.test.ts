@@ -23,10 +23,7 @@ const base: StructureLink = {
 };
 
 function renderRow(link: Partial<StructureLink> = {}) {
-	const table = document.createElement('table');
-	const tbody = table.appendChild(document.createElement('tbody'));
-	document.body.appendChild(table);
-	return render(StructureRow, { target: tbody, props: { link: { ...base, ...link }, now: NOW } });
+	return render(StructureRow, { props: { link: { ...base, ...link }, now: NOW } });
 }
 
 const badge = (container: HTMLElement) => container.querySelector('[data-badge]')?.textContent;
@@ -106,7 +103,7 @@ describe('StructureRow', () => {
 	it('disables the switch and Remove while a request is in flight', async () => {
 		const { container } = renderRow();
 		const toggle = screen.getByRole('switch') as HTMLButtonElement;
-		const remove = screen.getByRole('button', { name: 'Remove' }) as HTMLButtonElement;
+		const remove = screen.getByRole('button', { name: 'Yes, remove', hidden: true }) as HTMLButtonElement;
 		expect(toggle.disabled).toBe(false);
 		await fireEvent.submit(container.querySelector('form[action="?/share"]')!);
 		expect(toggle.disabled).toBe(true);

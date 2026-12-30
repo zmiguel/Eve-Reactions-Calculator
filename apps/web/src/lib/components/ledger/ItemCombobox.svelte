@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import type { ManualItemChoice } from '#lib/ledger/types.js';
 
 	interface Props {
@@ -9,11 +9,13 @@
 		/** Picked type (`typeId` field, hidden); empty while the text does not name a picked item. */
 		typeId?: string;
 		label?: string;
+		/** Why the item was rejected: marks the field and stands under it. */
+		error?: string;
 		/** Suggestions shown at most. */
 		limit?: number;
 	}
 
-	let { choices, text = '', typeId = '', label = 'Item', limit = 12 }: Props = $props();
+	let { choices, text = '', typeId = '', label = 'Item', error, limit = 12 }: Props = $props();
 
 	const id = $props.id();
 	const listId = `${id}-list`;
@@ -58,14 +60,21 @@
 		active = -1;
 	}
 
+	/** The list is lower than its options: it scrolls along with the arrow keys. */
+	async function mark(option: number) {
+		active = option;
+		await tick();
+		document.getElementById(`${listId}-${active}`)?.scrollIntoView({ block: 'nearest' });
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		if (!open || results.length === 0) return;
 		if (event.key === 'ArrowDown') {
 			event.preventDefault();
-			active = (active + 1) % results.length;
+			void mark((active + 1) % results.length);
 		} else if (event.key === 'ArrowUp') {
 			event.preventDefault();
-			active = (active - 1 + results.length) % results.length;
+			void mark((active - 1 + results.length) % results.length);
 		} else if (event.key === 'Enter' && active >= 0) {
 			// Picking a suggestion must not submit the form.
 			event.preventDefault();
@@ -78,7 +87,7 @@
 </script>
 
 <div class="relative" data-item-combobox>
-	<label for={id} class="mb-1 block text-xs text-gray-600 dark:text-gray-400">{label}</label>
+	<label for={id} class="label mb-1 block">{label}</label>
 	<input type="hidden" name="typeId" value={picked} />
 	<input
 		{id}
@@ -93,8 +102,9 @@
 		aria-expanded={open && results.length > 0}
 		aria-controls={listId}
 		aria-activedescendant={open && active >= 0 && results.length > 0 ? `${listId}-${active}` : undefined}
+		aria-invalid={error ? true : undefined}
 		aria-describedby={`${id}-hint`}
-		class="block w-full rounded-md border border-gray-300 bg-gray-50 px-2 py-1.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
+		class="field"
 		bind:value
 		{oninput}
 		{onkeydown}
@@ -105,7 +115,7 @@
 			id={listId}
 			role="listbox"
 			aria-label="Matching items"
-			class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-gray-200 bg-white py-1 text-sm dark:border-gray-600 dark:bg-gray-800"
+			class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-line-strong bg-surface p-1 text-sm"
 		>
 			{#each results as choice, i (choice.typeId)}
 				<li
@@ -113,25 +123,27 @@
 					role="option"
 					aria-selected={i === active}
 					class={[
-						'flex cursor-pointer items-baseline justify-between gap-2 px-3 py-1.5',
-						i === active
-							? 'bg-primary-100 text-primary-900 dark:bg-primary-900 dark:text-white'
-							: 'text-gray-800 dark:text-gray-200'
+						'flex cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-ink pointer-coarse:min-h-11',
+						i === active && 'bg-accent-soft outline-2 -outline-offset-2 outline-accent'
 					]}
 					onmousedown={(event) => {
 						event.preventDefault();
 						choose(choice);
 					}}
-					onmouseenter={() => (active = i)}
+					onmousemove={() => (active = i)}
 					data-choice={choice.typeId}
 				>
-					<span class="font-medium">{choice.name}</span>
-					<span class="text-xs text-gray-500 dark:text-gray-400">{GROUP_LABEL[choice.group]}</span>
+					<span class="font-medium" translate="no">{choice.name}</span>
+					<span class="text-xs text-muted">{GROUP_LABEL[choice.group]}</span>
 				</li>
 			{/each}
 		</ul>
 	{/if}
-	<p id={`${id}-hint`} class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-		The exact item name, as in game (any letter case).
+	<p
+		id={`${id}-hint`}
+		class={['mt-1 text-xs', error ? 'text-loss' : 'text-muted']}
+		data-field-error={error && 'item'}
+	>
+		{error ?? 'Type the name and pick it from the list.'}
 	</p>
 </div>

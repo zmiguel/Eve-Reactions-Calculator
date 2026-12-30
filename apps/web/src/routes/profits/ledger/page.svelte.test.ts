@@ -8,8 +8,9 @@ import type {
 	LedgerTradeRow
 } from '#lib/ledger/types.js';
 import { paginate } from '#lib/paging.js';
-import { gotoCalls, resetNavigation } from '../../../test/shims/app/navigation';
+import { beforeNavigateHooks, gotoCalls, resetNavigation } from '../../../test/shims/app/navigation';
 import { resetPage, setPage } from '../../../test/shims/app/state';
+import { lastLedger } from '#lib/components/ledger/last-ledger.js';
 import Page from './+page.svelte';
 
 const AT = Date.UTC(2026, 9, 12, 12);
@@ -118,6 +119,44 @@ describe('/profits/ledger page', () => {
 		expect(container.querySelector('[data-clear]')?.getAttribute('href')).toBe('/profits/ledger');
 	});
 
+	it('names the item of the filter also when it has no trade', () => {
+		const type = select(renderPage(data({ filters: { ...NO_FILTERS, typeId: 999 } })), 'type');
+		expect(type.selectedOptions[0].textContent).toBe('Item 999');
+	});
+
+	it('leaving for a sub-page remembers the ledger with its filters', () => {
+		renderPage();
+		const leave = (id: string) => beforeNavigateHooks.at(-1)!({ to: { route: { id } } });
+		leave('/profits/jobs');
+		expect(lastLedger.href).toBe('/profits/ledger');
+		leave('/profits/ledger/[typeId=integer]');
+		expect(lastLedger.href).toBe(new URL(URL_NOW).pathname + new URL(URL_NOW).search);
+		lastLedger.href = '/profits/ledger';
+	});
+
+	it('shows no filter in the menus once they are cleared, and applies none again', async () => {
+		const { container, rerender } = render(Page, {
+			props: { data: data(), form: null, params: {} } as never
+		});
+		const type = select(container, 'type');
+		await rerender({ data: data({ filters: NO_FILTERS }) } as never);
+		expect([type.value, select(container, 'period').value]).toEqual(['', '']);
+	});
+
+	it('says how many job inputs have no purchase price where nothing else needs a review, without other filters', () => {
+		const unreviewed = { ...SUMMARY, reviewCount: 0 };
+		const link = (pageData: ReturnType<typeof data>) => {
+			document.body.innerHTML = '';
+			return renderPage(pageData).querySelector('[data-missing-inputs]');
+		};
+		expect(link(data({ filters: NO_FILTERS, summary: unreviewed }))?.getAttribute('href')).toBe(
+			'/profits/ledger/reconcile'
+		);
+		expect(link(data({ filters: { ...NO_FILTERS, review: true }, summary: unreviewed }))).not.toBeNull();
+		expect(link(data({ summary: unreviewed }))).toBeNull();
+		expect(link(data({ filters: NO_FILTERS }))).toBeNull();
+	});
+
 	it('hides the connection choice with a single connection and the clear link without filters', () => {
 		const container = renderPage(
 			data({ filters: NO_FILTERS, connections: [{ sourceId: 7, name: 'Alpha', kind: 'character' }] })
@@ -161,8 +200,13 @@ describe('/profits/ledger page', () => {
 		const on = renderPage(data({ filters: { ...NO_FILTERS, review: true } }));
 		expect(on.querySelector('[data-review-link]')?.getAttribute('href')).toBe('/profits/ledger');
 		document.body.innerHTML = '';
-		const none = renderPage(data({ summary: { ...SUMMARY, reviewCount: 0 } }));
-		expect(none.querySelector('[data-review-link]')).toBeNull();
+		// Also with the filter on: the empty table has "Clear filters" then.
+		for (const review of [false, true]) {
+			const summary = { ...SUMMARY, reviewCount: 0 };
+			const none = renderPage(data({ summary, filters: { ...NO_FILTERS, review } }));
+			expect(none.querySelector('[data-review-link]')).toBeNull();
+			document.body.innerHTML = '';
+		}
 	});
 
 	it('pages the table through its JSON endpoint, with links that keep the filters', () => {
@@ -179,6 +223,8 @@ describe('/profits/ledger page', () => {
 	it('tells apart nothing tracked yet from nothing matching the filters', () => {
 		const filtered = renderPage(data({ rows: paginate([], 1) }));
 		expect(filtered.querySelector('[data-empty="filtered"] a')?.getAttribute('href')).toBe('/profits/ledger');
+		// The only "Clear filters".
+		expect(filtered.querySelector('[data-clear]')).toBeNull();
 		expect(filtered.querySelector('table')).toBeNull();
 		document.body.innerHTML = '';
 		const none = renderPage(data({ tracked: false, rows: paginate([], 1), filters: NO_FILTERS }));

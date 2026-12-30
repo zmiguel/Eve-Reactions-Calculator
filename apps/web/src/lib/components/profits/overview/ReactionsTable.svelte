@@ -1,10 +1,13 @@
 <script lang="ts">
+	import { productName, reactionName } from '#lib/components/jobs/name.js';
 	import Isk from '#lib/components/profits/Isk.svelte';
 	import PagedTable from '#lib/components/profits/PagedTable.svelte';
-	import { formatNumber, formatPct } from '#lib/format.js';
+	import { formatIsk, formatNumber, formatPct, toneClass } from '#lib/format.js';
+	import { PASSED_ON } from '#lib/jobs/passed-on.js';
 	import type { Paged } from '#lib/paging.js';
 	import type { ProfitPeriod, ReactionTableRow } from '#lib/profits/types.js';
 	import { blueprintIconUrl } from '#lib/site.js';
+	import NameCell from './NameCell.svelte';
 
 	let {
 		data,
@@ -13,67 +16,85 @@
 	}: { data: Paged<ReactionTableRow>; period: ProfitPeriod; defaultPeriod?: ProfitPeriod } = $props();
 
 	const UNSOLD = "Includes unsold output valued at today's market price with your settings.";
-	const cell = 'px-3 py-2 align-top';
-	const num = `${cell} text-right tabular-nums whitespace-nowrap`;
-	const link = 'font-medium text-primary-700 hover:underline dark:text-primary-400';
 </script>
 
 <PagedTable {data} param="reactions" endpoint="/profits/data/reactions" label="Reactions" noun="reactions">
 	{#snippet head()}
 		<tr>
-			<th class={cell}>Reaction</th>
-			<th class="{cell} text-right">Jobs</th>
-			<th class="{cell} text-right">Runs</th>
-			<th class="{cell} text-right" title="Input cost plus job cost of the jobs">Total cost</th>
-			<th class="{cell} text-right">Realized</th>
-			<th class="{cell} text-right">Expected</th>
-			<th class="{cell} text-right" title="Expected profit as a share of the total cost">Margin</th>
-			<th class="{cell} text-right" title="Expected profit divided by the slot-days the jobs used">
+			<th>Reaction</th>
+			<th class="num @max-[50rem]:hidden">Jobs</th>
+			<th class="num @max-[50rem]:hidden">Runs</th>
+			<th class="num @max-2xl:hidden" title="Input cost plus job cost of the jobs">Total cost</th>
+			<th class="num @max-lg:hidden">Realized</th>
+			<th class="num">Expected</th>
+			<th
+				class="num @max-2xl:hidden"
+				title="Return on investment: expected profit as a share of the total cost"
+			>
+				ROI
+			</th>
+			<th class="num @max-lg:hidden" title="Expected profit divided by the slot-days the jobs used">
 				Profit / slot / day
 			</th>
 		</tr>
 	{/snippet}
 	{#snippet row(r: ReactionTableRow)}
-		<tr class="border-t border-gray-200 dark:border-gray-600" data-reaction={r.blueprintTypeId}>
-			<td class={cell}>
-				<a
+		<tr data-reaction={r.blueprintTypeId}>
+			<th scope="row" class="py-1!">
+				<NameCell
 					href="/profits/jobs?reaction={r.blueprintTypeId}{period === defaultPeriod
 						? ''
 						: `&period=${period}`}"
-					class="inline-flex items-center gap-2 {link}"
+					icon={blueprintIconUrl(r.blueprintTypeId)}
+					name={reactionName(r.name)}
+					copy={productName(r.name)}
 				>
-					<img
-						src={blueprintIconUrl(r.blueprintTypeId)}
-						alt=""
-						width="24"
-						height="24"
-						loading="lazy"
-						class="h-6 w-6 shrink-0 rounded"
-					/>
-					<span>{r.name}</span>
-				</a>
-			</td>
-			<td class={num}>{formatNumber(r.jobs)}</td>
-			<td class={num}>{formatNumber(r.runs)}</td>
-			<td class={num} data-total-cost><Isk value={r.spent} /></td>
-			<td class={num}><Isk value={r.realized} profit /></td>
-			<td class={num}>
-				<Isk value={r.expected} profit estimated={r.expected !== r.realized ? UNSOLD : null} />
-				{#if r.unvalued > 0}
-					<span class="block text-xs text-amber-700 dark:text-amber-400">
-						{formatNumber(r.unvalued)} not valued
+					<span class="@[50rem]:hidden">
+						{formatNumber(r.jobs)}
+						{r.jobs === 1 ? 'job' : 'jobs'}, {formatNumber(r.runs)}
+						{r.runs === 1 ? 'run' : 'runs'}{#if r.roiPct !== null && !r.passedOn}<span class="@2xl:hidden">
+								, {formatPct(r.roiPct)} ROI
+							</span>{/if}
 					</span>
+					{#if r.profitPerSlotDay !== null && !r.passedOn}
+						<span class="block @lg:hidden">{formatIsk(r.profitPerSlotDay)} per slot and day</span>
+					{/if}
+				</NameCell>
+			</th>
+			<td class="num @max-[50rem]:hidden">{formatNumber(r.jobs)}</td>
+			<td class="num @max-[50rem]:hidden">{formatNumber(r.runs)}</td>
+			<td class="num @max-2xl:hidden" data-total-cost><Isk value={r.spent} /></td>
+			<td class="num @max-lg:hidden">
+				<Isk value={r.passedOn ? null : r.realized} profit missing={PASSED_ON} />
+			</td>
+			<td class="num">
+				{#if r.passedOn}
+					<span class="cursor-help text-xs text-muted" title={PASSED_ON} data-passed-on>
+						used in your jobs
+					</span>
+				{:else}
+					<Isk value={r.expected} profit estimated={r.expected !== r.realized ? UNSOLD : null} />
+					<span class="block text-xs text-muted @lg:hidden">realized <Isk value={r.realized} profit /></span>
+				{/if}
+				{#if r.unvalued > 0}
+					<span class="block text-xs text-warn">{formatNumber(r.unvalued)} not valued</span>
 				{/if}
 			</td>
-			<td class={num}>{formatPct(r.marginPct)}</td>
-			<td class={num}>
-				<Isk value={r.profitPerSlotDay} profit missing="No finished job of this reaction." />
+			<td class={['num @max-2xl:hidden', toneClass(r.roiPct) || 'text-muted']} translate="no">
+				{#if r.passedOn}<Isk value={null} missing={PASSED_ON} />{:else}{formatPct(r.roiPct)}{/if}
+			</td>
+			<td class="num @max-lg:hidden">
+				<Isk
+					value={r.passedOn ? null : r.profitPerSlotDay}
+					profit
+					missing={r.passedOn ? PASSED_ON : 'No finished job of this reaction.'}
+				/>
 			</td>
 		</tr>
 	{/snippet}
 	{#snippet empty()}
-		<p class="text-sm text-gray-500 dark:text-gray-400" data-empty>
-			No job ended in this period. Pick a longer period above, or see what is running below.
+		<p class="card p-5 text-sm text-muted" data-empty>
+			No job ended in this period. Pick a longer period at the top, or see what is running above.
 		</p>
 	{/snippet}
 </PagedTable>

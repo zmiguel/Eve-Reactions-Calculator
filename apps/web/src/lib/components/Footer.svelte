@@ -31,14 +31,14 @@
 	];
 </script>
 
-<footer class="container mx-auto mt-6 border-t border-gray-200 py-3 dark:border-gray-700">
+<footer class="page mt-16 border-t border-line py-6">
 	<div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-6">
 		<div class="space-y-1">
-			<ul class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
+			<ul class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted">
 				{#each links as link (link.href)}
 					<li>
 						<a
-							class="hover:text-gray-900 hover:underline dark:hover:text-white"
+							class="inline-flex items-center hover:text-ink hover:underline pointer-coarse:min-h-11"
 							href={link.href}
 							target={link.external ? '_blank' : undefined}
 							rel={link.external ? 'noopener' : undefined}
@@ -48,28 +48,18 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="text-xs text-gray-600 dark:text-gray-400">
+			<p class="text-xs text-muted">
 				Support the site: use code
-				<strong class="font-bold text-red-600 uppercase italic dark:text-red-400">oxed</strong> on the
-				<a
-					class="font-medium text-primary-700 hover:underline dark:text-primary-400"
-					href="https://store.eveonline.com/"
-					target="_blank"
-					rel="noopener"
-				>
+				<strong class="font-bold text-loss uppercase italic">oxed</strong> on the
+				<a class="link" href="https://store.eveonline.com/" target="_blank" rel="noopener">
 					EVE Online Store
 				</a>
 			</p>
-			<p class="text-xs text-gray-600 dark:text-gray-400" data-testid="other-tools">
+			<p class="text-xs text-muted" data-testid="other-tools">
 				More EVE tools:
 				{#each services as service, i (service.href)}
 					{#if i > 0}<span aria-hidden="true" class="mx-1">·</span>{/if}
-					<a
-						class="font-medium text-primary-700 hover:underline dark:text-primary-400"
-						href={service.href}
-						target="_blank"
-						rel="noopener"
-					>
+					<a class="link" href={service.href} target="_blank" rel="noopener">
 						{service.name}
 					</a>
 					<span>({service.blurb})</span>
@@ -101,7 +91,7 @@
 			/>
 		</a>
 	</div>
-	<p class="mt-2 text-[11px] leading-snug text-gray-600 dark:text-gray-400">
+	<p class="mt-2 text-[11px] leading-snug text-muted">
 		<span>
 			EVE Online® and Fenris Creations™ and all related logos and other elements are trademarks of Fenris
 			Creations.

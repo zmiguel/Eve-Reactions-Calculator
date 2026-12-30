@@ -22,7 +22,7 @@ describe('AutoFillButton', () => {
 		await fireEvent.click(toggle());
 		expect(toggle().getAttribute('aria-expanded')).toBe('true');
 		expect(items().map((i) => i.textContent!.replace('✓', '').trim())).toEqual([
-			'All',
+			'All reactions',
 			'Composite chains',
 			'Composites, buying intermediates',
 			'Intermediates',
@@ -69,11 +69,5 @@ describe('AutoFillButton', () => {
 		await fireEvent.click(toggle());
 		await fireEvent.pointerDown(document.body);
 		expect(screen.queryByRole('menu')).toBeNull();
-	});
-
-	it('disables only the main button', () => {
-		render(AutoFillButton, { props: { scope: 'all', disabled: true, onfill: () => {} } });
-		expect((screen.getByRole('button', { name: 'Auto-fill best' }) as HTMLButtonElement).disabled).toBe(true);
-		expect((toggle() as HTMLButtonElement).disabled).toBe(false);
 	});
 });

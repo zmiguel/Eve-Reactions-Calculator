@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { toneClass } from '#lib/format.js';
 	import { typeIconUrl } from '#lib/site.js';
 	import type { RankedListItem } from './types';
 
@@ -11,50 +12,46 @@
 	let { title, items, empty }: Props = $props();
 </script>
 
-<div class="rounded-lg bg-white p-4 text-sm dark:bg-gray-700">
-	<h3
-		class="mb-2 border-b-2 border-gray-200 pb-2 text-sm font-semibold tracking-wide text-gray-800 uppercase dark:border-gray-600 dark:text-gray-200"
-	>
-		{title}
-	</h3>
+<div class="card @container overflow-hidden">
+	<!-- As high as the head of a board: from `3xl` they stand in one row. -->
+	<h3 class="title-3 flex min-h-14 items-center px-4">{title}</h3>
 	{#if items.length === 0}
-		<p class="py-2 text-gray-500 dark:text-gray-300">{empty}</p>
+		<p class="px-4 pb-4 text-sm text-muted">{empty}</p>
 	{:else}
-		<ol class="divide-y divide-gray-200 dark:divide-gray-600">
-			{#each items as item, index (item.key)}
-				<li class="flex items-center gap-3 py-1.5">
-					<span class="w-5 text-right text-xs text-gray-500 tabular-nums dark:text-gray-300">
-						{index + 1}
-					</span>
+		<!-- The columns of the rows below. -->
+		<p
+			class="flex gap-3 border-y border-line px-4 py-2 text-xs whitespace-nowrap text-muted"
+			aria-hidden="true"
+		>
+			<span class="w-8">Input<span class="@lg:hidden">, 5-day average</span></span>
+			<span class="flex flex-1 gap-3 *:flex-1">
+				<span></span><span class="hidden @lg:block">5-day average</span>
+			</span>
+			<span class="min-w-16 text-end">vs 30 days</span>
+		</p>
+		<ol class="divide-y divide-line text-sm">
+			{#each items as item (item.key)}
+				<li class="flex items-center gap-3 px-4 py-2 @lg:py-1">
 					<img
 						src={typeIconUrl(item.productTypeId)}
 						width="32"
 						height="32"
 						loading="lazy"
-						alt={`${item.name} icon`}
+						alt=""
 						class="h-8 w-8 rounded"
 					/>
-					<span class="min-w-0 flex-1">
-						{#if item.href}
-							<a
-								href={item.href}
-								class="block truncate font-medium text-gray-900 hover:text-primary-700 hover:underline dark:text-white dark:hover:text-primary-300"
-							>
-								{item.name}
-							</a>
-						{:else}
-							<span class="block truncate font-medium text-gray-900 dark:text-white">{item.name}</span>
-						{/if}
+					<span class="min-w-0 flex-1 @lg:flex @lg:items-baseline @lg:gap-3 @lg:*:flex-1">
+						<span class="block font-medium text-ink" translate="no">{item.name}</span>
 						{#if item.detail}
-							<span class="block truncate text-xs text-gray-500 dark:text-gray-300">{item.detail}</span>
+							<span class="block text-xs text-muted">{item.detail}</span>
 						{/if}
 					</span>
 					<span
 						title={item.valueTitle}
+						translate="no"
 						class={[
-							'font-semibold whitespace-nowrap tabular-nums',
-							item.sign && item.sign > 0 && 'text-green-600 dark:text-green-400',
-							item.sign && item.sign < 0 && 'text-red-600 dark:text-red-300'
+							'text-end font-semibold whitespace-nowrap tabular-nums @lg:min-w-16',
+							toneClass(item.sign)
 						]}
 					>
 						{item.value}

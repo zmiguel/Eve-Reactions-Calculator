@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Seo from '#lib/seo/Seo.svelte';
 	import { SITE_URL } from '#lib/site.js';
 	import { OPENAPI_URL, mountScalar } from '#lib/scalar.js';
@@ -66,11 +67,6 @@
 			cleanup?.();
 		};
 	});
-
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const h2 = 'mb-2 text-lg font-semibold text-gray-800 dark:text-gray-200';
-	const code =
-		'rounded bg-gray-100 px-1 font-mono text-xs text-primary-700 dark:bg-gray-800 dark:text-primary-400';
 </script>
 
 <Seo
@@ -79,92 +75,118 @@
 	path="/api"
 />
 
-<article class="space-y-4 [&_a]:text-primary-700 [&_a]:hover:underline dark:[&_a]:text-primary-400">
-	<div
-		class="flex flex-wrap items-end justify-between gap-2 border-b-2 border-gray-300 pb-2 dark:border-gray-600"
-	>
-		<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">API v2</h1>
-		<p class="text-xs text-gray-600 sm:text-sm dark:text-gray-400">
-			Base URL <code class={code}>{SITE_URL}</code> · OpenAPI 3.1:
-			<a href={OPENAPI_URL}>{OPENAPI_URL}</a>
-		</p>
-	</div>
+{#snippet mono(text: string)}
+	<code class="font-mono text-[0.8125rem] break-words text-accent">{text}</code>
+{/snippet}
 
-	<div class="grid gap-4 lg:grid-cols-5">
-		<section class="{card} lg:col-span-2">
-			<h2 class={h2}>Overview</h2>
-			<ul class="list-disc space-y-1.5 pl-4">
-				<li>
-					Anonymous and free: no key, no login. JSON by default; tabular endpoints also answer CSV with
-					<code class={code}>format=csv</code>.
-				</li>
-				<li>
-					Rate limit <strong>120 requests per minute per IP</strong> (429
-					<code class={code}>RATE_LIMITED</code>,
-					<code class={code}>Retry-After: 60</code>).
-				</li>
-				<li>
-					Only <strong>public market hubs</strong> (<a href="/api/v2/hubs">/api/v2/hubs</a>); private
-					structure markets answer like unknown hubs (404).
-				</li>
-				<li>CORS is open (<code class={code}>Access-Control-Allow-Origin: *</code>).</li>
-				<li>API v1 was removed: every <code class={code}>/api/v1/…</code> URL answers 410.</li>
-			</ul>
-		</section>
+<PageHeader
+	title="API v2"
+	intro="Reaction profits, recipes, prices and cost indices as JSON or CSV. Free and anonymous: no key, no login."
+>
+	{#snippet aside()}
+		<dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm">
+			<dt class="label">Base URL</dt>
+			<dd>{@render mono(SITE_URL)}</dd>
+			<dt class="label">OpenAPI 3.1</dt>
+			<dd><a href={OPENAPI_URL} class="link font-mono text-[0.8125rem]">{OPENAPI_URL}</a></dd>
+		</dl>
+	{/snippet}
+</PageHeader>
 
-		<section class="{card} lg:col-span-3" id="google-sheets">
-			<h2 class={h2}>Google Sheets</h2>
-			<p class="mb-2">
-				Paste a formula into a cell: the CSV header lands in that row, one row per item below. Sheets caches
-				IMPORTDATA results for about an hour, and every sheet counts towards the 120 requests per minute.
-				Settings (system, structure, rigs, fees, hubs, shipping…) are URL parameters; see
-				<a href={PROFITS_ANCHOR}>GET /api/v2/profits</a> below for the full list.
-			</p>
-			<ul class="space-y-2">
-				{#each SHEETS as s, i (s.formula)}
-					<li>
-						<div class="mb-0.5 text-xs text-gray-600 dark:text-gray-400">{s.label}</div>
-						<div class="flex items-start gap-2">
-							<code
-								bind:this={codes[i]}
-								class="min-w-0 flex-1 rounded bg-gray-100 px-2 py-1 font-mono text-xs break-all select-all dark:bg-gray-800"
-							>
-								{s.formula}
-							</code>
-							<button
-								type="button"
-								class="shrink-0 cursor-pointer rounded-md border border-gray-200 bg-white px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
-								aria-label="Copy formula: {s.label}"
-								onclick={() => copyFormula(i)}
-							>
-								{copy?.index === i && copy.ok ? 'Copied' : 'Copy'}
-							</button>
-						</div>
-					</li>
-				{/each}
-			</ul>
-			<p role="status" class="mt-1 h-4 text-xs text-gray-500 dark:text-gray-400">
-				{#if copy?.ok}
-					Formula copied to the clipboard
-				{:else if copy}
-					Clipboard unavailable: the formula is selected, press Ctrl+C
-				{/if}
-			</p>
-		</section>
-	</div>
-
-	<section aria-label="API reference">
-		{#if status !== 'ready'}
-			<p class="{card} text-gray-600 dark:text-gray-400">
-				{#if status === 'failed'}
-					The interactive reference could not be loaded. The full description is the
-					<a href={OPENAPI_URL}>OpenAPI document</a>.
-				{:else}
-					Loading the API reference…
-					<noscript>It needs JavaScript; the full description is the OpenAPI document linked above.</noscript>
-				{/if}
-			</p>
-		{/if}
-		<div bind:this={reference}></div>
+<div class="grid gap-x-4 gap-y-10 lg:grid-cols-5">
+	<section aria-labelledby="overview-title" class="lg:col-span-2">
+		<h2 id="overview-title" class="title-2">Overview</h2>
+		<p class="mt-1 text-sm text-muted">What every endpoint has in common.</p>
+		<dl
+			class="card mt-4 divide-y divide-line text-sm text-ink-2 *:grid *:grid-cols-[5.5rem_minmax(0,1fr)] *:gap-x-4 *:px-5 *:py-3"
+		>
+			<div>
+				<dt class="text-muted">Format</dt>
+				<dd>JSON by default; tabular endpoints also answer CSV with {@render mono('format=csv')}.</dd>
+			</div>
+			<div>
+				<dt class="text-muted">Rate limit</dt>
+				<dd>
+					<strong class="font-semibold text-ink">120 requests per minute per IP</strong>, then 429
+					{@render mono('RATE_LIMITED')} with {@render mono('Retry-After: 60')}.
+				</dd>
+			</div>
+			<div>
+				<dt class="text-muted">Markets</dt>
+				<dd>
+					Only <strong class="font-semibold text-ink">public market hubs</strong> (<a
+						href="/api/v2/hubs"
+						class="link"
+					>
+						/api/v2/hubs
+					</a>); private structure markets answer like unknown hubs (404).
+				</dd>
+			</div>
+			<div>
+				<dt class="text-muted">CORS</dt>
+				<dd>Open: {@render mono('Access-Control-Allow-Origin: *')}.</dd>
+			</div>
+			<div>
+				<dt class="text-muted">Version 1</dt>
+				<dd>API v1 was removed: every {@render mono('/api/v1/…')} URL answers 410.</dd>
+			</div>
+		</dl>
 	</section>
-</article>
+
+	<section aria-labelledby="sheets-title" class="lg:col-span-3" id="google-sheets">
+		<h2 id="sheets-title" class="title-2">Google Sheets</h2>
+		<p class="mt-1 text-sm text-muted">
+			Paste a formula into a cell: the CSV header lands in that row, one row per item below.
+		</p>
+		<div class="card mt-4 divide-y divide-line">
+			{#each SHEETS as s, i (s.formula)}
+				<div class="px-5 py-3">
+					<div class="flex items-center justify-between gap-4">
+						<p class="text-sm font-medium text-ink">{s.label}</p>
+						<button
+							type="button"
+							class="btn btn-sm"
+							aria-label="Copy formula: {s.label}"
+							onclick={() => copyFormula(i)}
+						>
+							{copy?.index === i && copy.ok ? 'Copied' : 'Copy'}
+						</button>
+					</div>
+					<code
+						bind:this={codes[i]}
+						class="mt-1 block font-mono text-xs leading-relaxed break-all text-muted select-all"
+					>
+						{s.formula}
+					</code>
+				</div>
+			{/each}
+		</div>
+		<p class="mt-3 max-w-prose text-sm text-muted">
+			Sheets caches IMPORTDATA results for about an hour, and every sheet counts towards the 120 requests per
+			minute. Settings (system, structure, rigs, fees, hubs, shipping…) are URL parameters; see
+			<a href={PROFITS_ANCHOR} class="link">GET /api/v2/profits</a> below for the full list.
+		</p>
+		<p role="status" class="mt-1 min-h-5 text-sm text-muted">
+			{#if copy?.ok}
+				Formula copied to the clipboard
+			{:else if copy}
+				Clipboard unavailable: the formula is selected, press Ctrl+C
+			{/if}
+		</p>
+	</section>
+</div>
+
+<section aria-label="API reference" class="mt-10 border-t border-line pt-6">
+	{#if status !== 'ready'}
+		<p class="text-sm text-muted">
+			{#if status === 'failed'}
+				The interactive reference could not be loaded. The full description is the
+				<a href={OPENAPI_URL} class="link">OpenAPI document</a>.
+			{:else}
+				Loading the API reference…
+				<noscript>It needs JavaScript; the full description is the OpenAPI document linked above.</noscript>
+			{/if}
+		</p>
+	{/if}
+	<div bind:this={reference}></div>
+</section>

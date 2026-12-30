@@ -8,7 +8,9 @@ const variant = (profitPerSlotDay: number | null, over: Partial<VariantSummary> 
 	profit: profitPerSlotDay === null ? null : profitPerSlotDay * 5,
 	marginPct: profitPerSlotDay === null ? null : profitPerSlotDay / 1e6,
 	inputCost: 1_000_000,
+	inputFees: 200_000,
 	outputValue: 2_000_000,
+	outputFees: 100_000,
 	jobCost: 50_000,
 	runs: 122,
 	missing: profitPerSlotDay === null ? ['Hydrocarbons'] : [],
@@ -42,7 +44,7 @@ const rows: RowSummary[] = [
 ];
 
 const names = () =>
-	screen.getAllByTestId('reaction-row').map((tr) => tr.querySelector('a span')?.textContent?.trim());
+	screen.getAllByTestId('reaction-row').map((tr) => tr.querySelector('[data-field="name"]')?.textContent);
 
 describe('ReactionTable', () => {
 	it('sorts by profit/slot/day descending by default with unpriced rows last', () => {
@@ -61,22 +63,28 @@ describe('ReactionTable', () => {
 		await fireEvent.click(header);
 		expect(names()).toEqual(['Delta', 'Alpha', 'Echo', 'Charlie', 'Bravo']);
 
-		await fireEvent.click(screen.getByRole('button', { name: /Input cost/ }));
+		await fireEvent.click(screen.getByRole('button', { name: /Inputs \+ fees/ }));
 		expect(names()).toEqual(['Alpha', 'Echo', 'Delta', 'Charlie', 'Bravo']);
 		await fireEvent.click(screen.getByRole('button', { name: /^Reaction/ }));
 		expect(names()).toEqual(['Alpha', 'Charlie', 'Delta', 'Echo', 'Bravo']);
 	});
 
-	it('badges the top three by profit/slot/day', () => {
+	it('opens with the remembered sorting, unless this view does not have that column', () => {
+		const { unmount } = render(ReactionTable, { rows, reactor: 'composite', sort: 'name-asc' });
+		expect(names()).toEqual(['Alpha', 'Charlie', 'Delta', 'Echo', 'Bravo']);
+		unmount();
+		render(ReactionTable, { rows, reactor: 'composite', sort: 'slots-asc' });
+		expect(names()).toEqual(['Delta', 'Alpha', 'Echo', 'Charlie', 'Bravo']);
+	});
+
+	it('badges the top three by profit/slot/day once the rows are in another order', async () => {
 		render(ReactionTable, { rows, reactor: 'composite' });
-		const trs = screen.getAllByTestId('reaction-row');
-		expect(trs.map((tr) => tr.textContent?.match(/#\d/)?.[0] ?? null)).toEqual([
-			'#1',
-			'#2',
-			'#3',
-			null,
-			null
-		]);
+		const badges = () =>
+			screen.getAllByTestId('reaction-row').map((tr) => tr.textContent?.match(/#\d/)?.[0] ?? null);
+		expect(badges()).toEqual([null, null, null, null, null]);
+		await fireEvent.click(screen.getByRole('button', { name: /^Reaction/ }));
+		// Alpha, Charlie, Delta, Echo, Bravo.
+		expect(badges()).toEqual(['#2', null, '#1', '#3', null]);
 		expect(screen.getByLabelText('Rank 1').closest('tr')?.textContent).toContain('Delta');
 	});
 
@@ -87,18 +95,41 @@ describe('ReactionTable', () => {
 		expect(last.textContent).toContain('Missing prices: Hydrocarbons');
 	});
 
+	it('the bar adds the fees of the purchases to the fees of the sale, not to the inputs', () => {
+		const { container } = render(ReactionTable, {
+			rows: [row(1, 'Alpha', variant(1_000_000))],
+			reactor: 'composite'
+		});
+		// Of 2.1M: 0.8M inputs, 0.05M job cost, 0.2M + 0.1M fees.
+		const widths = [...container.querySelectorAll<HTMLElement>('[data-balance] > span')].map(
+			(s) => s.style.width
+		);
+		expect(widths.slice(0, 3)).toEqual(['38.1%', '2.38%', '14.29%']);
+	});
+
+	it('does not repeat the name of a reaction that itself has no price', () => {
+		render(ReactionTable, {
+			rows: [row(2, 'Bravo', variant(null, { missing: ['Bravo'] }))],
+			reactor: 'hybrid'
+		});
+		expect(screen.getByRole('rowheader').textContent!.replace(/\s+/g, ' ').trim()).toBe(
+			'Bravo No market price'
+		);
+	});
+
 	it('formats money with full-value titles, colours signs and renders lazy icons', () => {
 		render(ReactionTable, { rows, reactor: 'composite' });
 		const delta = screen.getAllByTestId('reaction-row')[0];
 		const profit = screen.getByTitle('7,250,000.00 ISK');
 		expect(profit.textContent).toBe('7.25M');
-		expect(profit.className).toContain('text-green-600');
-		expect(screen.getByTitle('-1,500,000.00 ISK').className).toContain('text-red-600');
+		expect(profit.className).toContain('text-gain');
+		expect(screen.getByTitle('-1,500,000.00 ISK').className).toContain('text-loss');
 		const img = delta.querySelector('img')!;
 		expect(img.getAttribute('src')).toBe('https://images.evetech.net/types/1004/icon?size=32');
 		expect(img.getAttribute('loading')).toBe('lazy');
 		expect(img.getAttribute('width')).toBe('32');
-		expect(img.getAttribute('alt')).toBe('Delta icon');
+		// Decoration: the name is next to it.
+		expect(img.getAttribute('alt')).toBe('');
 		expect(delta.querySelector('a')?.getAttribute('href')).toBe('/composite/delta');
 	});
 
@@ -187,5 +218,25 @@ describe('ReactionTable', () => {
 			'/composite/delta?view=chain',
 			'/composite/echo'
 		]);
+		// A row with the numbers of another view says which.
+		const text = (i: number) => screen.getAllByRole('rowheader')[i].textContent;
+		expect(text(0)).not.toContain('Full chain');
+		expect(text(1)).toContain('Full chain');
+		expect(text(2)).toContain('Buy inputs');
+	});
+
+	it('folds reactions without a price away until asked for, and finds them by name', async () => {
+		const { rerender } = render(ReactionTable, { rows, reactor: 'composite' });
+		const shown = () =>
+			screen
+				.getAllByTestId('reaction-row')
+				.filter((tr) => !tr.hidden && !tr.classList.contains('hidden'))
+				.map((tr) => tr.querySelector('[data-field="name"]')!.textContent);
+		expect(shown()).not.toContain('Bravo');
+		await fireEvent.click(screen.getByRole('button', { name: 'Show 1 reaction without a market price' }));
+		expect(shown()).toContain('Bravo');
+		await fireEvent.click(screen.getByRole('button', { name: 'Hide 1 reaction without a market price' }));
+		await rerender({ filter: ' br' });
+		expect(shown()).toEqual(['Bravo']);
 	});
 });

@@ -92,11 +92,12 @@ describe('parseDetailQuery', () => {
 		expect(q('view=chain&slots=optimal', 'titanium-carbide').slots).toBe('optimal');
 		expect(q('view=chain&slots=single', 'titanium-carbide').slots).toBe('single');
 		expect(q('view=chain&slots=parallel', 'titanium-carbide').slots).toBeNull();
-		expect(q('slots=optimal', 'titanium-carbide').slots).toBeNull();
+		// Kept while the inputs are bought, for the way back to the chain; nothing to keep without a chain.
+		expect(q('slots=optimal&lines=3', 'titanium-carbide')).toMatchObject({ slots: 'optimal', lines: 3 });
+		expect(q('slots=optimal&lines=3', 'caesarium-cadmide')).toMatchObject({ slots: null, lines: null });
 		expect(q('view=chain&lines=3', 'titanium-carbide').lines).toBe(3);
 		for (const bad of ['0', '11', '2.5', 'abc', '', '-1'])
 			expect(q(`view=chain&lines=${bad}`, 'titanium-carbide').lines).toBeNull();
-		expect(q('lines=3', 'titanium-carbide').lines).toBeNull();
 		expect(q('view=chain&output=reprocessed', 'unrefined-hexite')).toMatchObject({
 			view: 'single',
 			outputMode: 'reprocessed'
@@ -239,7 +240,7 @@ describe('loadDetail', () => {
 		expect(single.result.runs).toBe(122);
 
 		const buyInputs = await detail(env, '/composite/titanium-carbide?slots=optimal', optimal);
-		expect(buyInputs.query.slots).toBeNull();
+		expect(buyInputs.result.view).toBe('single');
 		expect(buyInputs.result.allocation).toBeUndefined();
 	});
 

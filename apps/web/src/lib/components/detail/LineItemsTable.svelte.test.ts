@@ -27,6 +27,8 @@ describe('LineItemsTable', () => {
 		expect(text(container, '[data-total]')).toBe('17.86M');
 		expect(text(container, '[data-fees]')).toBe('267.93K');
 		expect(text(container, '[data-totals]')).toContain('1,190.80');
+		// Narrow tables hide these columns: their sums are under "Total".
+		expect(text(container, '[data-totals-note]')).toBe('1,190.80 m³ · 267.93K fees');
 	});
 
 	it('shows n/a for unpriced items and for the total', () => {
@@ -116,7 +118,7 @@ describe('LineItemsTable', () => {
 		const available = (id: number) => text(container, `tr[data-type-id="${id}"] [data-field="available"]`);
 		expect([available(16638), available(16641), available(4312)]).toEqual(['12,000', '80,000', 'n/a']);
 		expect(container.querySelector('tr[data-type-id="16638"] [data-field="available"]')!.className).toContain(
-			'text-amber-700'
+			'text-warn'
 		);
 		expect(text(container, 'tr[data-type-id="16638"] [data-sources]')).toBe(
 			'12,000 Seed Market · 4,268 Jita 4-4'

@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, Settings } from '@reactions/engine';
 import { describe, expect, it } from 'vitest';
 import type { AccountFacts } from '#lib/server/session.js';
-import { asEnv, fakeEnv } from '../test/fakes';
+import { FakeCookies, asEnv, fakeEnv } from '../test/fakes';
 import { NOW, insertSystems } from '../test/fixtures';
 import { load } from './+layout.server';
 
@@ -19,8 +19,9 @@ const account: AccountFacts = {
 const run = (
 	user: App.Locals['user'],
 	settings: Settings = DEFAULT_SETTINGS,
-	facts: AccountFacts | null = user ? account : null
-) => load({ locals: { user, account: facts, settings, env: asEnv(env) } } as never);
+	facts: AccountFacts | null = user ? account : null,
+	cookies = new FakeCookies()
+) => load({ cookies, locals: { user, account: facts, settings, env: asEnv(env) } } as never);
 
 const alphaBeta: App.Locals['user'] = {
 	userId: 'secret-user-id',
@@ -58,7 +59,8 @@ describe('root layout load', () => {
 					custom_settings: false
 				}
 			},
-			defaultTabs: { view: 'single', output: 'product', unrefined: false }
+			defaultTabs: { view: 'single', output: 'product', unrefined: false },
+			views: ''
 		});
 	});
 
@@ -134,7 +136,8 @@ describe('root layout load', () => {
 		expect(await run(null, Settings.parse({ defaultView: 'chain', defaultOutput: 'reprocessed' }))).toEqual({
 			user: null,
 			analytics: null,
-			defaultTabs: { view: 'chain', output: 'reprocessed', unrefined: false }
+			defaultTabs: { view: 'chain', output: 'reprocessed', unrefined: false },
+			views: ''
 		});
 		expect(
 			((await run(null, Settings.parse({ unrefinedInChains: 'best' }))) as { defaultTabs: unknown })
@@ -144,5 +147,10 @@ describe('root layout load', () => {
 			output: 'product',
 			unrefined: true
 		});
+	});
+
+	it('passes the cookie of the views picked last', async () => {
+		const cookies = new FakeCookies({ rc_views: 'composite:chain' });
+		expect(await run(null, DEFAULT_SETTINGS, null, cookies)).toMatchObject({ views: 'composite:chain' });
 	});
 });

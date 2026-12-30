@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, REACTORS, Settings, type ReactorProfile } from '@reactions/engine';
 import type { z } from 'zod';
-import { profilePath, type ProfileKey, type SystemSummary } from '#lib/settings/fields.js';
+import { parseDecimal, profilePath, type ProfileKey, type SystemSummary } from '#lib/settings/fields.js';
 import { getSystemByName, getSystemsByIds } from './systems.ts';
 
 /** Returned with `fail(400, …)`: field errors plus the submitted values so the form can redisplay them. */
@@ -37,8 +37,8 @@ function readFields(form: FormData, prefix: string, base: Record<string, unknown
 		}
 		const raw = form.get(name);
 		if (typeof raw !== 'string') out[key] = baseValue;
-		else if (key === 'costIndexOverridePct') out[key] = raw.trim() === '' ? null : Number(raw);
-		else if (typeof baseValue === 'number') out[key] = raw.trim() === '' ? NaN : Number(raw);
+		else if (key === 'costIndexOverridePct') out[key] = raw.trim() === '' ? null : parseDecimal(raw);
+		else if (typeof baseValue === 'number') out[key] = parseDecimal(raw);
 		else out[key] = raw;
 	}
 	return out;
@@ -47,9 +47,9 @@ function readFields(form: FormData, prefix: string, base: Record<string, unknown
 function issueMessage(issue: z.core.$ZodIssue): string {
 	switch (issue.code) {
 		case 'too_small':
-			return `Must be at least ${issue.minimum}`;
+			return `Must be at least ${issue.minimum.toLocaleString('en-US')}`;
 		case 'too_big':
-			return `Must be at most ${issue.maximum}`;
+			return `Must be at most ${issue.maximum.toLocaleString('en-US')}`;
 		case 'invalid_type':
 			return issue.expected === 'int' ? 'Enter a whole number' : 'Enter a number';
 		case 'invalid_value':

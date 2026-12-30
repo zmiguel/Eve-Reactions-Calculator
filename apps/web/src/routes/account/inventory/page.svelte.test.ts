@@ -77,7 +77,9 @@ describe('/account/inventory page', () => {
 		const [first, second] = [...container.querySelectorAll('article[data-source]')];
 		expect([first, second].map((a) => a?.getAttribute('aria-label'))).toEqual(['Alpha', 'Seed Corp']);
 
-		expect(first!.querySelector('[data-status]')?.textContent).toContain('Synced 2026-10-12 11:59 UTC');
+		const status = first!.querySelector('[data-status]')!;
+		expect(status.textContent).toContain('Synced 1 min ago');
+		expect(status.querySelector('time')?.getAttribute('title')).toBe('2026-10-12 11:59 UTC');
 		expect(first!.querySelector('form[action="?/select"]')?.getAttribute('data-places')).toBe('1');
 		expect(
 			[...first!.querySelectorAll<HTMLInputElement>('[data-place] input[type="checkbox"]')].map((i) => [
@@ -97,6 +99,68 @@ describe('/account/inventory page', () => {
 		expect(
 			container.querySelector('form[action="?/sync"], form[action="?/remove"], form[action="?/add"]')
 		).toBeNull();
+	});
+
+	it('leads with the total value once the ticked places hold something', () => {
+		const raw = {
+			typeId: 16634,
+			name: 'Atmospheric Gases',
+			quantity: 10,
+			unitValue: 5,
+			value: 50,
+			paid: null
+		};
+		const { container, unmount } = renderPage(
+			data({
+				summary: {
+					formulas: [{ blueprintTypeId: 46166, name: 'Formula', count: 2, places: [] }],
+					materials: { fuel: [], raw: [raw], intermediate: [], product: [] },
+					totalValue: 46_468_000,
+					showPaid: false,
+					empty: null
+				}
+			})
+		);
+		expect(container.querySelector('[data-total]')?.textContent).toBe('46.47M');
+		const facts = [...container.querySelectorAll('dl dt')].map((dt) => [
+			dt.textContent,
+			dt.nextElementSibling!.textContent
+		]);
+		expect(facts.slice(1)).toEqual([
+			['Places counted', '1 of 1'],
+			['Formulas', '2'],
+			['Different materials', '1']
+		]);
+		unmount();
+		expect(renderPage().container.querySelector('[data-total]')).toBeNull();
+	});
+
+	it('while a connection syncs, says that its places are left out and does not count them', () => {
+		const fuel = {
+			typeId: 4051,
+			name: 'Nitrogen Fuel Block',
+			quantity: 1,
+			unitValue: 5,
+			value: 5,
+			paid: null
+		};
+		const summary = {
+			...data().summary,
+			materials: { fuel: [fuel], raw: [], intermediate: [], product: [] },
+			empty: null
+		};
+		const syncing = { ...seedCorp, status: 'running' as const, places: alpha.places };
+		const counted = (container: HTMLElement) =>
+			container.querySelectorAll('dl')[1]!.querySelector('dd')!.textContent;
+
+		const { container, unmount } = renderPage(data({ sources: [alpha, syncing], summary }));
+		expect(container.querySelector('[data-left-out]')!.textContent).toMatch(/Seed Corp\s+is syncing/);
+		expect(counted(container)).toBe('1 of 2');
+		unmount();
+
+		const after = renderPage(data({ sources: [alpha, { ...syncing, status: 'ok' }], summary }));
+		expect(after.container.querySelector('[data-left-out]')).toBeNull();
+		expect(counted(after.container)).toBe('2 of 2');
 	});
 
 	it('a synced connection without places says so', () => {
@@ -119,8 +183,9 @@ describe('/account/inventory page', () => {
 	});
 
 	it('shows the notice of a save', () => {
-		renderPage(data(), { notice: { ok: true, text: 'Selection saved.' } });
-		expect(screen.getByRole('status').getAttribute('data-notice')).toBe('ok');
+		const { container } = renderPage(data(), { notice: { ok: true, text: 'Selection saved.' } });
+		const notice = container.querySelector('[data-notice]')!;
+		expect([notice.getAttribute('role'), notice.getAttribute('data-notice')]).toEqual(['status', 'ok']);
 	});
 
 	it('refreshes the page data every 10 s while refreshing, then stops', async () => {

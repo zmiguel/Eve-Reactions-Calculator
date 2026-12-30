@@ -91,7 +91,11 @@ export async function correctionAction(
 			...(action === 'correct' && { values: typedValues(form) })
 		} satisfies LedgerActionResult);
 	}
-	const notice = correctionNotice(action === 'correct' ? 'saved' : 'removed', outcome.rebuilt);
+	const notice = correctionNotice(
+		action === 'correct' ? 'saved' : 'removed',
+		outcome.rebuilt,
+		form.get('unitPrice')
+	);
 	return {
 		action,
 		ref,

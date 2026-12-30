@@ -1,5 +1,10 @@
 <script lang="ts">
+	import { beforeNavigate } from '$app/navigation';
+	import { page } from '$app/state';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { lastLedger } from '#lib/components/ledger/last-ledger.js';
 	import LedgerFilters from '#lib/components/ledger/LedgerFilters.svelte';
+	import { toFilters } from '#lib/ledger/forms.js';
 	import LedgerSummary from '#lib/components/ledger/LedgerSummary.svelte';
 	import LedgerTable from '#lib/components/ledger/LedgerTable.svelte';
 	import { formatRelative, formatUtc } from '#lib/format.js';
@@ -22,13 +27,20 @@
 		)
 	);
 	const pageError = $derived(result?.error && !formRefs.has(result.ref) ? result.error : null);
+	/** Without a filter (but `review`), no row to review leaves only job inputs among the missing prices. */
+	const missingInputs = $derived(
+		data.summary.reviewCount === 0 &&
+			Object.entries(data.filters).every(([name, f]) => !f || name === 'review')
+			? data.missingCount
+			: 0
+	);
 	const now = Date.now();
 
-	const card = 'rounded-lg bg-white p-4 text-sm dark:bg-gray-700';
-	const muted = 'text-gray-500 dark:text-gray-400';
-	const link = 'text-primary-700 hover:underline dark:text-primary-400';
-	const button =
-		'inline-flex items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600';
+	beforeNavigate(({ to }) => {
+		if (!to?.route.id?.startsWith('/profits/ledger/')) return;
+		const { pathname, search } = page.shallow?.url ?? page.url;
+		lastLedger.href = pathname + search;
+	});
 </script>
 
 <Seo
@@ -38,84 +50,84 @@
 	noindex
 />
 
-<div class="space-y-4 pb-4">
-	<header class="flex flex-wrap items-end justify-between gap-2">
-		<div>
-			<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">Ledger</h1>
-			<p class="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
-				Every purchase, sale and contract of your tracked characters and corporations, plus the purchases you
-				entered, with the price used for it. Open a price source to see how it was worked out, and correct it
-				when it is wrong.
-			</p>
+<PageHeader
+	title="Ledger"
+	intro="Every trade and contract of your tracked characters and corporations, and the purchases you entered, each with the price used. Open a price source to see how it was worked out, and correct it when it is wrong."
+>
+	{#snippet aside()}
+		<p class="text-sm text-muted" data-rebuilt>
+			{#if data.dirty}
+				Waiting to be recalculated
+			{:else if data.rebuiltAt}
+				Results recalculated <span title={formatUtc(data.rebuiltAt)}>
+					{formatRelative(data.rebuiltAt, now)}
+				</span>
+			{:else}
+				Not calculated yet
+			{/if}
+		</p>
+		<div class="flex flex-wrap gap-2">
+			<a
+				href="/profits/ledger/reconcile"
+				class={['btn', data.missingCount > 0 && 'bg-warn-soft text-warn hover:bg-warn/25']}
+				data-missing-prices={data.missingCount}
+			>
+				Missing prices ({data.missingCount})
+			</a>
+			<a href="/profits/ledger/add" class="btn" data-add-purchases>Add purchases</a>
 		</div>
-		<div class="flex flex-col items-end gap-2">
-			<div class="flex flex-wrap justify-end gap-2">
-				<a href="/profits/ledger/add" class={button} data-add-purchases>Add purchases</a>
-				<a
-					href="/profits/ledger/reconcile"
-					class="{button} {data.missingCount > 0 ? 'border-amber-300 dark:border-amber-600' : ''}"
-					data-missing-prices={data.missingCount}
-				>
-					Missing prices ({data.missingCount})
-				</a>
-			</div>
-			<p class="text-xs {muted}" data-rebuilt>
-				{#if data.dirty}
-					Waiting to be recalculated
-				{:else if data.rebuiltAt}
-					Recalculated <span title={formatUtc(data.rebuiltAt)}>{formatRelative(data.rebuiltAt, now)}</span>
-				{:else}
-					Not calculated yet
-				{/if}
-			</p>
-		</div>
-	</header>
+	{/snippet}
+</PageHeader>
 
+<div class="space-y-5">
 	{#if result?.notice || pageError}
 		<div
 			role={pageError ? 'alert' : 'status'}
 			data-notice={pageError ? 'error' : 'ok'}
-			class="rounded-md border px-3 py-2 text-sm {pageError
-				? 'border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-300'
-				: 'border-green-300 bg-green-50 text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-300'}"
+			class={['note', pageError ? 'tone-loss' : 'tone-gain']}
 		>
 			{pageError ?? result?.notice}
 		</div>
 	{/if}
 
 	{#if !data.tracked}
-		<section class="{card} space-y-2" data-empty="none">
-			<p class="font-medium text-gray-800 dark:text-gray-200">Nothing tracked yet.</p>
-			<p class={muted}>
+		<section class="card space-y-2 p-5" data-empty="none">
+			<h2 class="title-3">Nothing tracked yet</h2>
+			<p class="max-w-prose text-sm text-muted">
 				Profit tracking syncs your connections every hour. At the first sync, trades and contracts reach back
 				30 days, so your recent history shows up here shortly. See how each connection is doing on <a
 					href="/account/connections"
-					class={link}
+					class="link"
 				>
 					Connections
 				</a>.
 			</p>
 		</section>
 	{:else}
-		<LedgerFilters filters={data.filters} types={data.types} connections={data.connections} />
-		<LedgerSummary summary={data.summary} reviewOnly={data.filters.review} />
-
-		<section class="{card} space-y-2">
-			<p class="text-xs {muted}">
-				Unit prices are net: purchases include broker fees, sales are after sales tax and fees.
-			</p>
-			{#if data.rows.total > 0}
-				<p class="text-xs sm:hidden {muted}" data-scroll-hint>
-					Swipe the table sideways to see every column.
-				</p>
-			{/if}
+		<LedgerFilters
+			filters={data.filters}
+			types={data.types}
+			connections={data.connections}
+			none={data.rows.total === 0}
+		/>
+		<LedgerSummary summary={data.summary} reviewOnly={data.filters.review} {missingInputs} />
+		<section aria-label="Trades and contracts" class="space-y-2.5">
 			<LedgerTable data={data.rows} form={result}>
 				{#snippet empty()}
-					<p class="py-4 text-center {muted}" data-empty="filtered">
-						Nothing matches these filters. <a href="/profits/ledger" class={link}>Clear filters</a>
-					</p>
+					<div class="card space-y-3 p-6 text-sm" data-empty="filtered">
+						<p>Nothing matches these filters.</p>
+						<a href="/profits/ledger" class="btn" data-sveltekit-reset="false" onclick={toFilters}>
+							Clear filters
+						</a>
+					</div>
 				{/snippet}
 			</LedgerTable>
+			{#if data.rows.total}
+				<p class="text-xs text-muted">
+					Unit prices are net: purchases include broker fees, sales are after sales tax and fees. The totals
+					above count the rows of every page.
+				</p>
+			{/if}
 		</section>
 	{/if}
 </div>

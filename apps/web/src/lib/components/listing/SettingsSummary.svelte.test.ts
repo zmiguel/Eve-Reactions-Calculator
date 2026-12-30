@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { resetPage, setPage } from '../../../test/shims/app/state';
 import SettingsSummary from './SettingsSummary.svelte';
 import type { SettingsSummaryData } from './types';
 
@@ -17,6 +18,8 @@ const settings: SettingsSummaryData = {
 	outputMethod: 'instant'
 };
 
+afterEach(resetPage);
+
 describe('SettingsSummary', () => {
 	it('renders structure, rigs, system, cost index and hubs as a link to /settings', () => {
 		render(SettingsSummary, { settings });
@@ -30,6 +33,12 @@ describe('SettingsSummary', () => {
 		expect(text).toContain('Inputs: Jita 4-4 buy orders');
 		expect(text).toContain('Outputs: Amarr VIII instant');
 		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('on the pages of a reactor links to the settings of that reactor', () => {
+		setPage({ params: { reactor: 'hybrid' } });
+		render(SettingsSummary, { settings });
+		expect(screen.getByRole('link').getAttribute('href')).toBe('/settings?reactor=hybrid');
 	});
 
 	it('marks an overridden cost index', () => {

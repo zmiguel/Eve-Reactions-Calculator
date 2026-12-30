@@ -24,16 +24,19 @@
 	);
 
 	const idPrefix = $derived(`permission-${character.characterId}`);
-	const primaryButton =
-		'inline-flex cursor-pointer items-center rounded-md border border-primary-700 bg-primary-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-800 dark:border-primary-600 dark:bg-primary-600 dark:hover:bg-primary-700';
 </script>
 
 <!-- A POST (origin-checked) to the permissions page's action, which starts the EVE login. -->
-<form method="POST" action={permissionsSaveAction(character.characterId)} class="space-y-3 text-sm">
-	<fieldset class="space-y-2">
+<form method="POST" action={permissionsSaveAction(character.characterId)} class="text-sm">
+	<p class="text-muted">
+		Tick what this site may read. Every permission only reads: the site cannot trade, move or change anything
+		in game.
+	</p>
+	<fieldset class="mt-3 divide-y divide-line border-y border-line">
 		<legend class="sr-only">Permissions of {character.name}</legend>
 		{#each offeredFeatures as feature (feature)}
-			<div class="flex items-start gap-2">
+			<!-- The whole row toggles: the label's hit area covers it. -->
+			<div class="relative flex items-start gap-3 py-3">
 				<input
 					id="{idPrefix}-{feature}"
 					type="checkbox"
@@ -41,23 +44,26 @@
 					value={feature}
 					bind:group={checked}
 					aria-describedby="{idPrefix}-{feature}-description"
-					class="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 bg-gray-50 text-primary-600 focus:ring-primary-500 dark:border-gray-500 dark:bg-gray-800"
+					class="check relative z-10 mt-px"
 				/>
-				<div>
-					<label for="{idPrefix}-{feature}" class="font-medium text-gray-900 dark:text-gray-100">
+				<div class="min-w-0">
+					<label
+						for="{idPrefix}-{feature}"
+						class="block cursor-pointer font-medium text-ink before:absolute before:inset-0"
+					>
 						{FEATURE_LABELS[feature]}
 					</label>
-					<p id="{idPrefix}-{feature}-description" class="text-xs text-gray-600 dark:text-gray-400">
-						{FEATURE_DESCRIPTIONS[feature]}
+					<div id="{idPrefix}-{feature}-description" class="text-muted">
+						<p>{FEATURE_DESCRIPTIONS[feature]}</p>
 						{#if FEATURE_ROLES[feature]}
-							<span class="block">{FEATURE_ROLES[feature]}</span>
+							<p class="mt-0.5 text-xs">{FEATURE_ROLES[feature]}</p>
 						{/if}
-					</p>
+					</div>
 				</div>
 			</div>
 		{/each}
 	</fieldset>
-	<div class="space-y-1 text-xs text-gray-600 dark:text-gray-400" data-permissions-note>
+	<div class="mt-4 space-y-2 text-muted" data-permissions-note>
 		<p>
 			Saving takes you to the EVE Online login, which lists every permission this site asks for. Unticking a
 			permission removes it from this site, and what it enabled for {character.name} is switched off.
@@ -68,14 +74,17 @@
 				href="https://developers.eveonline.com/authorized-apps"
 				target="_blank"
 				rel="noopener noreferrer"
-				class="text-primary-700 hover:underline dark:text-primary-400"
+				class="link"
 			>
 				third-party applications page
 			</a>.
 		</p>
 	</div>
-	<div class="flex flex-wrap justify-end gap-2">
+	<!-- In the dialog the buttons stay in view while the list scrolls. -->
+	<div
+		class="mt-5 flex flex-wrap justify-end gap-2 in-[dialog]:sticky in-[dialog]:bottom-0 in-[dialog]:z-10 in-[dialog]:-mx-5 in-[dialog]:-mb-5 in-[dialog]:border-t in-[dialog]:border-line in-[dialog]:bg-surface in-[dialog]:px-5 in-[dialog]:py-3"
+	>
 		{@render actions?.()}
-		<button type="submit" class={primaryButton}>Save and log in with EVE</button>
+		<button type="submit" class="btn btn-primary">Save and log in with EVE</button>
 	</div>
 </form>

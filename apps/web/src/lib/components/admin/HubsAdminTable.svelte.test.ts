@@ -64,7 +64,14 @@ describe('HubsAdminTable', () => {
 		expect(shared.textContent).toContain('character 1: HTTP 403');
 		expect(row('jita').querySelector('[data-contributors]')?.textContent?.trim()).toBe('n/a');
 		expect(row('jita').textContent).toContain('10 min ago');
-		expect(within(row('amarr')).getByText('no')).toBeTruthy();
+		const enabled = (hubId: string) =>
+			within(row(hubId))
+				.getByRole('switch', { name: /^Enable / })
+				.getAttribute('aria-checked');
+		expect([enabled('jita'), enabled('amarr'), enabled('structure-7')]).toEqual(['true', 'false', 'true']);
+		// Private hubs cannot be switched: plain text.
+		expect(within(row('structure-8')).queryByRole('switch')).toBeNull();
+		expect(row('structure-8').textContent).toContain('Enabled');
 	});
 
 	it('offers enable/disable and ordering for public hubs, revoke only for public structure hubs', () => {
@@ -84,16 +91,16 @@ describe('HubsAdminTable', () => {
 
 	it('offers Delete behind one confirmation step for structure hubs only', () => {
 		render(HubsAdminTable, { hubs, now: NOW });
-		expect(row('jita').querySelector('[data-delete]')).toBeNull();
-		expect(row('amarr').querySelector('[data-delete]')).toBeNull();
+		expect(row('jita').querySelector('[data-confirm]')).toBeNull();
+		expect(row('amarr').querySelector('[data-confirm]')).toBeNull();
 		for (const hubId of ['structure-7', 'structure-8']) {
-			const details = row(hubId).querySelector('details[data-delete]') as HTMLDetailsElement;
+			const details = row(hubId).querySelector('details[data-confirm]') as HTMLDetailsElement;
 			expect(details.open).toBe(false);
-			expect(details.querySelector('summary')?.textContent?.trim()).toBe('Delete');
+			expect(details.querySelector('summary')?.textContent?.trim()).toBe('Delete…');
 			expect((details.querySelector('form input[name="hubId"]') as HTMLInputElement).value).toBe(hubId);
 		}
-		expect(screen.getByRole('button', { name: 'Delete Seed Market', hidden: true }).textContent).toBe(
-			'Delete hub'
-		);
+		expect(
+			screen.getByRole('button', { name: 'Delete hub Seed Market', hidden: true }).textContent?.trim()
+		).toBe('Delete hub');
 	});
 });

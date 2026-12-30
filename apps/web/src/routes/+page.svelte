@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Reactor } from '@reactions/engine';
 	import { formatIsk, formatIskFull, formatPct } from '#lib/format.js';
+	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ReactorBoard from '#lib/components/home/ReactorBoard.svelte';
 	import type { InputMove } from '#lib/components/home/types.js';
 	import RankedList from '#lib/components/listing/RankedList.svelte';
@@ -45,126 +46,134 @@
 
 <Seo title={TITLE} description={data.home?.description ?? FALLBACK_DESCRIPTION} path="/" {jsonLd} />
 
-<section class="border-b-2 border-gray-300 pb-4 dark:border-gray-600">
-	<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">
-		EVE Online Reactions Profit Calculator
-	</h1>
-	<p class="mt-1 max-w-4xl text-sm text-gray-600 sm:text-base dark:text-gray-400">
-		Live profitability for every composite, biochemical and hybrid reaction: buy the inputs or run the full
-		chain, with your own structure, rigs, system, market hubs, fees and shipping.
-	</p>
-	<div class="mt-3 flex flex-wrap gap-2">
-		{#each Object.entries(REACTOR_LABEL) as [reactor, label] (reactor)}
-			<a
-				href={`/${reactor}`}
-				class="rounded-md bg-primary-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-800"
-			>
-				{label} reactions
-			</a>
-		{/each}
-		<a
-			href="/planner"
-			class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-200 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-		>
-			Reaction planner
-		</a>
-	</div>
-</section>
+<PageHeader title="EVE Online reaction profits">
+	{#snippet intro()}
+		<!-- Two lines where only then the figures of the page fit beside it. -->
+		<span class="block min-[89rem]:max-w-[27rem] min-[110rem]:max-w-none">
+			Every composite, biochemical and hybrid reaction at live prices, with your own structure, rigs, system,
+			hubs and fees.
+		</span>
+	{/snippet}
+	{#snippet aside()}
+		{#if data.home}
+			{const home = $derived(data.home)}
+			<dl class="me-5 flex flex-wrap gap-x-8 gap-y-3 text-sm" aria-label="Data status">
+				<div>
+					<dt class="label">Prices updated</dt>
+					<dd class="font-medium text-ink">
+						<time datetime={new Date(home.status.pricesUpdatedAt).toISOString()}>
+							{home.status.pricesAge}
+						</time>
+					</dd>
+				</div>
+				<div>
+					<dt class="label">Averages over</dt>
+					<dd class="font-medium text-ink tabular-nums">
+						{#if home.window}
+							{home.window.days} days, {home.window.from} to {home.window.to}
+						{:else}
+							n/a
+						{/if}
+					</dd>
+				</div>
+				<div>
+					<dt class="label">Cost index</dt>
+					{#each home.status.systems as system (system.systemName + system.costIndex)}
+						<dd class="font-medium text-ink tabular-nums">
+							{system.systemName}
+							{system.costIndexMissing ? 'n/a' : formatPct(system.costIndex * 100, 2)}
+						</dd>
+					{/each}
+				</div>
+				<div>
+					<dt class="label">Game data</dt>
+					<dd class="font-medium text-ink tabular-nums">
+						{home.status.reactionCount} reactions, build {home.status.sdeBuild}
+					</dd>
+				</div>
+			</dl>
+			<a href="/settings" class="btn">Change settings</a>
+		{/if}
+	{/snippet}
+</PageHeader>
 
 {#if data.home}
 	{const home = $derived(data.home)}
-	<dl class="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-4" aria-label="Data status">
-		<div class="rounded-lg bg-white px-4 py-3 text-sm dark:bg-gray-700">
-			<dt class="text-gray-600 dark:text-gray-300">Prices updated</dt>
-			<dd class="mt-0.5 text-base font-semibold text-gray-800 dark:text-white">
-				<time datetime={new Date(home.status.pricesUpdatedAt).toISOString()}>{home.status.pricesAge}</time>
-			</dd>
-		</div>
-		<div class="rounded-lg bg-white px-4 py-3 text-sm dark:bg-gray-700">
-			<dt class="text-gray-600 dark:text-gray-300">Averages over</dt>
-			<dd class="mt-0.5 text-base font-semibold text-gray-800 tabular-nums dark:text-white">
-				{#if home.window}
-					{home.window.days} days, {home.window.from} to {home.window.to}
-				{:else}
-					n/a
-				{/if}
-			</dd>
-		</div>
-		<div class="rounded-lg bg-white px-4 py-3 text-sm dark:bg-gray-700">
-			<dt class="text-gray-600 dark:text-gray-300">Cost index (your system)</dt>
-			{#each home.status.systems as system (system.systemName + system.costIndex)}
-				<dd class="mt-0.5 text-base font-semibold text-gray-800 tabular-nums dark:text-white">
-					{system.systemName}
-					{system.costIndexMissing ? 'n/a' : formatPct(system.costIndex * 100, 2)}
-				</dd>
-			{/each}
-		</div>
-		<div class="rounded-lg bg-white px-4 py-3 text-sm dark:bg-gray-700">
-			<dt class="text-gray-600 dark:text-gray-300">SDE build</dt>
-			<dd class="mt-0.5 text-base font-semibold text-gray-800 tabular-nums dark:text-white">
-				{home.status.sdeBuild} · {home.status.reactionCount} reactions
-			</dd>
-		</div>
-	</dl>
-
-	<section class="mt-5" aria-labelledby="boards-title">
-		<h2 id="boards-title" class="text-lg font-semibold text-gray-800 sm:text-xl dark:text-gray-200">
-			Best to build
-		</h2>
-		<p class="max-w-4xl text-sm text-gray-600 dark:text-gray-400">
-			Final products ranked by their average profit per slot per day over the averaged days, each day priced
-			at the daily average prices of your hubs, with your settings and the current cost index. A product is
-			listed when it was profitable on at least half of those days and its region trades enough to absorb at
-			least one slot ({home.maxSharePct}% of the daily volume).
-			{#if home.window?.approximate}
-				Where a hub has no daily price, the region's average is used.
-			{/if}
-		</p>
-		<div class="mt-3 grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-			{#each home.boards as board (board.reactor)}
-				<ReactorBoard
-					{board}
-					subtitle={BOARD_SUBTITLE[board.reactor]}
-					days={home.window?.days ?? 0}
-					maxSharePct={home.maxSharePct}
-					defaults={data.defaultTabs}
-				/>
-			{/each}
-		</div>
-	</section>
-
-	<section class="mt-5" aria-labelledby="inputs-title">
-		<h2 id="inputs-title" class="text-lg font-semibold text-gray-800 sm:text-xl dark:text-gray-200">
-			Input prices
-		</h2>
-		<p class="max-w-4xl text-sm text-gray-600 dark:text-gray-400">
-			Materials bought for the full chains of these products: average traded price of the last 5 days against
-			the last 30 days, in the region of your input hub.
-		</p>
-		{#if home.inputs.available}
-			<div class="mt-3 grid gap-4 md:grid-cols-2">
-				<RankedList
-					title="Rising"
-					items={home.inputs.up.map(inputItem)}
-					empty={`No input rose by ${home.inputs.minPct}% or more.`}
-				/>
-				<RankedList
-					title="Falling"
-					items={home.inputs.down.map(inputItem)}
-					empty={`No input fell by ${home.inputs.minPct}% or more.`}
-				/>
+	<!-- From `3xl` five cards of one width in a row; the shared rows (subgrid) start them at one height. -->
+	<div class="grid grid-cols-1 gap-x-4 gap-y-10 3xl:grid-cols-5 3xl:gap-y-4">
+		<section
+			aria-labelledby="boards-title"
+			class="3xl:col-span-3 3xl:row-span-2 3xl:grid 3xl:grid-rows-subgrid"
+		>
+			<div>
+				<h2 id="boards-title" class="title-2">Best to build</h2>
+				<p class="mt-1 text-sm text-muted">
+					Final products by average profit per slot per day
+					{home.window ? `over the last ${home.window.days} days` : ''}.
+				</p>
 			</div>
-		{:else}
-			<p class="mt-3 rounded-lg bg-white p-4 text-sm text-gray-500 dark:bg-gray-700 dark:text-gray-300">
-				Market statistics are not available yet.
-			</p>
-		{/if}
-	</section>
+			<div class="max-3xl:mt-3">
+				<div class="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+					{#each home.boards as board (board.reactor)}
+						<ReactorBoard
+							{board}
+							subtitle={BOARD_SUBTITLE[board.reactor]}
+							days={home.window?.days ?? 0}
+							maxSharePct={home.maxSharePct}
+							defaults={data.defaultTabs}
+							views={data.views}
+						/>
+					{/each}
+				</div>
+				<details class="mt-3 text-sm text-muted">
+					<summary class="w-fit cursor-pointer py-1 pointer-coarse:py-3 hover:text-ink">
+						How this ranking works
+					</summary>
+					<p class="mt-1 max-w-prose">
+						Each day is priced at the daily average prices of your hubs, with your settings and the current
+						cost index. A product is listed when it was profitable on at least half of those days and its
+						region trades enough to absorb at least one slot ({home.maxSharePct}% of the daily volume).
+						{#if home.window?.approximate}
+							Where a hub has no daily price, the region's average is used.
+						{/if}
+					</p>
+				</details>
+			</div>
+		</section>
+
+		<section
+			aria-labelledby="inputs-title"
+			class="3xl:col-span-2 3xl:row-span-2 3xl:grid 3xl:grid-rows-subgrid"
+		>
+			<div>
+				<h2 id="inputs-title" class="title-2">Input prices</h2>
+				<p class="mt-1 text-sm text-muted">
+					What the full chains of these products buy: the last 5 days against the last 30, in your input hub's
+					region.
+				</p>
+			</div>
+			{#if home.inputs.available}
+				<div class="grid items-start gap-4 max-3xl:mt-3 md:grid-cols-2">
+					<RankedList
+						title="Rising"
+						items={home.inputs.up.map(inputItem)}
+						empty={`No input rose by ${home.inputs.minPct}% or more.`}
+					/>
+					<RankedList
+						title="Falling"
+						items={home.inputs.down.map(inputItem)}
+						empty={`No input fell by ${home.inputs.minPct}% or more.`}
+					/>
+				</div>
+			{:else}
+				<p class="card p-4 text-sm text-muted max-3xl:mt-3 3xl:self-start">
+					Market statistics are not available yet.
+				</p>
+			{/if}
+		</section>
+	</div>
 {:else}
-	<div
-		class="rounded-lg border border-yellow-300 bg-yellow-50 p-4 text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300"
-		role="status"
-	>
+	<div class="note tone-warn" role="status">
 		Market data is not available yet. Prices are refreshed every few minutes, please check back shortly.
 	</div>
 {/if}

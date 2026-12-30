@@ -11,6 +11,7 @@ import {
 	type View
 } from '@reactions/engine';
 import { and, asc, eq, gte, inArray } from 'drizzle-orm';
+import { HOME_DAYS } from './home.ts';
 import { isoDate, REGIONAL_CARRY_DAYS, regionalAveragesByDate, shiftDate } from './prices.ts';
 
 export const SERIES_RANGES = ['30d', '90d', '1y', 'all'] as const;
@@ -29,6 +30,11 @@ export interface SeriesPoint {
 	inputCost: number | null;
 	/** Some prices of the day are the region's average trade price (no collected hub prices). */
 	approximate: boolean;
+	/**
+	 * On the last days before today, with `SeriesOptions.free`: profit / slot / day of the jobs those options
+	 * choose at that day's prices.
+	 */
+	freeProfit?: number | null;
 }
 
 /** Units of a type traded per day in a region (ESI market history). */
@@ -43,6 +49,8 @@ export interface SeriesOptions extends AllocationOptions {
 	outputMode: OutputMode;
 	runs?: number;
 	now?: number;
+	/** The options without today's `runs`, `lines` and `viaUnrefined`, as the home page calculates each day. */
+	free?: AllocationOptions & { view: View; outputMode: OutputMode };
 	/** Hub id → region id: types without collected hub prices that day use the region's average price. */
 	hubRegions?: Record<string, number>;
 }
@@ -154,7 +162,8 @@ export async function getProfitSeries(
 	].sort();
 	const regionalByDate = regionalAveragesByDate(esiRows, dates);
 
-	const adjusted = ctxBase.outputPrices.adjusted;
+	const { adjusted, asOf } = ctxBase.outputPrices;
+	const recent = new Set(dates.filter((d) => d < asOf.slice(0, 10)).slice(-HOME_DAYS));
 	const points: SeriesPoint[] = [];
 	for (const date of dates) {
 		const hubBook = byDate.get(date) ?? {};
@@ -172,14 +181,19 @@ export async function getProfitSeries(
 				}
 			}
 		const book: PriceBook = { asOf: date, approximate, hubs: hubBook, adjusted };
-		const result = calculateAllocated(reaction, { ...ctxBase, inputPrices: book, outputPrices: book }, opts);
+		const ctx = { ...ctxBase, inputPrices: book, outputPrices: book };
+		const result = calculateAllocated(reaction, ctx, opts);
 		const unpriced = (items: { unitPrice: number | null }[]) => items.some((i) => i.unitPrice === null);
 		points.push({
 			date,
 			profitPerSlotDay: result.totals.profitPerSlotDay,
 			outputValue: unpriced(result.outputs) ? null : result.totals.outputValue,
 			inputCost: unpriced(result.inputs) ? null : result.totals.inputCost,
-			approximate
+			approximate,
+			...(opts.free &&
+				recent.has(date) && {
+					freeProfit: calculateAllocated(reaction, ctx, opts.free).totals.profitPerSlotDay
+				})
 		});
 	}
 	return points;

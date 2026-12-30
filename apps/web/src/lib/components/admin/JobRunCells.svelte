@@ -5,8 +5,8 @@
 		isPossiblyStuck,
 		parseProgress,
 		QUIET_WORKFLOW,
-		STATUS_CLASSES,
-		summarizeDetail,
+		runDetail,
+		STATUS_TONE,
 		triggerOf,
 		type JobRunView
 	} from './job-runs';
@@ -21,48 +21,37 @@
 
 	const running = $derived(run.status === 'running');
 	const progress = $derived(running ? parseProgress(run.progressJson) : null);
-	const detail = $derived(summarizeDetail(run.detailJson));
+	const detail = $derived(runDetail(run.detailJson));
 	const trigger = $derived(triggerOf(run.runId));
 </script>
 
-<td class="px-3 py-2 whitespace-nowrap">
-	<span
-		class="inline-block rounded px-1.5 py-0.5 text-xs font-medium {STATUS_CLASSES[run.status] ??
-			'bg-gray-100 text-gray-700 dark:bg-gray-600 dark:text-gray-200'}"
-		data-status={run.status}
-	>
-		{run.status}
-	</span>
-	<span class="ml-1 text-xs text-gray-500 dark:text-gray-400" data-trigger={trigger}>{trigger}</span>
+<!-- Below `lg` the row is a wrapping flex box (see the tables): cells lose their padding. -->
+<td class="whitespace-nowrap max-lg:p-0">
+	<span class={['badge', STATUS_TONE[run.status]]} data-status={run.status}>{run.status}</span>
 	{#if isPossiblyStuck(run, now)}
-		<span
-			class="mt-1 block w-max rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900 dark:text-amber-300"
-			data-stuck
-		>
-			Possibly stuck
-		</span>
+		<span class="badge tone-warn" data-stuck>Possibly stuck</span>
 	{/if}
 </td>
-<td class="px-3 py-2 whitespace-nowrap" title={formatUtc(run.startedAt)}>
-	{formatRelative(run.startedAt, now)}
+<td class="whitespace-nowrap max-lg:p-0">
+	<span title={formatUtc(run.startedAt)}>{formatRelative(run.startedAt, now)}</span>
+	<span class="block text-xs text-muted max-lg:inline" data-trigger={trigger}>{trigger}</span>
 </td>
-<td class="px-3 py-2 whitespace-nowrap tabular-nums">
+<td class="num max-lg:p-0">
 	{run.finishedAt === null
 		? `running ${formatDuration((now - run.startedAt) / 1000)}`
 		: formatDuration((run.finishedAt - run.startedAt) / 1000)}
 </td>
 {#if running}
-	<td class="max-w-md px-3 py-2 text-xs text-gray-600 dark:text-gray-400">
+	<td class="text-[0.8125rem] text-muted max-lg:basis-full max-lg:p-0">
 		{#if progress}
-			{const label = $derived(
-				progress.total === null
+			<span class="block" data-progress>
+				{progress.total === null
 					? `Step ${progress.done + 1}: ${progress.step}`
-					: `Step ${progress.done + 1} of ${progress.total}: ${progress.step}`
-			)}
-			<span class="block truncate" title={label} data-progress>{label}</span>
+					: `Step ${progress.done + 1} of ${progress.total}: ${progress.step}`}
+			</span>
 			{#if progress.total !== null && progress.total > 0}
 				<div
-					class="mt-1 h-1 w-full max-w-48 overflow-hidden rounded bg-gray-200 dark:bg-gray-600"
+					class="my-1.5 h-1.5 w-full max-w-48 overflow-hidden rounded-full bg-raised"
 					role="progressbar"
 					aria-label="Steps done"
 					aria-valuemin={0}
@@ -70,35 +59,32 @@
 					aria-valuenow={progress.done}
 				>
 					<div
-						class="h-full bg-sky-500"
+						class="h-full bg-accent"
 						style:width="{Math.min(100, (progress.done / progress.total) * 100)}%"
 					></div>
 				</div>
 			{/if}
 		{/if}
 		{#if run.progressAt !== null}
-			<span class="mt-1 block" title={formatUtc(run.progressAt)}>
+			<span class="block" title={formatUtc(run.progressAt)}>
 				last activity {formatRelative(run.progressAt, now)}
 			</span>
 		{/if}
 		{#if run.workflow && !QUIET_WORKFLOW[run.workflow.status]}
-			{const line = $derived(
-				`Workflow ${run.workflow.status}${run.workflow.error ? `: ${run.workflow.error}` : ''}`
-			)}
 			<span
-				class="mt-1 block truncate {ENDED_WORKFLOW[run.workflow.status]
-					? 'text-red-600 dark:text-red-400'
-					: 'text-amber-700 dark:text-amber-400'}"
-				title={line}
+				class={['block', ENDED_WORKFLOW[run.workflow.status] ? 'text-loss' : 'text-warn']}
 				data-workflow={run.workflow.status}
 			>
-				{line}
+				{`Workflow ${run.workflow.status}${run.workflow.error ? `: ${run.workflow.error}` : ''}`}
 			</span>
 		{/if}
 	</td>
 {:else}
-	<!-- Wraps onto further lines inside the same width (long values such as release dates stay readable). -->
-	<td class="max-w-md px-3 py-2 text-xs break-words text-gray-600 dark:text-gray-400" data-detail>
-		{detail}
+	<td class="text-[0.8125rem] wrap-anywhere max-lg:basis-full max-lg:p-0 max-lg:empty:hidden" data-detail>
+		{#if 'error' in detail}<span class="text-loss">
+				{detail.error}
+			</span>{:else}{#each detail.fields as [label, value] (label)}<span class="me-3 inline-block">
+					<span class="text-muted">{label}:</span> <span class="text-ink">{value}</span>
+				</span>{/each}{/if}
 	</td>
 {/if}

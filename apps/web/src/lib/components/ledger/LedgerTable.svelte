@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ChevronRightOutline } from 'flowbite-svelte-icons';
 	import type { Snippet } from 'svelte';
 	import Estimated from '#lib/components/profits/Estimated.svelte';
 	import Isk from '#lib/components/profits/Isk.svelte';
@@ -17,10 +18,11 @@
 		LedgerTradeRow
 	} from '#lib/ledger/types.js';
 	import type { Paged } from '#lib/paging.js';
-	import { blueprintIconUrl, typeIconUrl } from '#lib/site.js';
 	import ContractJaniceForm from './ContractJaniceForm.svelte';
 	import CorrectionForm from './CorrectionForm.svelte';
+	import ItemLink from './ItemLink.svelte';
 	import PriceSource from './PriceSource.svelte';
+	import { ROW, ROW_SUMMARY, WIDTH } from './rows';
 
 	interface Props {
 		data: Paged<LedgerRow>;
@@ -33,7 +35,14 @@
 	let { data, form = null, empty }: Props = $props();
 
 	const now = Date.now();
-	const COLUMNS = 8;
+	const COLUMNS = 7;
+
+	const rowKey = (row: LedgerRow) =>
+		row.kind === 'market'
+			? `market ${row.transactionId}`
+			: row.kind === 'contract'
+				? `contract ${row.contractId}`
+				: `manual ${row.entryId}`;
 
 	const FEE_SOURCE: Record<Exclude<FeeSource, 'none'>, string> = {
 		journal: 'from the wallet journal',
@@ -55,6 +64,13 @@
 		];
 	}
 
+	/** Contracts whose items the user opened or closed: a saved price draws every row again. */
+	let opened = $state<Record<number, boolean>>({});
+	/** The last answer is about the contract or one of its items. */
+	const answered = (row: LedgerContractRow) =>
+		form !== null &&
+		(form.ref === `contract:${row.contractId}` || row.items.some((i) => i.price?.ref === form.ref));
+
 	/** The badge of a contract: the first price needing review, else its first tracked price, else its first. */
 	function contractSource(row: LedgerContractRow) {
 		const prices = row.items.flatMap((i) => (i.price ? [i.price] : []));
@@ -63,58 +79,45 @@
 		);
 	}
 
-	const cell = 'px-3 py-2 align-top';
-	const num = `${cell} text-right tabular-nums whitespace-nowrap`;
-	const muted = 'text-xs text-gray-500 dark:text-gray-400';
-	const link = 'text-primary-700 hover:underline dark:text-primary-400';
-	const rowClass = 'border-t border-gray-200 dark:border-gray-600';
+	/** Price source with "Correct" in the corner beside it: neither moves when the other opens below. */
+	const SOURCE = 'relative *:data-source:me-18';
 </script>
 
-{#snippet icon(t: LedgerItemType)}
-	<img
-		src={t.formula ? blueprintIconUrl(t.typeId) : typeIconUrl(t.typeId)}
-		alt=""
-		width="24"
-		height="24"
-		loading="lazy"
-		class="h-6 w-6 shrink-0 rounded"
-	/>
+<!-- After the item, the same in the ledger and in the table of a contract's items. -->
+{#snippet columns()}
+	<th scope="col" class={WIDTH.direction}>Direction</th>
+	<th scope="col" class={['num', WIDTH.quantity]}>Quantity</th>
+	<th scope="col" class={['num', WIDTH.unit]}>Unit price</th>
+	<th scope="col" class={['num', WIDTH.total]}>Total</th>
+	<th scope="col" class={WIDTH.source}>Price source</th>
 {/snippet}
 
-<!-- An untracked item has no ledger page: its name is plain text. -->
 {#snippet item(t: LedgerItemType, untracked = false)}
-	{#if untracked}
-		<span
-			class="inline-flex items-center gap-2 whitespace-nowrap text-gray-800 dark:text-gray-200"
-			data-item-name={t.typeId}
-		>
-			{@render icon(t)}
-			{t.name}
-		</span>
-	{:else}
-		<a
-			href="/profits/ledger/{t.typeId}"
-			class="inline-flex items-center gap-2 whitespace-nowrap {link}"
-			data-item={t.typeId}
-		>
-			{@render icon(t)}
-			{t.name}
-		</a>
-	{/if}
+	<th scope="row" class={ROW.name}><ItemLink item={t} {untracked} /></th>
 {/snippet}
 
 {#snippet date(at: number, owner: LedgerOwnerView)}
-	<td class="{cell} whitespace-nowrap">
-		<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(at)} data-date={at}>
+	{const name = $derived(owner.division ? `${owner.name} · ${owner.division}` : owner.name)}
+	<!-- On a phone the owner stands before the date, as far as the line has room. -->
+	<td
+		class="{ROW.date} max-sm:flex max-sm:flex-row-reverse max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-1.5"
+	>
+		<span class="cursor-help whitespace-nowrap" title={formatUtc(at)} data-date={at}>
 			{formatRelative(at, now)}
 		</span>
-		<span class="block {muted}">{owner.division ? `${owner.name} · ${owner.division}` : owner.name}</span>
+		<span class="block text-xs text-muted max-lg:max-w-32 @min-[80rem]:hidden" translate="no">{name}</span>
 	</td>
+	<td class={ROW.owner} translate="no">{name}</td>
 {/snippet}
 
 {#snippet direction(key: string)}
 	{const badge = $derived(DIRECTION_BADGE[key])}
-	<td class={cell} data-direction={key}><Pill tone={badge.tone}>{badge.label}</Pill></td>
+	<td class={ROW.fact} data-direction={key}><Pill tone={badge.tone}>{badge.label}</Pill></td>
+{/snippet}
+
+<!-- A contract as a whole, or a transfer, has no quantity or unit price of its own. -->
+{#snippet none()}
+	<td class="num text-muted max-sm:hidden">–</td>
 {/snippet}
 
 {#snippet trade(row: LedgerTradeRow)}
@@ -124,12 +127,12 @@
 			row.direction !== 'transfer' &&
 			(row.taxSource === 'estimated' || row.brokerFeeSource === 'estimated')
 	)}
-	<tr class={rowClass} data-trade={row.transactionId} data-untracked={untracked || undefined}>
+	<tr class={ROW.row} data-trade={row.transactionId} data-untracked={untracked || undefined}>
 		{@render date(row.at, row.owner)}
-		<td class={cell}>{@render item(row, untracked)}</td>
+		{@render item(row, untracked)}
 		{@render direction(row.direction)}
-		<td class={num}>{formatNumber(row.quantity)}</td>
-		<td class={num}>
+		<td class={ROW.quantity} translate="no">{formatNumber(row.quantity)}</td>
+		<td class={ROW.unit} translate="no">
 			{#if untracked}
 				<Isk value={null} missing={UNTRACKED_TEXT} />
 			{:else}
@@ -144,46 +147,54 @@
 					/>{/if}
 			{/if}
 		</td>
-		<td class={num}><Isk value={untracked ? null : row.price.total} missing={UNTRACKED_TEXT} /></td>
-		<td class={cell}>
-			<PriceSource
-				kind={row.price.sourceKind}
-				needsReview={row.price.needsReview}
-				estimatedFees={estimated}
-				text={row.price.sourceText}
-				lines={feeLines(row)}
-			/>
+		<td class={ROW.total} translate="no">
+			<Isk value={untracked ? null : row.price.total} missing={UNTRACKED_TEXT} />
 		</td>
-		<td class={cell}>
-			{#if !untracked && (row.direction !== 'transfer' || row.price.correction)}
-				<CorrectionForm
-					kind="transaction"
-					ref={row.price.ref}
-					correctable={row.direction !== 'transfer'}
-					correction={row.price.correction}
-					{form}
+		<td class={ROW.wide}>
+			<div class={SOURCE}>
+				<PriceSource
+					kind={row.price.sourceKind}
+					needsReview={row.price.needsReview}
+					estimatedFees={estimated}
+					text={row.price.sourceText}
+					lines={feeLines(row)}
 				/>
-			{/if}
+				{#if !untracked && (row.direction !== 'transfer' || row.price.correction)}
+					<CorrectionForm
+						kind="transaction"
+						ref={row.price.ref}
+						item={row.name}
+						corner
+						correctable={row.direction !== 'transfer'}
+						correction={row.price.correction}
+						{form}
+					/>
+				{/if}
+			</div>
 		</td>
 	</tr>
 {/snippet}
 
 {#snippet contract(row: LedgerContractRow)}
 	{const source = $derived(contractSource(row))}
-	<tr class={rowClass} data-contract={row.contractId}>
+	<tr class={ROW.row} data-contract={row.contractId}>
 		{@render date(row.at, row.owner)}
-		<td class={cell}>
-			<span class="font-medium whitespace-nowrap text-gray-900 dark:text-gray-100" data-contract-label>
+		<th scope="row" class={ROW.name}>
+			<span class="font-medium text-ink" data-contract-label>
 				Contract · {formatNumber(row.itemCount)}
 				{row.itemCount === 1 ? 'item' : 'items'}
 			</span>
-			{#if row.title}<span class="block max-w-xs truncate {muted}" title={row.title} data-title>
+			{#if row.title}<span
+					class="block max-w-xs truncate sm:max-lg:max-w-40 text-xs text-muted"
+					title={row.title}
+					data-title
+				>
 					{row.title}
 				</span>{/if}
 			{#if row.janiceCode}
 				<a
 					href="https://janice.e-351.com/a/{row.janiceCode}"
-					class="block text-xs {link}"
+					class="link block text-xs"
 					rel="noopener noreferrer"
 					target="_blank"
 					data-janice
@@ -192,12 +203,12 @@
 					{row.janiceCode}
 				</a>
 			{/if}
-		</td>
+		</th>
 		{@render direction(row.direction)}
-		<td class={num}><span class={muted}>–</span></td>
-		<td class={num}><span class={muted}>–</span></td>
-		<td class={num}><Isk value={row.total} /></td>
-		<td class={cell}>
+		{@render none()}
+		{@render none()}
+		<td class={ROW.total} translate="no"><Isk value={row.total} /></td>
+		<td class={ROW.wide}>
 			{#if source}
 				<PriceSource
 					kind={source.sourceKind}
@@ -207,78 +218,91 @@
 						: source.sourceText}
 				/>
 			{:else}
-				<span class={muted}>Between your own characters and corporations: no purchase or sale</span>
+				<span class="text-xs text-muted">
+					Between your own characters and corporations: no purchase or sale
+				</span>
 			{/if}
 		</td>
-		<td class={cell}></td>
 	</tr>
-	<tr data-contract-items={row.contractId}>
-		<td colspan={COLUMNS} class="px-3 pb-2">
+	<!-- The items belong to the row above: no line between them, and they start under the contract's name. -->
+	<tr
+		class="border-t-0! [&:hover]:bg-transparent! max-sm:block max-sm:px-4 max-sm:pb-3 max-sm:*:p-0!"
+		data-contract-items={row.contractId}
+	>
+		<td class="max-sm:hidden"></td>
+		<td class={ROW.owner}></td>
+		<td colspan={COLUMNS - 1} class="px-0! pt-0! max-sm:block">
 			<details
-				open={form?.ref === `contract:${row.contractId}` ||
-					row.items.some((i) => i.price && form?.ref === i.price.ref && Boolean(form.error))}
-				class="rounded-md bg-gray-50 dark:bg-gray-900/40"
+				bind:open={() => opened[row.contractId] ?? answered(row), (open) => (opened[row.contractId] = open)}
+				class="group/items"
 				data-items
 			>
-				<summary class="cursor-pointer px-2 py-1 text-xs {link}">
+				<summary class="{ROW_SUMMARY} sm:ms-2">
+					<ChevronRightOutline
+						class="-ms-1 h-4 w-4 transition-transform group-open/items:rotate-90"
+						aria-hidden="true"
+					/>
 					Items of this contract ({formatNumber(row.itemCount)})
 				</summary>
-				<div class="relative overflow-x-auto">
-					<table class="w-full text-left text-sm">
-						<thead class="text-xs text-gray-600 dark:text-gray-400">
-							<tr>
-								<th class="px-3 py-1">Item</th>
-								<th class="px-3 py-1">Direction</th>
-								<th class="px-3 py-1 text-right">Quantity</th>
-								<th class="px-3 py-1 text-right">Unit price</th>
-								<th class="px-3 py-1 text-right">Total</th>
-								<th class="px-3 py-1">Price source</th>
-								<th class="px-3 py-1"><span class="sr-only">Correction</span></th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each row.items as line (`${line.typeId}:${line.incoming}`)}
-								{const untracked = $derived(line.price?.sourceKind === UNTRACKED)}
-								<tr class={rowClass} data-contract-item={line.typeId} data-untracked={untracked || undefined}>
-									<td class={cell}>{@render item(line, untracked)}</td>
-									{@render direction(line.incoming === null ? 'transfer' : line.incoming ? 'in' : 'out')}
-									<td class={num}>{formatNumber(line.quantity)}</td>
-									{#if line.price && untracked}
-										<td class={num}><Isk value={null} missing={UNTRACKED_TEXT} /></td>
-										<td class={num}><Isk value={null} missing={UNTRACKED_TEXT} /></td>
-										<td class={cell}>
-											<PriceSource kind={UNTRACKED} text={line.price.sourceText} />
-										</td>
-										<td class={cell}></td>
-									{:else if line.price}
-										<td class={num}><Isk value={line.price.unitPrice} /></td>
-										<td class={num}><Isk value={line.price.total} /></td>
-										<td class={cell}>
+				<table class="mt-1 w-full" aria-label="Items of this contract">
+					<thead>
+						<tr class={ROW.head}>
+							<th scope="col" class="ps-2!">Item</th>
+							{@render columns()}
+						</tr>
+					</thead>
+					<tbody>
+						{#each row.items as line (`${line.typeId}:${line.incoming}`)}
+							{const untracked = $derived(line.price?.sourceKind === UNTRACKED)}
+							<tr
+								class="{ROW.row} max-sm:px-0! sm:*:first:ps-2!"
+								data-contract-item={line.typeId}
+								data-untracked={untracked || undefined}
+							>
+								{@render item(line, untracked)}
+								{@render direction(line.incoming === null ? 'transfer' : line.incoming ? 'in' : 'out')}
+								<td class={ROW.quantity} translate="no">{formatNumber(line.quantity)}</td>
+								{#if line.price}
+									<td class={ROW.unit} translate="no">
+										<Isk
+											value={untracked ? null : line.price.unitPrice}
+											missing={untracked ? UNTRACKED_TEXT : null}
+										/>
+									</td>
+									<td class={ROW.total} translate="no">
+										<Isk
+											value={untracked ? null : line.price.total}
+											missing={untracked ? UNTRACKED_TEXT : null}
+										/>
+									</td>
+									<td class={ROW.wide}>
+										<div class={SOURCE}>
 											<PriceSource
 												kind={line.price.sourceKind}
 												needsReview={line.price.needsReview}
 												text={line.price.sourceText}
 											/>
-										</td>
-										<td class={cell}>
-											<CorrectionForm
-												kind="contract_item"
-												ref={line.price.ref}
-												correction={line.price.correction}
-												{form}
-											/>
-										</td>
-									{:else}
-										<td class={num}><span class={muted}>–</span></td>
-										<td class={num}><span class={muted}>–</span></td>
-										<td class={cell}><span class={muted}>No price: a transfer</span></td>
-										<td class={cell}></td>
-									{/if}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
+											{#if !untracked}
+												<CorrectionForm
+													kind="contract_item"
+													ref={line.price.ref}
+													item={line.name}
+													corner
+													correction={line.price.correction}
+													{form}
+												/>
+											{/if}
+										</div>
+									</td>
+								{:else}
+									{@render none()}
+									{@render none()}
+									<td class="{ROW.wide} text-xs text-muted">No price: a transfer</td>
+								{/if}
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 				{#if row.items.some((i) => i.price && i.price.sourceKind !== UNTRACKED)}
 					<ContractJaniceForm contract={row} {form} />
 				{/if}
@@ -288,40 +312,40 @@
 {/snippet}
 
 {#snippet manual(row: LedgerManualRow)}
-	<tr class={rowClass} data-manual={row.entryId}>
+	<tr class={ROW.row} data-manual={row.entryId}>
 		{@render date(row.at, { name: 'Entered by you', division: null })}
-		<td class={cell}>{@render item(row)}</td>
+		{@render item(row)}
 		{@render direction('bought')}
-		<td class={num}>{formatNumber(row.quantity)}</td>
-		<td class={num}><Isk value={row.unitPrice} /></td>
-		<td class={num}><Isk value={row.total} /></td>
-		<td class={cell}>
-			<PriceSource
-				kind="manual"
-				text={row.note
-					? `The price you entered. Your note: "${row.note}"`
-					: 'The price you entered on Add purchases.'}
-			/>
-		</td>
-		<td class={cell}>
-			<a href="/profits/ledger/add" class="text-xs whitespace-nowrap {link}" data-manual-manage>
-				Manage on Add purchases
-			</a>
+		<td class={ROW.quantity} translate="no">{formatNumber(row.quantity)}</td>
+		<td class={ROW.unit} translate="no"><Isk value={row.unitPrice} /></td>
+		<td class={ROW.total} translate="no"><Isk value={row.total} /></td>
+		<td class={ROW.wide}>
+			<div class="flex items-start justify-between gap-x-4 gap-y-1.5 max-lg:flex-wrap">
+				<PriceSource
+					kind="manual"
+					text={row.note
+						? `The price you entered. Your note: "${row.note}"`
+						: 'The price you entered on Add purchases.'}
+				/>
+				<a
+					href="/profits/ledger/add"
+					class="{ROW_SUMMARY} mt-0! shrink-0 pointer-coarse:-mt-1.75!"
+					data-manual-manage
+				>
+					Manage on Add purchases
+				</a>
+			</div>
 		</td>
 	</tr>
 {/snippet}
 
-<PagedTable {data} param="page" endpoint="/profits/data/ledger" label="Ledger" noun="rows" {empty}>
+<PagedTable {data} param="page" endpoint="/profits/data/ledger" label="Ledger" noun="rows" {rowKey} {empty}>
 	{#snippet head()}
-		<tr>
-			<th class="px-3 py-2">Date</th>
-			<th class="px-3 py-2">Item</th>
-			<th class="px-3 py-2">Direction</th>
-			<th class="px-3 py-2 text-right">Quantity</th>
-			<th class="px-3 py-2 text-right">Unit price</th>
-			<th class="px-3 py-2 text-right">Total</th>
-			<th class="px-3 py-2">Price source</th>
-			<th class="px-3 py-2"><span class="sr-only">Correction</span></th>
+		<tr class={ROW.head}>
+			<th scope="col" class={WIDTH.date}>Date</th>
+			<th scope="col" class={[ROW.owner, WIDTH.owner]}>Owner</th>
+			<th scope="col">Item</th>
+			{@render columns()}
 		</tr>
 	{/snippet}
 	{#snippet row(entry: LedgerRow)}

@@ -111,8 +111,8 @@ describe('/account/connections page', () => {
 		expect(lines).toHaveLength(1);
 		expect(lines[0]!.textContent).toContain('Beta');
 		expect([...lines[0]!.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-			['Corporation assets', ALLOW],
-			['Corporation profit tracking', ALLOW_TRACKING]
+			['Allow corporation assets', ALLOW],
+			['Allow corporation profit tracking', ALLOW_TRACKING]
 		]);
 		expect(
 			screen.getByRole('link', { name: 'Allow Corporation profit tracking for Beta' }).getAttribute('href')
@@ -143,6 +143,14 @@ describe('/account/connections page', () => {
 		const { container } = renderPage(data({ limit: 1, addGroups }));
 		expect(container.querySelector('[data-limit]')).not.toBeNull();
 		expect(container.querySelector('form[action="?/add"] option')?.textContent).toBe('Alpha Corp via Beta');
+	});
+
+	it('puts adding after the connections; without any, only adding is left', () => {
+		const headings = (c: Element) => [...c.querySelectorAll('h2')].map((h) => h.textContent);
+		const { container, unmount } = renderPage();
+		expect(headings(container)).toEqual(['Your connections', 'Add a connection']);
+		unmount();
+		expect(headings(renderPage(data({ sources: [] })).container)).toEqual(['Add a connection']);
 	});
 
 	it('without connections, lists no cards', () => {

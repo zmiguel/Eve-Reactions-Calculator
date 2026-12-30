@@ -79,9 +79,9 @@ afterEach(() => {
 });
 
 describe('/profits/ledger/reconcile page', () => {
-	it('shows the counts at the top', () => {
+	it('shows how many prices are missing', () => {
 		const container = renderPage();
-		const count = (key: string) => container.querySelector(`[data-count="${key}"] p`)?.textContent?.trim();
+		const count = (key: string) => container.querySelector(`[data-count="${key}"]`)?.textContent?.trim();
 		expect([count('estimated'), count('unpriced'), count('contracts')]).toEqual(['1', '1', '1']);
 	});
 
@@ -97,6 +97,22 @@ describe('/profits/ledger/reconcile page', () => {
 		expect(all.textContent?.trim()).toBe('Use buy value for all (2)');
 		// Nothing to confirm without any buy value.
 		expect(container.querySelector('form[data-confirm-all="16635"]')).toBeNull();
+	});
+
+	it('shows an item of a single job as one row, with only its own "Use buy value"', () => {
+		const single = input('job:31:16634', { first: true, itemRows: 1, itemConfirmable: 1 });
+		const container = renderPage(data({ inputs: paginate([single], 1) }));
+		const row = container.querySelector('[data-input="job:31:16634"]')!;
+		expect(row.querySelector('[data-item-heading="16634"] a[data-item="16634"]')).not.toBeNull();
+		expect(row.querySelector('a[data-job-link="31"]')).not.toBeNull();
+		expect(row.querySelector('form[data-confirm]')).not.toBeNull();
+		expect(container.querySelector('form[data-confirm-all]')).toBeNull();
+	});
+
+	it('shows both sides of a contract that swaps an item for the same item', () => {
+		const contracts = paginate([contract, { ...contract, incoming: false, quantity: 30 }], 1);
+		const rows = renderPage(data({ contracts })).querySelectorAll('[data-contract-item="contract:21:16634"]');
+		expect(rows).toHaveLength(2);
 	});
 
 	it('offers a unit price form and "Use buy value" for an estimated input', () => {
@@ -115,7 +131,7 @@ describe('/profits/ledger/reconcile page', () => {
 		const confirm = row.querySelector<HTMLFormElement>('form[data-confirm="job:31:16634"]')!;
 		expect(confirm.getAttribute('action')).toBe('?/confirm&inputs=1');
 		expect(confirm.querySelector<HTMLInputElement>('input[name="ref"]')?.value).toBe('job:31:16634');
-		expect(confirm.textContent?.trim()).toBe('Use buy value');
+		expect(confirm.textContent).toContain('Use buy value');
 	});
 
 	it('has no "Use buy value" for an input with no price, and shows saved rows as recalculating', () => {

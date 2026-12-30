@@ -11,8 +11,12 @@ export interface VariantSummary {
 	marginPct: number | null;
 	/** Input purchases including broker fees and shipping. */
 	inputCost: number;
+	/** Broker fees and shipping in `inputCost`: the bar shows them with the fees of the sale. */
+	inputFees: number;
 	/** Output value after fees, taxes and shipping. */
 	outputValue: number;
+	/** Fees, taxes and shipping of the sale: with them `outputValue` is what the margin is a share of. */
+	outputFees: number;
 	jobCost: number;
 	runs: number;
 	/** Names of the items without a price (only when the profit is `null`). */
@@ -76,8 +80,6 @@ export interface SettingsSummaryData {
 export interface RankedListItem {
 	key: number;
 	name: string;
-	/** Detail page; the name is plain text without one. */
-	href?: string;
 	productTypeId: number;
 	/** Formatted value shown on the right. */
 	value: string;

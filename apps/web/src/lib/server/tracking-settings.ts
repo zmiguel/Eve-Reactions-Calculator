@@ -37,6 +37,7 @@ import {
 	type FacilityStructureChoice,
 	type FacilityView
 } from '#lib/account/facilities.js';
+import type { InventorySourceStatus } from '#lib/inventory/types.js';
 import type { SessionUser } from './session.ts';
 import { getDataset } from './data.ts';
 import { facilityEve, facilityPlaces } from './facilities.ts';
@@ -54,6 +55,8 @@ export interface TrackingConnectionView {
 	sourceId: number;
 	kind: 'character' | 'corporation';
 	ownerName: string;
+	/** Null until the first sync. */
+	trackingStatus: InventorySourceStatus | null;
 	trackingSyncedAt: number | null;
 }
 
@@ -508,6 +511,7 @@ export async function trackingSettingsPage(
 					sourceId: inventorySources.sourceId,
 					kind: inventorySources.kind,
 					ownerName: inventorySources.ownerName,
+					trackingStatus: inventorySources.trackingStatus,
 					trackingSyncedAt: inventorySources.trackingSyncedAt
 				})
 				.from(inventorySources)
@@ -540,7 +544,11 @@ export async function trackingSettingsPage(
 			listUnreadBlueprints(env, userId)
 		]);
 	return {
-		connections: connections.map((c) => ({ ...c, kind: c.kind as TrackingConnectionView['kind'] })),
+		connections: connections.map((c) => ({
+			...c,
+			kind: c.kind as TrackingConnectionView['kind'],
+			trackingStatus: c.trackingStatus as TrackingConnectionView['trackingStatus']
+		})),
 		rebuiltAt: state?.rebuiltAt ?? null,
 		dirty: Boolean(state?.dirty),
 		reviewCount,

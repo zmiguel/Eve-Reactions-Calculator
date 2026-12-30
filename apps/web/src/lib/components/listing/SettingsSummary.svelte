@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { CogOutline } from 'flowbite-svelte-icons';
 	import { formatPct } from '#lib/format.js';
 	import type { SettingsSummaryData } from './types';
@@ -34,34 +35,26 @@
 	);
 </script>
 
-<div class="space-y-2">
+<div class="space-y-3">
 	<a
-		href="/settings"
-		class="group inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-700 hover:border-primary-500 sm:text-sm dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:border-primary-400"
+		href={page.params.reactor ? `/settings?reactor=${page.params.reactor}` : '/settings'}
+		class="group flex w-fit flex-wrap items-center gap-x-4 gap-y-0.5 text-sm text-ink-2 xl:justify-end"
 		title="Change your settings"
 	>
-		<CogOutline class="h-4 w-4 text-gray-500 dark:text-gray-300" />
-		<span>{STRUCTURE[settings.structure]}</span>
-		<span aria-hidden="true" class="text-gray-400">·</span>
-		<span>{RIG[settings.meRig]} ME / {RIG[settings.teRig]} TE rigs</span>
-		<span aria-hidden="true" class="text-gray-400">·</span>
-		<span>{settings.systemName} ({settings.securityBand})</span>
-		<span aria-hidden="true" class="text-gray-400">·</span>
-		<span class="tabular-nums">
-			Cost index {formatPct(settings.costIndex * 100, 2)}{settings.costIndexOverridden ? ' (override)' : ''}
+		<span class="flex items-center gap-1.5 font-medium text-ink">
+			<CogOutline class="h-4 w-4 text-accent" />{STRUCTURE[settings.structure]}
 		</span>
-		<span aria-hidden="true" class="text-gray-400">·</span>
-		<span>Inputs: {settings.inputHub} {METHOD[settings.inputMethod]}</span>
-		<span aria-hidden="true" class="text-gray-400">·</span>
-		<span>Outputs: {settings.outputHub} {METHOD[settings.outputMethod]}</span>
-		<span class="ms-1 font-medium text-primary-700 group-hover:underline dark:text-primary-400">Edit</span>
+		<span>{RIG[settings.meRig]} ME / {RIG[settings.teRig]} TE rigs</span>
+		<span>{settings.systemName} ({settings.securityBand})</span>
+		<span class="tabular-nums">
+			<span class="text-muted">Cost index</span>
+			{formatPct(settings.costIndex * 100, 2)}{settings.costIndexOverridden ? ' (override)' : ''}
+		</span>
+		<span><span class="text-muted">Inputs:</span> {settings.inputHub} {METHOD[settings.inputMethod]}</span>
+		<span><span class="text-muted">Outputs:</span> {settings.outputHub} {METHOD[settings.outputMethod]}</span>
+		<span class="font-medium text-accent group-hover:underline">Edit</span>
 	</a>
 	{#each warningText as text (text)}
-		<p
-			role="alert"
-			class="rounded-lg border border-yellow-300 bg-yellow-50 px-3 py-2 text-sm text-yellow-800 dark:border-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300"
-		>
-			{text}
-		</p>
+		<p role="alert" class="note tone-warn">{text}</p>
 	{/each}
 </div>

@@ -13,7 +13,24 @@
 			? page.error.message
 			: null
 	);
-	const link = 'text-primary-700 hover:underline dark:text-primary-400';
+
+	const advice = $derived(
+		notFound
+			? 'The address may be mistyped, or the page was moved or removed.'
+			: page.status >= 500
+				? 'This is a problem on our side. Try again in a minute.'
+				: message
+					? null
+					: 'The address or the form sent something this page cannot use.'
+	);
+	const LINKS = [
+		...Object.entries(REACTOR_LABEL).map(([reactor, label]) => ({
+			href: `/${reactor}`,
+			label: `${label} reactions`
+		})),
+		{ href: '/planner', label: 'Planner' },
+		{ href: '/profits', label: 'Profits' }
+	];
 </script>
 
 <Seo
@@ -23,17 +40,33 @@
 	noindex
 />
 
-<div class="mx-auto max-w-xl space-y-4 py-8">
-	<h1 class="text-xl font-bold text-gray-800 sm:text-2xl dark:text-gray-200">{heading}</h1>
+<div class="mx-auto max-w-xl py-8 sm:py-16">
+	<p class="label tabular-nums">Error {page.status}</p>
+	<h1 class="title-1 mt-1">{heading}</h1>
 	{#if message}
-		<p class="rounded-lg bg-white p-4 text-sm dark:bg-gray-700" data-error-message>{message}</p>
+		<p class="mt-3 text-ink-2" data-error-message>{message}</p>
 	{/if}
-	<p class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-		<a href="/" class={link}>Home</a>
-		{#each Object.entries(REACTOR_LABEL) as [reactor, label] (reactor)}
-			<a href="/{reactor}" class={link}>{label} reactions</a>
-		{/each}
-		<a href="/planner" class={link}>Planner</a>
-		<a href="/profits" class={link}>Profits</a>
-	</p>
+	{#if advice}
+		<p class="mt-2 text-[0.9375rem] text-muted">{advice}</p>
+	{/if}
+	<div class="mt-6">
+		{#if page.status < 500}
+			<a href="/" class="btn btn-primary">Go to the home page</a>
+		{:else}
+			<a href={page.url.pathname + page.url.search} data-sveltekit-reload class="btn btn-primary">
+				Try again
+			</a>
+		{/if}
+	</div>
+	<nav aria-labelledby="error-links" class="mt-10 border-t border-line pt-4">
+		<p id="error-links" class="label">Or open</p>
+		<ul class="mt-1 flex flex-wrap gap-x-5 text-sm">
+			{#if page.status >= 500}
+				<li><a href="/" class="link inline-flex items-center py-1 pointer-coarse:min-h-11">Home</a></li>
+			{/if}
+			{#each LINKS as { href, label } (href)}
+				<li><a {href} class="link inline-flex items-center py-1 pointer-coarse:min-h-11">{label}</a></li>
+			{/each}
+		</ul>
+	</nav>
 </div>

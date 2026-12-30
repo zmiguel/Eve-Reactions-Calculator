@@ -8,6 +8,7 @@
 	import type { LedgerItemTrade } from '#lib/ledger/types.js';
 	import type { Paged } from '#lib/paging.js';
 	import PriceSource from './PriceSource.svelte';
+	import { ROW } from './rows';
 
 	interface Props {
 		data: Paged<LedgerItemTrade>;
@@ -40,9 +41,6 @@
 
 	const now = Date.now();
 	const KIND = { market: 'Market', contract: 'Contract' } as const;
-	const cell = 'px-3 py-2 align-top';
-	const num = `${cell} text-right tabular-nums whitespace-nowrap`;
-	const muted = 'text-xs text-gray-500 dark:text-gray-400';
 </script>
 
 <PagedTable
@@ -51,10 +49,11 @@
 	endpoint="/profits/data/item-trades/{typeId}"
 	label="Purchases and sales"
 	noun="trades"
+	rowKey={(trade) => `${trade.ref} ${trade.direction}`}
 >
 	{#snippet empty()}
 		<p
-			class="py-2 text-sm text-gray-500 dark:text-gray-400"
+			class="card p-5 text-sm text-muted"
 			data-empty="trades"
 			data-batches-from={listed.map(([o]) => o).join(' ')}
 		>
@@ -62,33 +61,27 @@
 		</p>
 	{/snippet}
 	{#snippet head()}
-		<tr>
-			<th class="px-3 py-2">Date</th>
-			<th class="px-3 py-2">Direction</th>
-			<th class="px-3 py-2">Kind</th>
-			<th class="px-3 py-2 text-right">Quantity</th>
-			<th class="px-3 py-2 text-right">Unit price</th>
-			<th class="px-3 py-2 text-right">Total</th>
-			<th class="px-3 py-2">Price source</th>
+		<tr class={ROW.head}>
+			<th scope="col">Date</th>
+			<th scope="col">Direction</th>
+			<th scope="col">Kind</th>
+			<th scope="col" class="num">Quantity</th>
+			<th scope="col" class="num">Unit price</th>
+			<th scope="col" class="num">Total</th>
+			<th scope="col">Price source</th>
 		</tr>
 	{/snippet}
 	{#snippet row(trade: LedgerItemTrade)}
 		{const badge = $derived(DIRECTION_BADGE[trade.direction])}
 		{const untracked = $derived(trade.sourceKind === UNTRACKED)}
-		<tr
-			class="border-t border-gray-200 dark:border-gray-600"
-			data-trade={trade.ref}
-			data-untracked={untracked || undefined}
-		>
-			<td class="{cell} whitespace-nowrap">
-				<span class="cursor-help text-gray-800 dark:text-gray-200" title={formatUtc(trade.at)}>
-					{formatRelative(trade.at, now)}
-				</span>
-			</td>
-			<td class={cell}><Pill tone={badge.tone}>{badge.label}</Pill></td>
-			<td class="{cell} text-gray-800 dark:text-gray-200">{KIND[trade.kind]}</td>
-			<td class={num}>{formatNumber(trade.quantity)}</td>
-			<td class={num}>
+		<tr class={ROW.row} data-trade={trade.ref} data-untracked={untracked || undefined}>
+			<th scope="row" class="{ROW.date} whitespace-nowrap">
+				<span class="cursor-help" title={formatUtc(trade.at)}>{formatRelative(trade.at, now)}</span>
+			</th>
+			<td class="max-sm:row-start-1"><Pill tone={badge.tone}>{badge.label}</Pill></td>
+			<td class="max-sm:col-span-2 max-sm:row-start-1">{KIND[trade.kind]}</td>
+			<td class={ROW.quantity} translate="no">{formatNumber(trade.quantity)}</td>
+			<td class="{ROW.unit} max-sm:col-span-2">
 				<Isk
 					value={untracked ? null : trade.unitPrice}
 					missing={untracked
@@ -99,13 +92,13 @@
 						: null}
 				/>
 			</td>
-			<td class={num}>
+			<td class={ROW.total}>
 				<Isk
 					value={untracked || trade.unitPrice === null ? null : trade.unitPrice * trade.quantity}
 					missing={untracked ? UNTRACKED_TEXT : null}
 				/>
 			</td>
-			<td class={cell}>
+			<td class={ROW.wide}>
 				{#if trade.sourceKind !== null && trade.sourceText !== null}
 					<PriceSource
 						kind={trade.sourceKind}
@@ -114,7 +107,7 @@
 						text={trade.sourceText}
 					/>
 				{:else}
-					<span class={muted}>Between your own characters and corporations</span>
+					<span class="text-xs text-muted">Between your own characters and corporations</span>
 				{/if}
 			</td>
 		</tr>

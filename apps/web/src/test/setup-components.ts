@@ -1,4 +1,4 @@
-// jsdom lacks matchMedia; svelte/motion (used by flowbite-svelte) queries it at import time.
+// jsdom lacks matchMedia; ApexCharts and the theme code query it.
 if (typeof window !== 'undefined' && !window.matchMedia) {
 	window.matchMedia = (query: string) =>
 		({
@@ -13,7 +13,21 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
 		}) as MediaQueryList;
 }
 
-// jsdom lacks the <dialog> methods; flowbite-svelte's Modal opens with showModal() and closes with close().
+// jsdom has no layout: `bind:clientWidth` and its kin only need the observer to exist.
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+};
+
+// Charts are drawn once their plot has a width.
+if (typeof Element !== 'undefined')
+	Object.defineProperty(Element.prototype, 'clientWidth', { configurable: true, get: () => 800 });
+
+// The search lists scroll their active option into view.
+if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= () => {};
+
+// jsdom lacks the <dialog> methods: the app's dialogs open with showModal() and close with close().
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
 	HTMLDialogElement.prototype.show = function (this: HTMLDialogElement) {
 		this.open = true;
@@ -24,7 +38,7 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
 	};
 }
 
-// jsdom lacks the Web Animations API that Svelte transitions (the Modal's fade) run on: finish at once.
+// jsdom lacks the Web Animations API that Svelte transitions run on: finish at once.
 if (typeof Element !== 'undefined' && !Element.prototype.animate) {
 	Element.prototype.animate = function () {
 		const animation = {

@@ -2,6 +2,8 @@
  * Test shim for `$app/state` (web-components project). `page` is a plain object; tests set the current
  * URL with `setPage({ url })` before rendering and call `resetPage()` afterwards (import by relative path).
  */
+import { SvelteMap } from 'svelte/reactivity';
+
 type PageState = {
 	url: URL;
 	params: Record<string, string>;
@@ -11,6 +13,7 @@ type PageState = {
 	data: Record<string, unknown>;
 	form: unknown;
 	state: App.PageState;
+	shallow: { url: URL } | null;
 };
 
 const initial = (): PageState => ({
@@ -21,10 +24,18 @@ const initial = (): PageState => ({
 	error: null,
 	data: {},
 	form: null,
-	state: {}
+	state: {},
+	shallow: null
 });
 
-export const page: PageState = initial();
+/** The address after a shallow `goto`, reactive as in SvelteKit: every table on the page follows it. */
+const shallow = new SvelteMap<'now', PageState['shallow']>();
+
+export const page: PageState = Object.defineProperty(initial(), 'shallow', {
+	enumerable: true,
+	get: () => shallow.get('now') ?? null,
+	set: (value: PageState['shallow']) => void shallow.set('now', value)
+});
 
 export function setPage(next: Partial<Omit<PageState, 'url'>> & { url?: string | URL }) {
 	const { url, ...rest } = next;

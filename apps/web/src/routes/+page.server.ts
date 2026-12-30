@@ -1,4 +1,4 @@
-import { formatIsk } from '#lib/format.js';
+import { formatIsk, formatRelative } from '#lib/format.js';
 import { loadCalc } from '#lib/server/context.js';
 import {
 	finalRows,
@@ -9,7 +9,7 @@ import {
 	reactorBoards,
 	recentListings
 } from '#lib/server/home.js';
-import { formatAge, profileSystems } from '#lib/server/listing.js';
+import { profileSystems } from '#lib/server/listing.js';
 import { getMarketStats } from '#lib/server/planner.js';
 import { REACTOR_LABEL } from '#lib/site.js';
 import type { PageServerLoad } from './$types';
@@ -27,7 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		recentListings(env, ctx, hubs, market.snapshotAt)
 	]);
 	const boards = reactorBoards(ctx, hubs, stats, finalRows(ctx), recent.days);
-	const pricesAge = formatAge(Date.now() - market.snapshotAt);
+	const pricesAge = formatRelative(market.snapshotAt, Date.now());
 	const best = boards
 		.flatMap((b) =>
 			[...b.single.items, ...(b.chain?.items ?? [])].map((item) => ({ item, reactor: b.reactor }))

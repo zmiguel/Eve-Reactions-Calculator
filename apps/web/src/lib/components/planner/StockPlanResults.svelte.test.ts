@@ -121,6 +121,16 @@ describe('StockPlanResults', () => {
 		).toBe('100');
 	});
 
+	it('says "1 run" for a job of one run', () => {
+		const base = stockPlan();
+		const [first, second] = base.cycles;
+		const one = { ...second, jobs: [{ ...second.jobs[0], slots: 1, runsPerSlot: [1], runs: 1 }] };
+		const { container } = setup(stockPlan({ cycles: [first, one] }));
+		const jobs = [...container.querySelectorAll('[data-stock-job] th')].map((j) => text(j));
+		expect(jobs[0]).toMatch(/2 × 62 \+ 1 × 61 runs \/ slot$/);
+		expect(jobs.at(-1)).toMatch(/ 1 run \/ slot$/);
+	});
+
 	it('shows no cycles after the last one with jobs, and says no further cycles are needed', () => {
 		const base = stockPlan();
 		const empty = (cycle: number) => ({
@@ -165,18 +175,34 @@ describe('StockPlanResults', () => {
 		expect(text(container.querySelector('[data-stock-note]'))).toMatch(/^Nothing else is bought/);
 	});
 
+	it('says so when the stock covers every fuel block', () => {
+		const fuelOf = (container: HTMLElement) => container.querySelector('[data-stock-fuel]')!;
+		const none = setup(stockPlan({ fuelToBuy: [] }), false).container;
+		expect(text(fuelOf(none))).toContain('No fuel blocks to buy');
+		expect(text(none.querySelector('[data-stock-note]'))).not.toContain('listed below');
+		expect(fuelOf(none).querySelector('table')).toBeNull();
+		expect(text(setup().container.querySelector('[data-stock-note]'))).toContain(
+			'plus the fuel blocks and formulas listed below'
+		);
+	});
+
 	it('lists formulas to buy only when allowed and not empty', () => {
 		const allowed = setup();
 		const row = allowed.container.querySelector(
 			`[data-stock-formulas] [data-formula="${CARBONIDE_FORMULA}"]`
 		)!;
 		expect([...row.children].map((cell) => text(cell))).toEqual([
-			'Crystalline Carbonide Reaction Formula',
+			// The unit price again: under the name on a phone, whose table has no column for it.
+			'Crystalline Carbonide Reaction Formula 50.00M each',
 			'2',
 			'50.00M',
 			'100.00M'
 		]);
-		expect(allowed.container.querySelector('[data-metric="Formula cost"]')).not.toBeNull();
+		const share = (label: string) => text(allowed.container.querySelector(`[data-share="${label}"]`));
+		expect([share('Fuel cost'), share('Formulas to buy')]).toEqual([
+			'Fuel cost 28.88M 14.4%',
+			'Formulas to buy 100.00M 50.0%'
+		]);
 		allowed.unmount();
 
 		expect(setup(stockPlan(), false).container.querySelector('[data-stock-formulas]')).toBeNull();
@@ -192,7 +218,7 @@ describe('StockPlanResults', () => {
 		);
 		const perSlotDay = container.querySelector('[data-metric="Profit / slot / day"]')!;
 		expect(text(perSlotDay.querySelector('dd'))).toBe('757.86K');
-		expect(perSlotDay.querySelector('dd')!.className).toMatch(/text-green-600/);
+		expect(perSlotDay.querySelector('dd')!.className).toMatch(/text-gain/);
 		expect(perSlotDay.querySelector('dt')!.getAttribute('title')).toBe(
 			'Value added ÷ (slots used × cycle days, summed over the cycles)'
 		);
@@ -216,21 +242,17 @@ describe('StockPlanResults', () => {
 			})
 		);
 		const section = container.querySelector('[data-stock-leftover]')!;
-		expect([...section.querySelectorAll('tbody')].map((g) => (g as HTMLElement).dataset.group)).toEqual([
-			'fuel',
-			'raw',
-			'intermediate',
-			'product',
-			'other'
-		]);
-		expect([...section.querySelectorAll('tbody th')].map((h) => text(h))).toEqual([
+		expect(
+			[...section.querySelectorAll('[data-group]')].map((g) => (g as HTMLElement).dataset.group)
+		).toEqual(['fuel', 'raw', 'intermediate', 'product', 'other']);
+		expect([...section.querySelectorAll('h4')].map((h) => text(h))).toEqual([
 			'Fuel blocks',
 			'Raw materials',
 			'Intermediates',
 			'Products',
 			'Other'
 		]);
-		expect([...section.querySelectorAll('tr[data-type-id]')].map((r) => text(r.children[0]))).toEqual([
+		expect([...section.querySelectorAll('li[data-type-id]')].map((r) => text(r.children[1]))).toEqual([
 			'Oxygen Fuel Block',
 			'Hydrocarbons',
 			'Cobalt',
@@ -239,7 +261,9 @@ describe('StockPlanResults', () => {
 			'Mystery Goo'
 		]);
 		const groups = (marker: string) =>
-			[...container.querySelectorAll(`[data-${marker}] tbody`)].map((g) => (g as HTMLElement).dataset.group);
+			[...container.querySelectorAll(`[data-${marker}] [data-group]`)].map(
+				(g) => (g as HTMLElement).dataset.group
+			);
 		expect(groups('stock-consumed')).toEqual(['raw', 'intermediate']);
 		expect(groups('stock-produced')).toEqual(['intermediate', 'product']);
 	});

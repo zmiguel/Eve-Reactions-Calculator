@@ -204,6 +204,26 @@ describe('getProfitSeries', () => {
 		expect(series.every((p) => p.approximate)).toBe(true);
 	});
 
+	it('the last 7 days before today also get the profit of the jobs chosen at their own prices', async () => {
+		const { env, calc, bySlug } = await setup();
+		const reaction = bySlug('titanium-carbide');
+		const types = chainTypes(reaction, producerIndex(calc.dataset), true);
+		for (let d = 0; d <= 10; d++) insertDaily(env, isoDate(NOW - d * DAY), 'jita', types);
+		const free = { view: 'chain', outputMode: 'product', slotAllocation: 'optimal' } as const;
+		const series = await getProfitSeries(asEnv(env), reaction, calc.ctx, '30d', {
+			...free,
+			lines: 1,
+			free,
+			now: NOW
+		});
+		const recent = series.filter((p) => 'freeProfit' in p);
+		expect(recent.map((p) => p.date)).toEqual([7, 6, 5, 4, 3, 2, 1].map((d) => isoDate(NOW - d * DAY)));
+		// Free to run more lines, the jobs earn at least as much per slot as the fixed single line.
+		const same = await getProfitSeries(asEnv(env), reaction, calc.ctx, '30d', { ...free, now: NOW });
+		expect(recent.map((p) => p.freeProfit)).toEqual(same.slice(3, 10).map((p) => p.profitPerSlotDay));
+		expect(recent[0].freeProfit).toBeGreaterThan(recent[0].profitPerSlotDay!);
+	});
+
 	it('chain view prices every chain type with a single bounded query', async () => {
 		const { env, calc, bySlug } = await setup();
 		const reaction = bySlug('titanium-carbide');

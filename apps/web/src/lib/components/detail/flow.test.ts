@@ -5,7 +5,7 @@ import { loadDetail, type DetailData } from '#lib/server/detail.js';
 import { asEnv, fakeEnv } from '../../../test/fakes';
 import { NOW, defaults, insertSystems, loadSde, putKv } from '../../../test/fixtures';
 import { unrefinedChain } from '../../../test/chain';
-import { FLOW_GEOMETRY, layoutChainFlow, wrapName, type FlowLayout } from './flow';
+import { FLOW_GEOMETRY, flowPath, layoutChainFlow, layoutFlow, wrapName, type FlowLayout } from './flow';
 
 beforeEach(() => clearDataMemo());
 
@@ -45,7 +45,7 @@ function expectWellFormed(layout: FlowLayout) {
 		const to = layout.nodes.find((n) => n.id === e.to)!;
 		expect(from.column).toBeLessThan(to.column);
 		expect(e.path.startsWith(`M${from.x + from.width} `)).toBe(true);
-		expect(e.path).toMatch(new RegExp(` ${to.x} [\\d.]+$`));
+		expect(e.path).toMatch(new RegExp(`[ L]${to.x} [\\d.]+$`));
 	}
 	for (let col = 0; col < layout.columns; col++) {
 		const column = layout.nodes.filter((n) => n.column === col).sort((a, b) => a.y - b.y);
@@ -60,7 +60,181 @@ function expectWellFormed(layout: FlowLayout) {
 		expect(n.x + n.width).toBeLessThanOrEqual(layout.width);
 		expect(n.y + n.height).toBeLessThanOrEqual(layout.height);
 	}
+	expectLegible(layout);
 }
+
+interface Stretch {
+	from: string;
+	vertical: boolean;
+	/** The height of a horizontal stretch, the x of a vertical one. */
+	at: number;
+	low: number;
+	high: number;
+}
+
+/** The straight stretches of every line, corners cut square. */
+function stretches(layout: FlowLayout): Stretch[] {
+	return layout.edges.flatMap((e) => {
+		const points: [number, number][] = [];
+		for (const [, command, numbers] of e.path.matchAll(/([MLHVQ])([^MLHVQ]*)/g)) {
+			const n = numbers.trim().split(' ').map(Number);
+			const last = points.at(-1);
+			if (command === 'H') points.push([n[0], last![1]]);
+			else if (command === 'V') points.push([last![0], n[0]]);
+			// The control point of a bend is its corner.
+			else points.push([n[0], n[1]], ...(command === 'Q' ? [[n[2], n[3]] as [number, number]] : []));
+		}
+		return points.slice(1).map(([x, y], i) => {
+			const [px, py] = points[i];
+			const vertical = Math.abs(x - px) < 0.2;
+			expect(vertical || Math.abs(y - py) < 0.2).toBe(true);
+			const [a, b] = vertical ? [py, y] : [px, x];
+			return { from: e.from, vertical, at: vertical ? x : y, low: Math.min(a, b), high: Math.max(a, b) };
+		});
+	});
+}
+
+/** No lines of two items on top of each other, none through a box, and no trunk through a number. */
+function expectLegible(layout: FlowLayout) {
+	const all = stretches(layout).filter((s) => s.high - s.low > 0.5);
+	const wrong: string[] = [];
+	all.forEach((a, i) => {
+		for (const b of all.slice(0, i))
+			if (a.from !== b.from && a.vertical === b.vertical && Math.abs(a.at - b.at) < 3)
+				if (Math.min(a.high, b.high) - Math.max(a.low, b.low) > 1) wrong.push(`${a.from} on ${b.from}`);
+		for (const n of layout.nodes) {
+			const [at, size, low, length] = a.vertical
+				? [n.x, n.width, n.y, n.height]
+				: [n.y, n.height, n.x, n.width];
+			if (a.at > at && a.at < at + size && a.high > low + 1 && a.low < low + length - 1)
+				wrong.push(`${a.from} through ${n.id}`);
+		}
+		if (!a.vertical) return;
+		for (const e of layout.edges) {
+			const left = e.labelX - 6 * String(e.quantity).length;
+			if (a.at > left && a.at < e.labelX && a.low < e.labelY && a.high > e.labelY - 9)
+				wrong.push(`${a.from} through the number of ${e.id}`);
+		}
+	});
+	expect(wrong).toEqual([]);
+}
+
+/** A plan as busy as they get: 4 fuel blocks for everything, 24 materials, 28 intermediates, 20 targets. */
+function busyPlan() {
+	let seed = 7;
+	const pick = (n: number) => (seed = (seed * 16807) % 2147483647) % n;
+	const node = (id: string, column: number) => ({
+		id,
+		kind: (['bought', 'intermediate', 'final'] as const)[column],
+		typeId: 1,
+		name: id,
+		lines: [id],
+		quantity: 1,
+		reused: null,
+		runs: 1,
+		slots: 1,
+		reprocessedInto: null,
+		unpriced: false,
+		column
+	});
+	const list = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+	const [fuel, raw, made, targets] = [list('fuel', 4), list('raw', 24), list('made', 28), list('target', 20)];
+	const inputs = (to: string, from: string[], n: number) => {
+		const chosen = new Set([fuel[pick(4)]]);
+		while (chosen.size < n) chosen.add(from[pick(from.length)]);
+		return [...chosen].map((id, order) => ({
+			id: `${id}>${to}`,
+			from: id,
+			to,
+			quantity: 1_000 + pick(300_000),
+			material: id,
+			order
+		}));
+	};
+	const edges = [
+		...made.flatMap((id) => inputs(id, raw, 3)),
+		...targets.flatMap((id) => inputs(id, made, 3 + pick(3)))
+	];
+	const used = new Set(edges.flatMap((e) => [e.from, e.to]));
+	return {
+		nodes: [fuel, raw, made, targets, []].flatMap((ids, i) =>
+			ids.filter((id) => used.has(id)).map((id) => node(id, Math.max(0, i - 1)))
+		),
+		edges,
+		backEdges: [],
+		top: new Set(fuel)
+	};
+}
+
+describe('layoutFlow of a busy plan', () => {
+	it('keeps every line apart, with fuel blocks on top', () => {
+		for (const width of [0, 1300, 2000]) {
+			const layout = layoutFlow(busyPlan(), width);
+			expectWellFormed(layout);
+			const first = layout.nodes.filter((n) => n.column === 0).sort((a, b) => a.y - b.y);
+			expect(first.slice(0, 4).every((n) => n.id.startsWith('fuel'))).toBe(true);
+		}
+	});
+
+	it('starts the lines of reused materials below the line to the consumers', () => {
+		const busy = busyPlan();
+		const made = busy.nodes.filter((n) => n.column === 1 && busy.edges.some((e) => e.from === n.id));
+		const raw = busy.nodes.filter((n) => n.id.startsWith('raw'));
+		const backEdges = made.flatMap((n, i) =>
+			[raw[i % raw.length], raw[(i + 5) % raw.length]].map((r, order) => ({
+				id: `${n.id}<${r.id}`,
+				from: n.id,
+				to: r.id,
+				quantity: 1_000,
+				material: r.name,
+				order
+			}))
+		);
+		const layout = layoutFlow({ ...busy, backEdges });
+		expect(layout.backEdges).toHaveLength(2 * made.length);
+		for (const back of layout.backEdges) {
+			const start = Number(/^M[\d.]+ ([\d.]+)/.exec(back.path)![1]);
+			expect(start - layout.nodes.find((n) => n.id === back.from)!.out!.y).toBeGreaterThanOrEqual(5);
+		}
+	});
+
+	it('moves the stages further apart on a wider page, never past its width', () => {
+		const at = (width: number) => layoutFlow(busyPlan(), width);
+		const least = at(0);
+		expect(at(least.width - 100).width).toBe(least.width);
+		const wide = at(least.width + 300);
+		expect(wide.width).toBeGreaterThan(least.width + 290);
+		expect(wide.width).toBeLessThanOrEqual(least.width + 300);
+		expect(wide.height).toBe(least.height);
+		expect(at(9_000).width).toBe(
+			2 * FLOW_GEOMETRY.padding + 3 * FLOW_GEOMETRY.nodeWidth + 2 * FLOW_GEOMETRY.maxGap
+		);
+	});
+
+	it('gives the inputs of one job different colours', () => {
+		const layout = layoutFlow(busyPlan());
+		const repeated = layout.nodes.filter((n) => {
+			const tones = layout.edges.filter((e) => e.to === n.id).map((e) => e.tone);
+			return new Set(tones).size < tones.length;
+		});
+		// Six colours cannot always do it in a plan this dense: 2 of its 48 jobs.
+		expect(repeated.length).toBeLessThanOrEqual(2);
+	});
+});
+
+describe('flowPath', () => {
+	it('holds everything an item is made of and everything it ends up in, and nothing else', () => {
+		const layout = layoutChainFlow(unrefinedChain());
+		const path = flowPath(layout, 'job:0.0');
+		const into = layout.edges.filter((e) => e.to === 'job:0.0').map((e) => e.from);
+		expect(path.has('job:0')).toBe(true);
+		for (const id of into) expect(path.has(id)).toBe(true);
+		// The other inputs of the product are not on the way.
+		for (const e of layout.edges.filter((x) => x.to === 'job:0' && x.from !== 'job:0.0'))
+			expect(path.has(e.id)).toBe(false);
+		expect(flowPath(layout, 'job:0').size).toBe(layout.nodes.length + layout.edges.length);
+	});
+});
 
 describe('layoutChainFlow', () => {
 	it('lays the Titanium Carbide chain out in 3 columns: bought → intermediates → product', async () => {
@@ -129,9 +303,6 @@ describe('layoutChainFlow', () => {
 		const layout = layoutChainFlow(data.root);
 		expect(layout.columns).toBe(2);
 		expect(layout.nodes.filter((n) => n.kind === 'bought')).toHaveLength(data.result.inputs.length);
-		expect(layout.width).toBe(
-			2 * FLOW_GEOMETRY.padding + 2 * FLOW_GEOMETRY.nodeWidth + FLOW_GEOMETRY.columnGap
-		);
 		expectWellFormed(layout);
 	});
 

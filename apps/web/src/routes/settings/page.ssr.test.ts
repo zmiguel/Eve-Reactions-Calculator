@@ -49,6 +49,7 @@ describe('/settings (server-rendered)', () => {
 		expect(body).toContain('Saved in this browser (cookie)');
 		expect(body).toContain('log in with EVE Online</a> to sync them across devices');
 		expect(body).not.toContain('Synced to your account');
+		expect(body).toContain('kept in a single functional cookie');
 		expect(body).toContain('href="/auth/login?purpose=login&amp;returnTo=%2Fsettings"');
 	});
 
@@ -58,6 +59,7 @@ describe('/settings (server-rendered)', () => {
 		});
 		expect(body).toContain('Synced to your account');
 		expect(body).toContain('last saved 2026-10-06 12:00 UTC');
+		expect(body).not.toContain('cookie');
 	});
 
 	it('renders a no-JS form: POST ?/save, all shared fields, contract basis and shipping inputs enabled', async () => {
@@ -83,8 +85,10 @@ describe('/settings (server-rendered)', () => {
 			expect(body).toContain(`name="${name}"`);
 		expect(body).not.toMatch(/name="shared\.shipping\.input\.iskPerM3"[^>]*disabled=""/);
 		expect(body).toContain('ME ×0.9760');
-		expect(body).toMatch(/<input type="radio" checked="" value="single" name="slotAllocation"/);
-		expect(body).toMatch(/<input type="radio" value="optimal" name="slotAllocation"/);
+		const slotRadio = (value: string) =>
+			body.match(new RegExp(`<input[^>]*name="slotAllocation"[^>]*value="${value}"[^>]*>`))![0];
+		expect(slotRadio('single')).toContain('checked');
+		expect(slotRadio('optimal')).not.toContain('checked');
 		expect(body).toContain('Chain slot allocation');
 	});
 
@@ -111,6 +115,16 @@ describe('/settings (server-rendered)', () => {
 		expect(body).toMatch(/<form[^>]*action="\?\/import"/);
 		expect(body).toContain('Apply these settings');
 		expect(body).toContain(`name="code" value="${await encodeSettings(imported)}"`);
+	});
+
+	it('an import is one decision: no settings form beside it, and nothing to apply when it changes nothing', async () => {
+		const other = await ssr(`/settings?import=${await encodeSettings(Settings.parse({ cycleDays: 3 }))}`);
+		expect(other.body).toContain('Apply these settings');
+		expect(other.body).not.toContain('data-settings-form');
+		const same = await ssr(`/settings?import=${await encodeSettings(DEFAULT_SETTINGS)}`);
+		expect(same.body).toContain('These settings are identical to yours.');
+		expect(same.body).not.toContain('Apply these settings');
+		expect(same.body).toMatch(/<a href="\/settings"[^>]*>Keep my settings<\/a>/);
 	});
 
 	it('shows an invalid-import notice and the share link of the current settings', async () => {

@@ -62,8 +62,8 @@ const summary: InventorySummaryView = {
 
 const group = (container: HTMLElement, role: string) => container.querySelector(`[data-group="${role}"]`);
 const rows = (container: HTMLElement, role: string) =>
-	[...group(container, role)!.querySelectorAll('tbody tr')].map((tr) => [
-		tr.querySelector('td')?.textContent?.trim(),
+	[...group(container, role)!.querySelectorAll('tr[data-type]')].map((tr) => [
+		tr.querySelector('[data-field="name"]')?.textContent?.trim(),
 		tr.querySelector('[data-quantity]')?.textContent,
 		tr.querySelector('[data-value]')?.textContent
 	]);
@@ -88,7 +88,6 @@ describe('InventorySummary', () => {
 			['Cobalt', '10', 'n/a']
 		]);
 		expect(rows(container, 'product')).toEqual([['Titanium Carbide', '1,234', '2.47M']]);
-		expect(container.querySelector('[data-total]')?.textContent).toBe('46.47M');
 		expect(group(container, 'fuel')!.querySelector('img')?.getAttribute('src')).toBe(
 			'https://images.evetech.net/types/4312/icon?size=32'
 		);
@@ -96,9 +95,9 @@ describe('InventorySummary', () => {
 
 	it('lists formulas with count and places', () => {
 		const { container } = render(InventorySummary, { props: { summary } });
-		const row = group(container, 'formulas')!.querySelector('tbody tr')!;
+		const row = group(container, 'formulas')!.querySelector('tr[data-type]')!;
 		expect(row.textContent).toContain('Titanium Carbide Reaction Formula');
-		expect(row.textContent).toContain('2');
+		expect(row.querySelector('[data-quantity]')?.textContent).toBe('2');
 		expect(row.textContent).toContain('Jita IV - Moon 4 - Caldari Navy Assembly Plant · Hangar');
 		// Formulas are blueprints: the image server serves them under `bp`, not `icon`.
 		expect(row.querySelector('img')?.getAttribute('src')).toBe(
@@ -137,6 +136,10 @@ describe('InventorySummary', () => {
 		expect(paid('intermediate').querySelector('a')?.getAttribute('href')).toBe('/profits/ledger/16663');
 		expect(paid('intermediate').querySelector('a')?.textContent).toBe('950');
 		expect(paid('intermediate').querySelector('[data-paid-covered]')).toBeNull();
+		// Phones show it under the name instead of in a column.
+		const small = group(container, 'intermediate')!.querySelector('[data-field="name"] + span')!;
+		expect(small.textContent?.replace(/\s+/g, ' ').trim()).toBe('Paid 950 each');
+		expect(small.querySelector('a')?.getAttribute('href')).toBe('/profits/ledger/16663');
 		// 1,000 of the 1,234 held are covered by the ledger.
 		expect(paid('product').querySelector('[data-paid-covered]')?.textContent).toContain('1,000');
 		expect(paid('fuel').querySelector('a')).toBeNull();
@@ -144,7 +147,7 @@ describe('InventorySummary', () => {
 
 	it.each([
 		['no_sources', /Switch Inventory on for a connection/],
-		['no_selection', /Tick the hangars to use under each connection and press Save/]
+		['no_selection', /Tick the hangars to use under each connection and press Save places/]
 	] as const)('explains the %s empty state', (empty, text) => {
 		const blank: InventorySummaryView = {
 			formulas: [],

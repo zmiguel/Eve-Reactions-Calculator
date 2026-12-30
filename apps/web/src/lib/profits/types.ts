@@ -20,7 +20,7 @@ export interface OverviewKpis {
 	 * plus losses of jobs cancelled in it.
 	 */
 	realized: number;
-	/** The same over the previous period of the same length; null for `all`. */
+	/** The same over the previous period of the same length; null for `all` and when nothing was tracked by then. */
 	realizedPrevious: number | null;
 	/** Units of job output used by manufacturing jobs started in the period (counted in `realized`). */
 	manufacturedQty: number;
@@ -108,8 +108,10 @@ export interface ReactionTableRow {
 	/** Jobs whose expected profit could not be valued (left out of `expected`). */
 	unvalued: number;
 	/** `expected` ÷ `spent` × 100; null when nothing was spent. */
-	marginPct: number | null;
+	roiPct: number | null;
 	profitPerSlotDay: number | null;
+	/** Later jobs used the whole output: its profit is counted in theirs. */
+	passedOn: boolean;
 }
 
 export interface SaleTableRow {

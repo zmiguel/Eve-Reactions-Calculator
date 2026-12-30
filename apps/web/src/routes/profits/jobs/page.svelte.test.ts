@@ -1,7 +1,9 @@
 import { render } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { JobRow, JobsPageData, JobTotalsView } from '#lib/jobs/types.js';
+import { lastList } from '#lib/components/jobs/last-list.js';
 import { paginate } from '#lib/paging.js';
+import { beforeNavigateHooks, resetNavigation } from '../../../test/shims/app/navigation';
 import { resetPage, setPage } from '../../../test/shims/app/state';
 import Page from './+page.svelte';
 
@@ -35,6 +37,7 @@ const row: JobRow = {
 	inputCost: 1000,
 	jobCost: 100,
 	output: null,
+	runningOutputQty: null,
 	realizedProfit: 50,
 	expectedProfit: 80,
 	expectedNote: null
@@ -66,6 +69,7 @@ const renderPage = (pageData = data()) => render(Page, { props: { data: pageData
 beforeEach(() => setPage({ url: 'https://reactions.coalition.space/profits/jobs' }));
 afterEach(() => {
 	resetPage();
+	resetNavigation();
 	document.head.innerHTML = '';
 });
 
@@ -97,9 +101,14 @@ describe('/profits/jobs page', () => {
 				filters: { period: 'all', status: 'running', formula: null, connection: null, sort: 'newest' }
 			})
 		);
-		expect(all.container.querySelector('[data-empty="filtered"] a')?.getAttribute('href')).toBe(
-			'/profits/jobs'
-		);
+		const clear = all.container.querySelector<HTMLElement>('[data-empty="filtered"] a')!;
+		expect(clear.getAttribute('href')).toBe('/profits/jobs');
+		// The only one, and it leaves the focus on the filters.
+		expect(all.container.querySelector('[data-clear]')).toBeNull();
+		container.remove();
+		clear.addEventListener('click', (e) => e.preventDefault());
+		clear.click();
+		expect(document.activeElement).toBe(all.container.querySelector('[data-filters] input'));
 	});
 
 	it('with a default period of all, the show-all link leaves the period out', () => {
@@ -128,6 +137,49 @@ describe('/profits/jobs page', () => {
 		expect(
 			renderPage(data({ totals: totals({ unvalued: 2 }) })).container.querySelector('[data-unvalued]')
 		).not.toBeNull();
+	});
+
+	it('says that the total cost has the running jobs in it, the profits not', () => {
+		const counts = { all: 3, running: 2, finished: 1, cancelled: 0 };
+		const { container } = renderPage(data({ counts }));
+		const note = (key: string) =>
+			container.querySelector(`[data-total="${key}"]`)!.nextElementSibling!.textContent!.trim();
+		expect(note('spent')).toBe('inputs at their cost and job costs, 2 running included');
+	});
+
+	it('jobs whose whole output went into later jobs: that instead of a profit of 0', () => {
+		const used = { realizedProfit: 0, expectedProfit: 0, soldQty: 0, manufacturedQty: 0, unsoldQty: 0 };
+		const { container } = renderPage(data({ totals: totals(used) }));
+		for (const key of ['realized', 'expected']) {
+			const total = container.querySelector(`[data-total="${key}"]`)!;
+			expect(total.querySelector('[data-isk="none"]')).not.toBeNull();
+			expect(total.nextElementSibling!.textContent!.trim()).toBe('used in your jobs, whose profit counts it');
+		}
+	});
+
+	it('only running jobs: no profit yet instead of a zero', () => {
+		const { container } = renderPage(
+			data({
+				counts: { all: 2, running: 2, finished: 0, cancelled: 0 },
+				totals: totals({ jobs: 2, realizedProfit: 0, expectedProfit: 0, soldQty: 0, unsoldQty: 0 })
+			})
+		);
+		for (const name of ['realized', 'expected']) {
+			const total = container.querySelector(`[data-total="${name}"]`)!;
+			expect(total.querySelector('[data-isk="none"]')).not.toBeNull();
+			expect(total.parentElement!.textContent).toContain('counted once a job has ended');
+		}
+	});
+
+	it('leaving for a job page remembers the list with its filters', () => {
+		setPage({ url: 'https://reactions.coalition.space/profits/jobs?status=finished&page=2' });
+		renderPage();
+		const leave = (id: string) => beforeNavigateHooks.at(-1)!({ to: { route: { id } } });
+		leave('/profits');
+		expect(lastList.href).toBe('/profits/jobs');
+		leave('/profits/jobs/[jobId=integer]');
+		expect(lastList.href).toBe('/profits/jobs?status=finished&page=2');
+		lastList.href = '/profits/jobs';
 	});
 
 	it('links prices needing review to the ledger only when there are some', () => {

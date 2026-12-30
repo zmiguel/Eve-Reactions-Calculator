@@ -48,6 +48,9 @@ const u1 = (settings: Settings = defaults()) => ({ user: sessionUser('u1', [ALPH
 const page = (env: FakeEnv, filters: Partial<JobFilters> = {}, settings?: Settings, pageNumber = 1) =>
 	jobsPage(asEnv(env), u1(settings), { ...ALL, ...filters }, pageNumber, NOW);
 
+const detail = (env: FakeEnv, jobId: number, settings?: Settings) =>
+	jobDetailPage(asEnv(env), u1(settings), jobId, NOW);
+
 const ids = (data: JobsPageData) => data.jobs.rows.map((r) => r.jobId);
 const row = (data: JobsPageData, jobId: number) => data.jobs.rows.find((r) => r.jobId === jobId)!;
 
@@ -59,7 +62,7 @@ function sum(rows: JobRow[]): JobTotalsView {
 		runs: nonNull((r) => r.runs),
 		spent: nonNull((r) => (r.inputCost ?? 0) + (r.jobCost ?? 0)),
 		realizedProfit: nonNull((r) => r.realizedProfit),
-		expectedProfit: nonNull((r) => r.expectedProfit),
+		expectedProfit: nonNull((r) => (r.status === 'running' ? null : r.expectedProfit)),
 		unvalued: rows.filter((r) => r.expectedProfit === null && r.status !== 'running').length,
 		soldQty: nonNull((r) => r.output?.soldQty ?? 0),
 		usedQty: nonNull((r) => r.output?.usedQty ?? 0),
@@ -188,19 +191,21 @@ describe('jobsPage', () => {
 		const sorted = async (sort: JobFilters['sort']) => ids(await page(env, { sort }));
 		const data = await page(env);
 		const profit = (jobId: number) => row(data, jobId).expectedProfit ?? row(data, jobId).realizedProfit;
-		// Jobs without a profit yet (running, not calculated) come last, newest end date first.
-		const unknown = [JOB.running, 7020, JOB.pending];
+		// A running job counts with its estimate; jobs not calculated yet come last, newest end date first.
+		const unknown = [7020, JOB.pending];
 		for (const jobId of unknown) expect(profit(jobId)).toBeNull();
 		const desc = await sorted('profit_desc');
 		const asc = await sorted('profit_asc');
-		expect(desc.slice(4)).toEqual(unknown);
-		expect(asc.slice(4)).toEqual(unknown);
-		const valued = desc.slice(0, 4).map((id) => profit(id)!);
+		expect(desc.slice(5)).toEqual(unknown);
+		expect(asc.slice(5)).toEqual(unknown);
+		const valued = desc.slice(0, 5).map((id) => profit(id)!);
 		expect(valued).toEqual([...valued].sort((a, b) => b - a));
-		expect(new Set(valued).size).toBe(4);
-		expect(desc.slice(0, 4).sort()).toEqual([JOB.intermediate, JOB.final, JOB.cancelled, JOB.old].sort());
-		expect(asc.slice(0, 4)).toEqual(desc.slice(0, 4).reverse());
-		expect(desc[3]).toBe(JOB.cancelled);
+		expect(new Set(valued).size).toBe(5);
+		expect(desc.slice(0, 5).sort()).toEqual(
+			[JOB.running, JOB.intermediate, JOB.final, JOB.cancelled, JOB.old].sort()
+		);
+		expect(asc.slice(0, 5)).toEqual(desc.slice(0, 5).reverse());
+		expect(desc[4]).toBe(JOB.cancelled);
 		// Spent: final 2,200, intermediate 1,100, running 550, cancelled 330, old 100, pending 70, 7020 5.
 		expect(await sorted('spent')).toEqual([
 			JOB.final,
@@ -263,7 +268,7 @@ describe('jobsPage', () => {
 		expect(data.totals).toEqual(sum(data.jobs.rows));
 	});
 
-	it('running jobs have no profit; a cancelled job shows its loss', async () => {
+	it('a running job has the estimate of its page, left out of the totals; a cancelled job shows its loss', async () => {
 		const { env } = await jobsScenario();
 		const data = await page(env);
 		const running = row(data, JOB.running);
@@ -273,9 +278,12 @@ describe('jobsPage', () => {
 			jobCost: 50,
 			output: null,
 			realizedProfit: null,
-			expectedProfit: null
+			expectedNote: null
 		});
-		expect(running.expectedNote).toBeTruthy();
+		const { job } = (await detail(env, JOB.running))!;
+		expect(running.expectedProfit).toBe(job.expectedProfit);
+		expect(running.runningOutputQty).toBe(job.runningOutputQty);
+		expect(data.totals).toEqual(sum(data.jobs.rows));
 		expect(row(data, JOB.cancelled)).toMatchObject({
 			status: 'cancelled',
 			marks: ['no_cost'],
@@ -387,9 +395,9 @@ describe('jobsPage', () => {
 		}
 	});
 
-	it('pages by 10 with totals over every page; jobsTable serves the same pages', async () => {
+	it('pages the jobs with totals over every page; jobsTable serves the same pages', async () => {
 		const { env, mine } = await jobsScenario();
-		for (let i = 0; i < 20; i++) {
+		for (let i = 0; i < 2 * PAGE_SIZE; i++) {
 			insertTrackedJob(env.DB, 'u1', {
 				jobId: 10_000 + i,
 				sourceId: mine,
@@ -399,9 +407,9 @@ describe('jobsPage', () => {
 			});
 		}
 		const first = await page(env);
-		expect(first.jobs).toMatchObject({ page: 1, pageCount: 3, total: 26 });
+		expect(first.jobs).toMatchObject({ page: 1, pageCount: 3, total: 2 * PAGE_SIZE + 6 });
 		expect(first.jobs.rows).toHaveLength(PAGE_SIZE);
-		expect(first.totals.jobs).toBe(26);
+		expect(first.totals.jobs).toBe(2 * PAGE_SIZE + 6);
 		const ends = first.jobs.rows.map((r) => r.endDate);
 		expect(ends).toEqual([...ends].sort((a, b) => b - a));
 		const last = await page(env, {}, undefined, 3);
@@ -492,9 +500,6 @@ describe('jobsPage', () => {
 });
 
 describe('jobDetailPage', () => {
-	const detail = (env: FakeEnv, jobId: number, settings?: Settings) =>
-		jobDetailPage(asEnv(env), u1(settings), jobId, NOW);
-
 	it('null for unknown jobs, other users’ jobs and tracking-off connections', async () => {
 		const { env } = await jobsScenario();
 		for (const jobId of [0, 999_999, 8001, JOB.trackingOff]) expect(await detail(env, jobId)).toBeNull();

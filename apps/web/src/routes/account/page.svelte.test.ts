@@ -38,21 +38,20 @@ describe('/account', () => {
 		setPage({ url: '/account' });
 		const { container } = render(Page, { props: { data, form: null, params: {} } as never });
 		expect(
-			[...container.querySelectorAll('tr[data-character]')].map((r) => r.getAttribute('data-character'))
+			[...container.querySelectorAll('[data-character]')].map((r) => r.getAttribute('data-character'))
 		).toEqual(['90000001', '90000002']);
 		expect(screen.getByRole('link', { name: 'Add character' }).getAttribute('href')).toBe(
 			'/auth/login?purpose=add_character&returnTo=%2Faccount'
 		);
-		expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(2);
+		// The button is the `<summary>` of its confirmation.
+		expect(screen.getAllByLabelText(/^Remove /)).toHaveLength(2);
 		expect(
 			screen.getAllByRole('link', { name: /^Edit permissions of / }).map((a) => a.getAttribute('href'))
 		).toEqual(['/account/permissions/90000001', '/account/permissions/90000002']);
-		expect([...container.querySelectorAll('thead th')].map((th) => th.textContent?.trim())).toEqual([
-			'Character',
-			'Permissions',
-			'Token',
-			'Actions'
-		]);
+		const beta = container.querySelector('[data-character="90000002"]')!;
+		expect(beta.querySelector('h3')?.textContent?.trim()).toBe('Beta');
+		expect(beta.querySelector('[data-permissions]')?.textContent?.trim()).toBe('Structure markets');
+		expect(beta.querySelector('[data-token]')?.textContent).toContain('Token OK');
 		expect(container.querySelector('[data-settings-sync]')?.textContent).toContain(
 			'Last saved 2026-10-06 12:00 UTC'
 		);

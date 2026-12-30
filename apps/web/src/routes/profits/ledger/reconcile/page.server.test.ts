@@ -114,7 +114,7 @@ describe('/profits/ledger/reconcile actions', () => {
 		expect(input.data).toEqual({
 			action: 'correct',
 			ref: `job:31:${s.Y}`,
-			notice: correctionNotice('saved', true)
+			notice: correctionNotice('saved', true, '1,234.5')
 		});
 		const contract = await settle(
 			actions.correct(

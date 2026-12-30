@@ -60,6 +60,7 @@ describe('formatPct / formatNumber', () => {
 	it('formats with fixed digits', () => {
 		expect(formatPct(12.345)).toBe('12.3%');
 		expect(formatPct(-3, 2)).toBe('-3.00%');
+		expect(formatPct(-18563.21)).toBe('-18,563.2%');
 		expect(formatPct(null)).toBe('n/a');
 		expect(formatNumber(12268)).toBe('12,268');
 		expect(formatNumber(4769.28, 1)).toBe('4,769.3');

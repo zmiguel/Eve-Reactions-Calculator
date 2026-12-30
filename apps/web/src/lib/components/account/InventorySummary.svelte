@@ -1,170 +1,148 @@
 <script lang="ts">
 	import { formatIsk, formatIskFull, formatNumber } from '#lib/format.js';
 	import { MATERIAL_GROUPS } from '#lib/inventory/groups.js';
-	import type { InventorySummaryView } from '#lib/inventory/types.js';
+	import type { InventoryMaterialView, InventorySummaryView } from '#lib/inventory/types.js';
 	import { blueprintIconUrl, typeIconUrl } from '#lib/site.js';
 
 	let { summary }: { summary: InventorySummaryView } = $props();
 
 	const groups = $derived(MATERIAL_GROUPS.filter((g) => summary.materials[g.role].length > 0));
-
-	const table =
-		'w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800';
-	const thead = 'bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400';
-	const subheading = 'mb-1 text-xs font-semibold tracking-wide text-gray-700 uppercase dark:text-gray-300';
+	/** How many of the held units the ledger's lots cover, when not all of them. */
+	const coverage = (item: InventoryMaterialView) =>
+		item.paid && item.paid.covered < item.quantity
+			? `for ${formatNumber(item.paid.covered)}, rest unknown`
+			: null;
+	const paidLink =
+		'text-accent underline decoration-accent/45 underline-offset-4 hover:decoration-accent pointer-coarse:py-3';
 </script>
 
+{#snippet head(title: string, hint?: string)}
+	<tr>
+		<th colspan={summary.showPaid ? 4 : 3} scope="rowgroup" class="pt-4! font-normal">
+			<h3 class="title-3 inline">{title}</h3>
+			{#if hint}<span class="ms-1.5 text-muted">{hint}</span>{/if}
+		</th>
+	</tr>
+{/snippet}
+
+{#snippet icon(src: string)}
+	<img {src} alt="" width="24" height="24" loading="lazy" class="h-6 w-6 rounded" />
+{/snippet}
+
 {#if summary.empty === 'no_sources'}
-	<p class="text-gray-500 dark:text-gray-400" data-empty="no_sources">
-		No inventory yet. Switch Inventory on for a connection on Connections; once synced, choose the places to
-		use above and their items show up here.
+	<p class="text-sm text-muted" data-empty="no_sources">
+		Switch Inventory on for a connection. Once it is synced, choose the places to use and their items show up
+		here.
 	</p>
 {:else if summary.empty === 'no_selection'}
-	<p class="text-gray-500 dark:text-gray-400" data-empty="no_selection">
-		Nothing in the selected places. Tick the hangars to use under each connection and press Save.
+	<p class="card p-5 text-sm text-muted" data-empty="no_selection">
+		Nothing in the selected places. Tick the hangars to use under each connection and press Save places.
 	</p>
 {:else}
-	<div class="space-y-4">
-		{#if summary.formulas.length}
-			<div data-group="formulas">
-				<h3 class={subheading}>Formulas</h3>
-				<div class="overflow-x-auto">
-					<table class={table}>
-						<thead class={thead}>
-							<tr>
-								<th class="px-3 py-2">Formula</th>
-								<th class="px-3 py-2 text-right">Count</th>
-								<th class="px-3 py-2">Places</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each summary.formulas as formula (formula.blueprintTypeId)}
-								<tr class="border-t border-gray-200 dark:border-gray-700" data-type={formula.blueprintTypeId}>
-									<td class="px-3 py-2">
-										<span
-											class="inline-flex items-center gap-2 font-semibold text-gray-900 dark:text-gray-100"
-										>
-											<img
-												src={blueprintIconUrl(formula.blueprintTypeId)}
-												alt=""
-												width="20"
-												height="20"
-												loading="lazy"
-												class="h-5 w-5 rounded"
-											/>
-											{formula.name}
+	<div class="card overflow-hidden">
+		<div class="overflow-x-auto">
+			<table class="data-table">
+				<caption class="sr-only">Formulas and materials in the ticked places</caption>
+				<thead>
+					<tr>
+						<th scope="col">Item</th>
+						<th scope="col" class="num">Quantity</th>
+						<th scope="col" class="num">Value</th>
+						{#if summary.showPaid}
+							<th scope="col" class="num max-sm:hidden">Paid per unit</th>
+						{/if}
+					</tr>
+				</thead>
+				{#if summary.formulas.length}
+					<tbody data-group="formulas">
+						{@render head('Formulas')}
+						{#each summary.formulas as formula (formula.blueprintTypeId)}
+							<tr data-type={formula.blueprintTypeId}>
+								<td>
+									<span class="flex items-center gap-2.5">
+										{@render icon(blueprintIconUrl(formula.blueprintTypeId))}
+										<span>
+											<span class="font-medium text-ink" translate="no" data-field="name">
+												{formula.name}
+											</span>
+											{#each formula.places as place (place)}
+												<span class="block text-xs text-muted" translate="no">{place}</span>
+											{/each}
 										</span>
-									</td>
-									<td class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200">
-										{formatNumber(formula.count)}
-									</td>
-									<td class="px-3 py-2 text-xs text-gray-600 dark:text-gray-400">
-										{#each formula.places as place (place)}
-											<span class="block">{place}</span>
-										{/each}
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</div>
-		{/if}
-
-		{#each groups as group (group.role)}
-			<div data-group={group.role}>
-				<h3 class={subheading}>
-					{group.title}
-					<span class="ml-1 font-normal tracking-normal text-gray-500 normal-case dark:text-gray-400">
-						{group.hint}
-					</span>
-				</h3>
-				<div class="overflow-x-auto">
-					<table class={table}>
-						<thead class={thead}>
-							<tr>
-								<th class="px-3 py-2">Item</th>
-								<th class="px-3 py-2 text-right">Quantity</th>
-								<th class="px-3 py-2 text-right">Value</th>
+									</span>
+								</td>
+								<td class="num" translate="no" data-quantity>{formatNumber(formula.count)}</td>
+								<td></td>
+								{#if summary.showPaid}<td class="max-sm:hidden"></td>{/if}
+							</tr>
+						{/each}
+					</tbody>
+				{/if}
+				{#each groups as group (group.role)}
+					<tbody data-group={group.role} class="border-t border-line">
+						{@render head(group.title, group.hint)}
+						{#each summary.materials[group.role] as item (item.typeId)}
+							<tr data-type={item.typeId}>
+								<td class="py-1.5!">
+									<span class="flex items-center gap-2.5">
+										{@render icon(typeIconUrl(item.typeId))}
+										<span>
+											<span class="font-medium text-ink" translate="no" data-field="name">{item.name}</span>
+											{#if item.paid}
+												<span class="block text-xs text-muted sm:hidden">
+													Paid
+													<a href="/profits/ledger/{item.typeId}" class={paidLink} translate="no">
+														{formatIsk(item.paid.unitCost)}
+													</a>
+													each {coverage(item)}
+												</span>
+											{:else if summary.showPaid}
+												<span class="block text-xs text-muted sm:hidden">Paid unknown</span>
+											{/if}
+										</span>
+									</span>
+								</td>
+								<td class="num" translate="no" data-quantity>{formatNumber(item.quantity)}</td>
+								<td class="num" translate="no" title={formatIskFull(item.value)} data-value>
+									{formatIsk(item.value)}
+								</td>
 								{#if summary.showPaid}
-									<th class="px-3 py-2 text-right">Paid</th>
+									<td class="num py-1.5! max-sm:hidden" data-paid>
+										{#if item.paid}
+											<a
+												href="/profits/ledger/{item.typeId}"
+												class={paidLink}
+												translate="no"
+												title={formatIskFull(item.paid.unitCost)}
+											>
+												{formatIsk(item.paid.unitCost)}
+											</a>
+											{#if coverage(item)}
+												<span class="block text-xs text-muted" data-paid-covered>{coverage(item)}</span>
+											{/if}
+										{:else}
+											<span class="text-muted">unknown</span>
+										{/if}
+									</td>
 								{/if}
 							</tr>
-						</thead>
-						<tbody>
-							{#each summary.materials[group.role] as item (item.typeId)}
-								<tr class="border-t border-gray-200 dark:border-gray-700" data-type={item.typeId}>
-									<td class="px-3 py-2">
-										<span class="inline-flex items-center gap-2 text-gray-900 dark:text-gray-100">
-											<img
-												src={typeIconUrl(item.typeId)}
-												alt=""
-												width="20"
-												height="20"
-												loading="lazy"
-												class="h-5 w-5 rounded"
-											/>
-											{item.name}
-										</span>
-									</td>
-									<td
-										class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200"
-										data-quantity
-									>
-										{formatNumber(item.quantity)}
-									</td>
-									<td
-										class="px-3 py-2 text-right tabular-nums text-gray-800 dark:text-gray-200"
-										title={formatIskFull(item.value)}
-										data-value
-									>
-										{formatIsk(item.value)}
-									</td>
-									{#if summary.showPaid}
-										<td class="px-3 py-2 text-right tabular-nums" data-paid>
-											{#if item.paid}
-												<a
-													href="/profits/ledger/{item.typeId}"
-													class="text-primary-700 hover:underline dark:text-primary-400"
-													title={formatIskFull(item.paid.unitCost)}
-												>
-													{formatIsk(item.paid.unitCost)}
-												</a>
-												{#if item.paid.covered < item.quantity}
-													<span class="block text-xs text-gray-500 dark:text-gray-400" data-paid-covered>
-														for {formatNumber(item.paid.covered)}, rest unknown
-													</span>
-												{/if}
-											{:else}
-												<span class="text-gray-500 dark:text-gray-400">unknown</span>
-											{/if}
-										</td>
-									{/if}
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			</div>
-		{/each}
-
-		{#if groups.length}
-			<p class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-				<span class="text-xs text-gray-500 dark:text-gray-400">
-					Values are what the items sell for at the market used by the reaction that makes them, or else the
-					first reaction that uses them, after fees, tax and shipping. n/a means no price.
-					{#if summary.showPaid}
-						Paid is the average unit cost of what your profit tracking ledger still holds, oldest units used
-						first.
-					{/if}
-				</span>
-				<span
-					class="font-semibold text-gray-800 dark:text-gray-200"
-					title={formatIskFull(summary.totalValue)}
-				>
-					Total value <span class="tabular-nums" data-total>{formatIsk(summary.totalValue)}</span>
-				</span>
-			</p>
-		{/if}
+						{/each}
+					</tbody>
+				{/each}
+			</table>
+		</div>
 	</div>
+	{#if groups.length}
+		<details class="mt-3 text-sm text-muted">
+			<summary class="w-fit cursor-pointer hover:text-ink">How values are worked out</summary>
+			<p class="mt-1 max-w-prose">
+				Values are what the items sell for at the market used by the reaction that makes them, or else the
+				first reaction that uses them, after fees, tax and shipping. n/a means no price.
+				{#if summary.showPaid}
+					Paid is the average unit cost of what your profit tracking ledger still holds, oldest units used
+					first.
+				{/if}
+			</p>
+		</details>
+	{/if}
 {/if}
