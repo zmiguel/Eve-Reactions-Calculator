@@ -18,7 +18,7 @@ import type {
 	LedgerItemTrade,
 	LedgerItemType
 } from '#lib/ledger/types.js';
-import { paginate, type Paged } from '#lib/paging.js';
+import { paginate, SHORT_PAGE_SIZE, type Paged } from '#lib/paging.js';
 import { loadCalc } from './context.ts';
 import { getDataset } from './data.ts';
 import { correctionRef } from './price-corrections.ts';
@@ -372,7 +372,7 @@ export async function ledgerItemBatches(
 	page: number
 ): Promise<Paged<LedgerItemLot> | null> {
 	const found = await itemOf(env, typeId);
-	return found && paginate(await itemLots(env, found.dataset, userId, typeId), page);
+	return found && paginate(await itemLots(env, found.dataset, userId, typeId), page, SHORT_PAGE_SIZE);
 }
 
 /** One page of the item's trades (the item page table and `/profits/data/item-trades`); null for an unknown type. */
@@ -383,7 +383,7 @@ export async function ledgerItemTrades(
 	page: number
 ): Promise<Paged<LedgerItemTrade> | null> {
 	if (!(await itemOf(env, typeId))) return null;
-	return paginate(await itemTrades(env, userId, typeId), page);
+	return paginate(await itemTrades(env, userId, typeId), page, SHORT_PAGE_SIZE);
 }
 
 /**
@@ -425,8 +425,8 @@ export async function ledgerItemPage(
 			quantity: l.quantity,
 			origin: l.origin
 		})),
-		batches: paginate(lots, pages.batches),
-		trades: paginate(trades, pages.trades)
+		batches: paginate(lots, pages.batches, SHORT_PAGE_SIZE),
+		trades: paginate(trades, pages.trades, SHORT_PAGE_SIZE)
 	};
 }
 

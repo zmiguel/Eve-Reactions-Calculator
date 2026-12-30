@@ -14,7 +14,8 @@ import {
  */
 export function layoutPlanFlow(
 	plan: Pick<PlanResult, 'reactions' | 'maxDepth' | 'purchasesPerCycle'>,
-	fuel: ReadonlySet<number> = new Set()
+	fuel: ReadonlySet<number> = new Set(),
+	width = 0
 ): FlowLayout {
 	const nodes = new Map<string, FlowNodeSpec>();
 	const edges: FlowEdgeSpec[] = [];
@@ -22,8 +23,7 @@ export function layoutPlanFlow(
 	const job = (blueprintTypeId: number) => `job:${blueprintTypeId}`;
 	const unpriced = new Set(plan.purchasesPerCycle.filter((p) => p.unitPrice === null).map((p) => p.typeId));
 
-	// Targets (depth 0) first: the last column keeps this order.
-	for (const r of [...plan.reactions].sort((a, b) => a.depth - b.depth)) {
+	for (const r of plan.reactions) {
 		nodes.set(job(r.blueprintTypeId), {
 			id: job(r.blueprintTypeId),
 			kind: r.depth === 0 ? 'final' : 'intermediate',
@@ -33,7 +33,8 @@ export function layoutPlanFlow(
 			quantity: r.product.quantity,
 			reused: null,
 			runs: r.totalRuns,
-			slots: r.slots,
+			// Jobs of its own that take turns in a slot count once, as in "Reactions to run".
+			slots: r.jobSlots ? new Set(r.jobSlots).size : r.slots,
 			reprocessedInto: r.reprocess ? r.reprocess.replaces.map((x) => x.name).join(', ') : null,
 			unpriced: false,
 			column: plan.maxDepth - r.depth + 1
@@ -87,10 +88,11 @@ export function layoutPlanFlow(
 				order: 0
 			});
 		}
-	return layoutFlow({
+	const graph = {
 		nodes: [...nodes.values()],
 		edges,
 		backEdges,
 		top: new Set([...nodes.values()].filter((n) => n.column === 0 && fuel.has(n.typeId)).map((n) => n.id))
-	});
+	};
+	return layoutFlow(graph, width);
 }

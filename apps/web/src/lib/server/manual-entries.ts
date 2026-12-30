@@ -2,6 +2,8 @@ import type { Dataset } from '@reactions/engine';
 import { formatNumber } from '#lib/format.js';
 import type {
 	ManualEntryView,
+	ManualFieldErrors,
+	ManualFormValues,
 	ManualImportError,
 	ManualImportPreview,
 	ManualImportRow,
@@ -10,7 +12,13 @@ import type {
 import { PAGE_SIZE, type Paged } from '#lib/paging.js';
 import { getDataset } from './data.ts';
 import { requestLedgerRebuild } from './ledger-rebuild.ts';
-import { MAX_CORRECTION_PRICE, MAX_NOTE_LENGTH } from './price-corrections.ts';
+import {
+	MAX_CORRECTION_PRICE,
+	MAX_NOTE_LENGTH,
+	NOTE_MESSAGE,
+	PRICE_MESSAGE,
+	parseAmount
+} from './price-corrections.ts';
 
 /** Purchases one form submit may add. */
 export const MAX_ENTRIES_PER_SUBMIT = 500;
@@ -38,9 +46,9 @@ export const MESSAGES = {
 	future: 'The date is in the future.',
 	early: 'The date is before 2003.',
 	item: 'Pick an item from the list.',
-	quantity: `Enter a quantity from 1 to ${formatNumber(MAX_QUANTITY)} (whole units).`,
-	price: `Enter a unit price from 0 to ${formatNumber(MAX_UNIT_PRICE)} ISK.`,
-	note: `Keep the note under ${MAX_NOTE_LENGTH} characters.`,
+	quantity: `Enter whole units from 1 to ${formatNumber(MAX_QUANTITY)}, without a point: 1000 or 1,000.`,
+	price: PRICE_MESSAGE,
+	note: NOTE_MESSAGE,
 	shape: 'Expected a date, an item, a quantity and a unit price.',
 	none: 'There is nothing to add.',
 	tooMany: `At most ${MAX_ENTRIES_PER_SUBMIT} purchases at a time: split the list.`,
@@ -80,22 +88,8 @@ function dateProblem(at: number, now: number): string | null {
 	return null;
 }
 
-const AMOUNT = /^(\d{1,3}(?:[,\s\u00a0\u202f]\d{3})+|\d+)(\.\d+)?$/;
-
-/**
- * Reads an amount: digits with an optional dot decimal part and optional thousands separators
- * (commas or spaces: `1,234.5`, `1 234.5`), an optional trailing `ISK`. Null when unreadable.
- */
-export function parseAmount(text: string): number | null {
-	const t = text
-		.trim()
-		.replace(/\s*isk$/i, '')
-		.trim();
-	if (!AMOUNT.test(t)) return null;
-	const n = Number(t.replace(/[,\s\u00a0\u202f]/g, ''));
-	return Number.isFinite(n) ? n : null;
-}
-
+/** Whole units: a point is refused, because many languages write one thousand as `1.000`. */
+const parseQuantity = (text: string) => (text.includes('.') ? null : parseAmount(text));
 const quantityOk = (n: number | null): n is number =>
 	n !== null && Number.isSafeInteger(n) && n >= 1 && n <= MAX_QUANTITY;
 const priceOk = (n: number | null): n is number =>
@@ -154,31 +148,32 @@ export function resolveItem(dataset: Dataset, typeIdField: unknown, itemField: u
 	return text ? (typesByName(dataset).get(text) ?? null) : null;
 }
 
-/** The single purchase form's fields, checked: the entry to store or the first problem. */
+/** The single purchase form's fields, checked: the entry to store, or the problem of every wrong field. */
 export function readManualForm(
 	dataset: Dataset,
-	fields: {
-		item: unknown;
-		typeId: unknown;
-		date: unknown;
-		quantity: unknown;
-		unitPrice: unknown;
-		note: unknown;
-	},
+	fields: Record<keyof ManualFormValues, unknown>,
 	now = Date.now()
-): { entry: ManualEntryInput } | { error: string } {
+): { entry: ManualEntryInput } | { errors: ManualFieldErrors } {
+	const errors: ManualFieldErrors = {};
 	const typeId = resolveItem(dataset, fields.typeId, fields.item);
-	if (typeId === null) return { error: MESSAGES.item };
+	if (typeId === null) errors.item = MESSAGES.item;
 	const at = typeof fields.date === 'string' ? parseManualDate(fields.date) : null;
-	if (at === null) return { error: MESSAGES.date };
-	const problem = dateProblem(at, now);
-	if (problem) return { error: problem };
-	const quantity = typeof fields.quantity === 'string' ? parseAmount(fields.quantity) : null;
-	if (!quantityOk(quantity)) return { error: MESSAGES.quantity };
+	const dateError = at === null ? MESSAGES.date : dateProblem(at, now);
+	if (dateError) errors.date = dateError;
+	const quantity = typeof fields.quantity === 'string' ? parseQuantity(fields.quantity) : null;
+	if (!quantityOk(quantity)) errors.quantity = MESSAGES.quantity;
 	const unitPrice = typeof fields.unitPrice === 'string' ? parseAmount(fields.unitPrice) : null;
-	if (!priceOk(unitPrice)) return { error: MESSAGES.price };
+	if (!priceOk(unitPrice)) errors.unitPrice = MESSAGES.price;
 	const note = typeof fields.note === 'string' ? fields.note.trim() : '';
-	if (note.length > MAX_NOTE_LENGTH) return { error: MESSAGES.note };
+	if (note.length > MAX_NOTE_LENGTH) errors.note = MESSAGES.note;
+	if (
+		typeId === null ||
+		at === null ||
+		!quantityOk(quantity) ||
+		!priceOk(unitPrice) ||
+		Object.keys(errors).length
+	)
+		return { errors };
 	return { entry: { at, typeId, quantity, unitPrice, note: note || null } };
 }
 
@@ -216,7 +211,7 @@ export function parseManualImport(text: string, dataset: Dataset, now = Date.now
 		const at = parseManualDate(tokens[0]);
 		const name = tokens.slice(1, -2).join(' ').replace(/\s+/g, ' ');
 		const typeId = names.get(name.toLowerCase());
-		const quantity = parseAmount(tokens[tokens.length - 2]);
+		const quantity = parseQuantity(tokens[tokens.length - 2]);
 		const unitPrice = parseAmount(tokens[tokens.length - 1]);
 		const problem =
 			at === null

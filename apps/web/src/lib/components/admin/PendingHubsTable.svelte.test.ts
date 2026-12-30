@@ -20,7 +20,7 @@ const pending: AdminHub = {
 describe('PendingHubsTable', () => {
 	it('lists each pending market with contributors and Approve/Reject forms for its hub id', () => {
 		const { container } = render(PendingHubsTable, { hubs: [pending] });
-		const row = container.querySelector('tr[data-pending="structure-1042508032148"]')!;
+		const row = container.querySelector('[data-pending="structure-1042508032148"]')!;
 		expect(row.textContent).toContain('Seed Shared Market');
 		expect(row.textContent).toContain('structure-1042508032148 · Amarr');
 		expect(row.textContent).toContain('Seed Pilot Two');

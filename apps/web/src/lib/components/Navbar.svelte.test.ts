@@ -15,16 +15,7 @@ describe('Navbar', () => {
 	it('links Home and every main section', () => {
 		const { container } = render(Navbar);
 		const hrefs = [...container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-		for (const href of [
-			'/',
-			'/composite',
-			'/biochemical',
-			'/hybrid',
-			'/planner',
-			'/profits',
-			'/settings',
-			'/api'
-		]) {
+		for (const href of ['/', '/composite', '/biochemical', '/hybrid', '/planner', '/profits', '/settings']) {
 			expect(hrefs).toContain(href);
 		}
 		expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/');
@@ -36,7 +27,6 @@ describe('Navbar', () => {
 		['/', 'Home'],
 		['/composite', 'Composite'],
 		['/biochemical/pure-synth-blue-pill-booster', 'Biochemical'],
-		['/api', 'API'],
 		['/profits/jobs/123', 'Profits']
 	])('marks the link of %s as current', (path, label) => {
 		setPage({ url: path });
@@ -45,7 +35,7 @@ describe('Navbar', () => {
 	});
 
 	it('marks Home only on / and nothing on unrelated paths', () => {
-		for (const path of ['/about', '/apifoo']) {
+		for (const path of ['/about', '/api', '/plannerfoo']) {
 			setPage({ url: path });
 			const { unmount } = render(Navbar);
 			expect(current()).toEqual([]);

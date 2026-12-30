@@ -31,11 +31,11 @@
 	}
 
 	const trigger =
-		'flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm px-1 text-sm font-medium text-gray-700 select-none hover:text-gray-900 dark:text-gray-400 dark:hover:text-white [&::-webkit-details-marker]:hidden';
+		'flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-2 select-none hover:bg-raised hover:text-ink pointer-coarse:h-11 pointer-coarse:py-0 [&::-webkit-details-marker]:hidden';
 	const panel =
-		'absolute end-0 z-40 mt-2 rounded-lg border border-gray-200 bg-white text-sm shadow-md dark:border-gray-600 dark:bg-gray-700';
+		'absolute end-0 z-40 mt-2 max-h-[calc(100dvh-var(--header-h)-var(--tabbar-h)-1rem)] overflow-y-auto rounded-xl border border-line bg-surface text-sm shadow-xl shadow-black/20';
 	const item =
-		'block w-full cursor-pointer px-4 py-2 text-left text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-600 dark:hover:text-white';
+		'block w-full cursor-pointer px-4 py-2 text-left text-ink-2 hover:bg-raised hover:text-ink pointer-coarse:py-3';
 </script>
 
 <!-- A <details> disclosure: opens and closes without JS; with JS, Escape and outside clicks close it. -->
@@ -48,24 +48,33 @@
 	}}
 />
 
-<details bind:this={menu} class="relative" data-account-menu>
+<details
+	bind:this={menu}
+	class="relative"
+	data-account-menu
+	onfocusout={(e) => {
+		// Tab went on to a control that the open menu may cover.
+		if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) close(false);
+	}}
+>
 	{#if user}
 		<summary class={trigger} aria-label="Account menu for {user.name}">
 			<img
 				src={portraitUrl(user.characterId)}
 				alt=""
-				width="20"
-				height="20"
-				class="h-5 w-5 shrink-0 rounded-full"
+				width="24"
+				height="24"
+				class="h-6 w-6 shrink-0 rounded-full"
 			/>
-			<span class="hidden max-w-32 truncate sm:inline">{user.name}</span>
+			<!-- No room beside the links of the full bar on a small laptop; the menu itself says it too. -->
+			<span class="hidden max-w-32 truncate sm:inline lg:max-xl:hidden" translate="no">{user.name}</span>
 			<svg class="h-3 w-3" viewBox="0 0 10 6" fill="none" stroke="currentColor" aria-hidden="true">
 				<path d="m1 1 4 4 4-4" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
 			</svg>
 		</summary>
-		<div class="{panel} w-56 divide-y divide-gray-100 dark:divide-gray-600">
-			<p class="truncate px-4 py-2 text-xs text-gray-500 dark:text-gray-400">
-				Logged in as <span class="font-semibold text-gray-800 dark:text-gray-200">{user.name}</span>
+		<div class="{panel} w-60 divide-y divide-line">
+			<p class="truncate px-4 py-2 text-xs text-muted">
+				Logged in as <span class="font-semibold text-ink" translate="no">{user.name}</span>
 			</p>
 			<ul class="py-1">
 				<li><a href="/account" class={item} onclick={() => close(false)}>Account</a></li>
@@ -91,12 +100,7 @@
 				</li>
 			</ul>
 			<form method="POST" action="/auth/logout" class="py-1">
-				<button
-					type="submit"
-					class="{item} text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-				>
-					Log out
-				</button>
+				<button type="submit" class="{item} text-loss">Log out</button>
 			</form>
 		</div>
 	{:else}

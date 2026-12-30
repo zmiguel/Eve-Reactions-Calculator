@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { createRawSnippet, tick } from 'svelte';
+import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import PermissionsDialog from './PermissionsDialog.svelte';
 
@@ -9,9 +9,7 @@ function renderDialog(features: (typeof OFFERED)[number][] = ['structures', 'tra
 	return render(PermissionsDialog, {
 		props: {
 			character: { characterId: 90000001, name: 'Alpha', features },
-			offeredFeatures: OFFERED,
-			triggerClass: 'btn',
-			children: createRawSnippet(() => ({ render: () => '<svg></svg>' }))
+			offeredFeatures: OFFERED
 		}
 	});
 }

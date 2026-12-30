@@ -44,6 +44,8 @@
 	import { goto } from '$app/navigation';
 	import type { JobConnectionOption, JobFormula, JobStatus, JobStatusCounts } from '#lib/jobs/types.js';
 	import { formatNumber } from '#lib/format.js';
+	import { toFilters } from '#lib/ledger/forms.js';
+	import { reactionName } from './name.js';
 
 	interface Props {
 		filters: JobFilters;
@@ -52,9 +54,11 @@
 		counts: JobStatusCounts;
 		formulas: JobFormula[];
 		connections: JobConnectionOption[];
+		/** The empty table has a "Clear filters" of its own. */
+		none?: boolean;
 	}
 
-	let { filters, defaultPeriod = '30', counts, formulas, connections }: Props = $props();
+	let { filters, defaultPeriod = '30', counts, formulas, connections, none = false }: Props = $props();
 
 	/** With JS the form applies itself on every change and the Filter button is hidden. */
 	let live = $state(false);
@@ -93,16 +97,17 @@
 	}
 
 	const filtered = $derived(jobsHref(filters, {}, defaultPeriod) !== '/profits/jobs');
-	const field =
-		'rounded-md border border-gray-300 bg-gray-50 py-1.5 pr-8 pl-2 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
-	const label = 'flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400';
-	const link = 'text-primary-700 hover:underline dark:text-primary-400';
+	const connectionChoice = $derived(connections.length > 1 || filters.connection !== null);
+	const label = 'label min-w-0 space-y-1';
+	/** As high as the segmented control beside them, and as the filters of the ledger. */
+	const HEIGHT = 'min-h-9 pointer-coarse:min-h-12';
+	const field = `field field-sm ${HEIGHT}`;
 </script>
 
 <form
 	method="GET"
 	action="/profits/jobs"
-	class="flex flex-wrap items-end gap-3 rounded-lg bg-white p-3 text-sm dark:bg-gray-700"
+	class="flex flex-wrap items-end gap-x-4 gap-y-3"
 	onchange={apply}
 	onsubmit={(e) => {
 		e.preventDefault();
@@ -110,82 +115,76 @@
 	}}
 	data-filters
 >
-	<fieldset class="flex flex-col gap-1">
-		<legend class="mb-1 text-xs text-gray-600 dark:text-gray-400">Status</legend>
-		<div
-			class="inline-flex overflow-hidden rounded-md border border-gray-300 dark:border-gray-600"
-			data-status-filter
-		>
+	<fieldset class="min-w-0 max-sm:w-full">
+		<legend class="label mb-1">Status</legend>
+		<div class="seg max-sm:flex" data-status-filter>
 			{#each STATUSES as [value, text] (value)}
-				<label class="relative cursor-pointer" data-status-option={value || 'all'}>
+				<label class="max-sm:px-2!" data-status-option={value || 'all'}>
 					<input
 						type="radio"
 						name="status"
 						{value}
 						checked={(filters.status ?? '') === value}
-						class="peer sr-only"
+						class="sr-only"
 					/>
-					<span
-						class="flex items-center gap-1.5 border-l border-gray-300 bg-white px-3 py-1.5 text-gray-700 peer-checked:bg-primary-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 hover:bg-gray-100 peer-checked:hover:bg-primary-600 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600 {value ===
-						''
-							? 'border-l-0'
-							: ''}"
-					>
-						{text}
-						<span class="text-xs tabular-nums opacity-75" data-count>
-							{formatNumber(counts[(value || 'all') as keyof JobStatusCounts])}
-						</span>
+					{text}
+					<span class="text-xs tabular-nums" translate="no" data-count>
+						{formatNumber(counts[(value || 'all') as keyof JobStatusCounts])}
 					</span>
 				</label>
 			{/each}
 		</div>
 	</fieldset>
-	<label class={label}>
-		Period
-		<select name="period" class={field}>
-			{#each PERIODS as [value, text] (value)}
-				<option {value} selected={filters.period === value}>{text}</option>
-			{/each}
-		</select>
-	</label>
-	<label class={label}>
-		Reaction
-		<select name="reaction" class="{field} max-w-60">
-			<option value="">All reactions</option>
-			{#each formulas as f (f.blueprintTypeId)}
-				<option value={String(f.blueprintTypeId)} selected={filters.formula === f.blueprintTypeId}>
-					{f.name ?? 'Unknown formula'}
-				</option>
-			{/each}
-		</select>
-	</label>
-	{#if connections.length > 1 || filters.connection !== null}
+	<!-- The value on the select, not `selected` on an option: it follows "Clear filters" and Back. -->
+	<div class="grid grid-cols-2 gap-x-4 gap-y-3 max-sm:w-full sm:flex sm:flex-wrap">
 		<label class={label}>
-			Character or corporation
-			<select name="connection" class={field}>
-				<option value="">All</option>
-				{#each connections as c (c.sourceId)}
-					<option value={String(c.sourceId)} selected={filters.connection === c.sourceId}>{c.name}</option>
+			<span class="block">Period</span>
+			<select name="period" class={field} value={filters.period}>
+				{#each PERIODS as [value, text] (value)}
+					<option {value}>{text}</option>
 				{/each}
 			</select>
 		</label>
-	{/if}
-	<label class={label}>
-		Sort
-		<select name="sort" class={field}>
-			{#each SORTS as [value, text] (value)}
-				<option {value} selected={filters.sort === value}>{text}</option>
-			{/each}
-		</select>
-	</label>
-	{#if !live}
-		<button
-			type="submit"
-			class="inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
-			data-filter-submit
+		<label class={label}>
+			<span class="block">Sort</span>
+			<select name="sort" class={field} value={filters.sort}>
+				{#each SORTS as [value, text] (value)}
+					<option {value}>{text}</option>
+				{/each}
+			</select>
+		</label>
+		<label class={[label, 'sm:max-w-56', !connectionChoice && 'max-sm:col-span-2']}>
+			<span class="block">Reaction</span>
+			<select name="reaction" class={field} value={String(filters.formula ?? '')}>
+				<option value="">All reactions</option>
+				{#each formulas as f (f.blueprintTypeId)}
+					<option value={String(f.blueprintTypeId)} translate="no">{reactionName(f.name)}</option>
+				{/each}
+			</select>
+		</label>
+		{#if connectionChoice}
+			<label class={[label, 'sm:max-w-56']}>
+				<span class="block">Connection</span>
+				<select name="connection" class={field} value={String(filters.connection ?? '')}>
+					<option value="">All connections</option>
+					{#each connections as c (c.sourceId)}
+						<option value={String(c.sourceId)} translate="no">{c.name}</option>
+					{/each}
+				</select>
+			</label>
+		{/if}
+	</div>
+	{#if !live}<button type="submit" class="btn" data-filter-submit>Filter</button>{/if}
+	{#if filtered && !none}
+		<!-- The link goes away with the filters: the focus stays among them, not at the top of the page. -->
+		<a
+			href="/profits/jobs"
+			class="btn btn-sm {HEIGHT}"
+			data-sveltekit-reset="false"
+			onclick={toFilters}
+			data-clear
 		>
-			Filter
-		</button>
+			Clear filters
+		</a>
 	{/if}
-	{#if filtered}<a href="/profits/jobs" class="self-center text-sm {link}" data-clear>Clear filters</a>{/if}
 </form>

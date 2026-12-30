@@ -2,12 +2,12 @@
 <html lang="en" class="%theme%">
 	<head>
 		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<link rel="icon" type="image/png" sizes="32x32" href="%sveltekit.assets%/favicon-32x32.png" />
 		<link rel="icon" type="image/png" sizes="16x16" href="%sveltekit.assets%/favicon-16x16.png" />
 		<link rel="apple-touch-icon" sizes="180x180" href="%sveltekit.assets%/apple-touch-icon.png" />
 		<link rel="manifest" href="%sveltekit.assets%/site.webmanifest" />
-		<meta name="theme-color" content="#111827" />
+		<meta name="theme-color" content="#141c2a" />
 		<script>
 			// A page kept from before a deploy (a restored tab) asks for build files that no longer exist, and the
 			// app never starts. Reload it once to get the current build; the root layout marks a started app.
@@ -39,10 +39,7 @@
 		></script>
 		%sveltekit.head%
 	</head>
-	<body
-		data-sveltekit-preload-data="hover"
-		class="bg-gray-100 text-gray-900 dark:bg-gray-800 dark:text-gray-300"
-	>
+	<body data-sveltekit-preload-data="hover" class="bg-page text-ink-2">
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

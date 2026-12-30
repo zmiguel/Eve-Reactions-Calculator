@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/svelte';
+import { fireEvent, render, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { JOBS } from '#lib/admin/jobs.js';
@@ -84,6 +84,9 @@ describe('JobsTable', () => {
 			'cost_indices-2',
 			'cost_indices-1'
 		]);
+		expect(dialog.open).toBe(true);
+		await fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+		expect(dialog.open).toBe(false);
 	});
 
 	it('asks before starting a job whose latest run is still running', async () => {

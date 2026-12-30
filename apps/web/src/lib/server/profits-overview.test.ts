@@ -15,10 +15,12 @@ import { jobsPage } from './jobs';
 import {
 	loadOverviewFacts,
 	overviewCharts,
+	overviewKpis,
 	overviewTable,
 	parsePeriod,
 	periodBounds,
-	profitsOverview
+	profitsOverview,
+	reactionRows
 } from './profits-overview';
 import { saveTrackingSettings } from './tracking-settings';
 
@@ -78,9 +80,40 @@ describe('periods', () => {
 			expect(weeks.every((l) => new Date(`${l}T00:00:00Z`).getUTCDay() === 1)).toBe(true);
 			expect(weeks.at(-1)).toBe('2026-10-05');
 		}
-		expect(labels('90')).toHaveLength(14);
-		// From the oldest event (JOB.old started 61 days ago) to this month.
+		// Not before the oldest event (JOB.old started 61 days ago): there is nothing to show there.
+		expect(labels('90')).toHaveLength(10);
+		expect(labels('365')).toEqual(labels('90'));
 		expect(labels('all')).toEqual(['2026-08', '2026-09', '2026-10']);
+		// Nothing tracked at all: the whole period, empty.
+		const nothing = { ...facts, jobs: [], fuelJobs: [], sales: [], purchases: [] };
+		expect(overviewCharts(nothing, periodBounds('90', NOW)).timeline).toHaveLength(14);
+	});
+});
+
+describe('reaction rows', () => {
+	it('are passed on only when later jobs took the whole output of every job, not manufacturing', async () => {
+		const { env } = await overviewScenario();
+		const facts = await loadOverviewFacts(asEnv(env), u1, NOW);
+		const job = facts.jobs.find((j) => j.status === 'finished' && j.output)!;
+		const quantity = job.output!.quantity;
+		const passed = (...outputs: object[]) =>
+			reactionRows(
+				{
+					...facts,
+					jobs: outputs.map((o, i) => ({
+						...job,
+						jobId: i,
+						output: { ...job.output!, soldQty: 0, usedQty: 0, manufacturedQty: 0, unsoldQty: 0, ...o },
+						realizedProfit: 0,
+						expectedProfit: 0
+					}))
+				},
+				periodBounds('all', NOW)
+			).map((r) => r.passedOn);
+		expect(passed({ usedQty: quantity }, { usedQty: quantity })).toEqual([true]);
+		expect(passed({ usedQty: quantity }, { unsoldQty: quantity })).toEqual([false]);
+		// Counted at cost, manufacturing gives a profit of exactly 0 too.
+		expect(passed({ manufacturedQty: quantity })).toEqual([false]);
 	});
 });
 
@@ -97,6 +130,15 @@ describe('KPIs', () => {
 		expect(month.realized).toBe(1680 + 150 + 80 - 330);
 		expect(month.realizedPrevious).toBe(0);
 		expect((await overview(env, '?period=all')).kpis.realizedPrevious).toBeNull();
+	});
+
+	it('compares with the period before only when something was tracked in or before it', async () => {
+		const { env } = await overviewScenario();
+		// JOB.old started 61 days ago: 90 days back reach further than the history.
+		expect((await overview(env, '?period=90')).kpis.realizedPrevious).toBeNull();
+		const facts = await loadOverviewFacts(asEnv(env), u1, NOW);
+		const nothing = { ...facts, jobs: [], fuelJobs: [], sales: [], purchases: [] };
+		expect(overviewKpis(nothing, periodBounds('30', NOW)).realizedPrevious).toBeNull();
 	});
 
 	it("expected profit is the Jobs tab's for the same jobs; profit per slot per day divides it by their slot-days", async () => {
@@ -219,7 +261,7 @@ describe('tables', () => {
 		});
 		expect(byId.get(intermediate.blueprintTypeId)).toMatchObject({ jobs: 2, spent: 1100 + 70, unvalued: 1 });
 		const row = byId.get(final.blueprintTypeId)!;
-		expect(row.marginPct).toBeCloseTo((row.expected / 2200) * 100, 6);
+		expect(row.roiPct).toBeCloseTo((row.expected / 2200) * 100, 6);
 		expect(row.profitPerSlotDay).toBeCloseTo(row.expected, 6);
 	});
 

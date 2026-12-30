@@ -6,81 +6,45 @@ export const OPENAPI_URL = '/api/v2/openapi.json';
 
 type ScalarConfiguration = Exclude<Parameters<typeof createApiReference>[1], unknown[]>;
 
-/** Tailwind v4 palette entries the site uses (gray surfaces, sky accent). */
-const GRAY = {
-	50: 'oklch(98.5% 0.002 247.839)',
-	100: 'oklch(96.7% 0.003 264.542)',
-	200: 'oklch(92.8% 0.006 264.531)',
-	300: 'oklch(87.2% 0.01 258.338)',
-	400: 'oklch(70.7% 0.022 261.325)',
-	500: 'oklch(55.1% 0.027 264.364)',
-	600: 'oklch(44.6% 0.03 256.802)',
-	700: 'oklch(37.3% 0.034 259.733)',
-	800: 'oklch(27.8% 0.033 256.848)',
-	900: 'oklch(21% 0.034 264.665)'
-};
-const SKY = {
-	400: 'oklch(74.6% 0.16 232.661)',
-	600: 'oklch(58.8% 0.158 241.966)',
-	700: 'oklch(50% 0.134 242.749)'
-};
-
 /**
- * Scalar theme (`theme: 'none'`): the site's page/card greys, sky accent and system fonts. Scalar
- * scopes colours to `body.light-mode` / `body.dark-mode`; `--scalar-custom-header-height` keeps its
- * sticky sidebar below the fixed 49 px navbar.
+ * Scalar theme (`theme: 'none'`): the site's design tokens (`app.css`), which switch between light and dark
+ * themselves. Scalar scopes colours to `body.light-mode` / `body.dark-mode`; `--scalar-custom-header-height`
+ * keeps its sticky sidebar below the fixed header.
  */
 export const SCALAR_CSS = `
 .scalar-app {
 	--scalar-font: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
 	--scalar-font-code: var(--font-mono, ui-monospace, monospace);
-	--scalar-custom-header-height: 49px;
+	--scalar-custom-header-height: var(--header-h);
 	--scalar-radius: 6px;
+	--scalar-radius-lg: 8px;
+	--scalar-radius-xl: 12px;
 	--scalar-paragraph: 14px;
 	--scalar-page-description: 15px;
 	--scalar-heading-1: 22px;
 	--scalar-heading-2: 18px;
 }
-.light-mode {
-	--scalar-background-1: ${GRAY[100]};
-	--scalar-background-2: #fff;
-	--scalar-background-3: ${GRAY[200]};
-	--scalar-background-accent: color-mix(in oklch, ${SKY[600]} 12%, transparent);
-	--scalar-color-1: ${GRAY[900]};
-	--scalar-color-2: ${GRAY[600]};
-	--scalar-color-3: ${GRAY[500]};
-	--scalar-color-accent: ${SKY[700]};
-	--scalar-border-color: ${GRAY[200]};
-	--scalar-link-color: ${SKY[700]};
-	--scalar-button-1: ${SKY[700]};
-	--scalar-button-1-hover: ${SKY[600]};
-	--scalar-button-1-color: #fff;
-	--scalar-sidebar-background-1: ${GRAY[100]};
-	--scalar-sidebar-item-active-background: ${GRAY[200]};
-	--scalar-sidebar-color-active: ${SKY[700]};
-}
-.dark-mode {
-	--scalar-background-1: ${GRAY[800]};
-	--scalar-background-2: ${GRAY[700]};
-	--scalar-background-3: ${GRAY[600]};
-	--scalar-background-accent: color-mix(in oklch, ${SKY[400]} 15%, transparent);
-	--scalar-color-1: ${GRAY[200]};
-	--scalar-color-2: ${GRAY[400]};
-	--scalar-color-3: ${GRAY[500]};
-	--scalar-color-accent: ${SKY[400]};
-	--scalar-border-color: ${GRAY[700]};
-	--scalar-link-color: ${SKY[400]};
-	--scalar-button-1: ${SKY[600]};
-	--scalar-button-1-hover: ${SKY[700]};
-	--scalar-button-1-color: #fff;
-	--scalar-sidebar-background-1: ${GRAY[800]};
-	--scalar-sidebar-item-active-background: ${GRAY[700]};
-	--scalar-sidebar-color-active: ${SKY[400]};
-}
 .light-mode, .dark-mode {
-	--scalar-link-color-hover: var(--scalar-link-color);
-	--scalar-sidebar-item-hover-background: var(--scalar-background-3);
-	--scalar-sidebar-search-background: var(--scalar-background-2);
+	--scalar-background-1: var(--color-page);
+	--scalar-background-2: var(--color-surface);
+	--scalar-background-3: var(--color-raised);
+	--scalar-background-accent: var(--color-accent-soft);
+	--scalar-color-1: var(--color-ink);
+	--scalar-color-2: var(--color-ink-2);
+	--scalar-color-3: var(--color-muted);
+	--scalar-color-accent: var(--color-accent);
+	--scalar-color-blue: var(--color-accent);
+	--scalar-border-color: var(--color-line);
+	--scalar-link-color: var(--color-accent);
+	--scalar-link-color-hover: var(--color-accent);
+	--scalar-button-1: var(--color-accent-fill);
+	--scalar-button-1-hover: var(--color-accent-hover);
+	--scalar-button-1-color: #fff;
+	--scalar-sidebar-background-1: var(--color-page);
+	--scalar-sidebar-item-active-background: var(--color-raised);
+	--scalar-sidebar-item-hover-background: var(--color-raised);
+	--scalar-sidebar-color-active: var(--color-ink);
+	--scalar-sidebar-search-background: var(--color-well);
 }
 `;
 

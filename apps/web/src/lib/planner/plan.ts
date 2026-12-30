@@ -188,7 +188,7 @@ export const FILL_SCOPES: Record<
 	FillScope,
 	{ label: string; tiers: readonly Tier[] | null; buyIntermediates: boolean }
 > = {
-	all: { label: 'All', tiers: null, buyIntermediates: false },
+	all: { label: 'All reactions', tiers: null, buyIntermediates: false },
 	composite_chains: { label: 'Composite chains', tiers: ['composite'], buyIntermediates: false },
 	composite_buy: { label: 'Composites, buying intermediates', tiers: ['composite'], buyIntermediates: true },
 	intermediates: { label: 'Intermediates', tiers: ['intermediate'], buyIntermediates: false },

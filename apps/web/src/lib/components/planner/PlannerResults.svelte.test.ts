@@ -1,6 +1,6 @@
 import { planReactions, type PlanInput } from '@reactions/engine';
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeCtx } from '../../../../../../packages/engine/test/fixtures/context';
 import { jitaPrices, priceBook } from '../../../../../../packages/engine/test/fixtures/dataset';
 import { formatIsk, formatIskFull } from '#lib/format.js';
@@ -52,14 +52,14 @@ describe('PlannerResults', () => {
 		expect(text(container.querySelector('[data-field="slotsRemaining"]'))).toBe('146 remaining');
 		const labels = [...container.querySelectorAll('[data-metric] dt')].map((d) => text(d));
 		expect(labels).toEqual([
-			'Slots used',
-			'Utilisation',
-			'Recurring / cycle',
-			'Initial investment',
+			'Profit / slot / day',
 			'Profit / cycle',
 			'Profit / day',
-			'Profit / slot / day',
-			'Margin'
+			'Margin',
+			'Initial investment',
+			'Recurring / cycle',
+			'Slots used',
+			'Utilisation of used slots'
 		]);
 		expect(warnings(container)).toEqual([]);
 	});
@@ -69,7 +69,7 @@ describe('PlannerResults', () => {
 		const groups = [...container.querySelectorAll('[data-plan-group]')].map((g) => ({
 			header: text(g.querySelector('th')),
 			rows: [...g.querySelectorAll('[data-plan-reaction]')].map((r) =>
-				[...r.querySelectorAll('td')].slice(0, 3).map((td) => text(td))
+				['name', 'slots', 'runs'].map((field) => text(r.querySelector(`[data-field="${field}"]`)))
 			)
 		}));
 		expect(groups).toEqual([
@@ -90,10 +90,12 @@ describe('PlannerResults', () => {
 	it('warns when the plan needs more slots than available', () => {
 		const { container } = setup({ totalSlots: 3 });
 		expect(text(container.querySelector('[data-field="slotsUsed"]'))).toBe('4 / 3');
-		expect(text(container.querySelector('[data-field="slotsRemaining"]'))).toBe('0 remaining');
+		expect(text(container.querySelector('[data-field="slotsRemaining"]'))).toBe('1 over');
+		expect(container.querySelector('[data-fill] > span')!.className).toContain('bg-loss');
+		expect(container.querySelector('[data-phase="steady"] .bg-loss')).not.toBeNull();
 		expect(warnings(container)).toEqual(['SLOTS_EXCEEDED']);
 		expect(text(container.querySelector('[data-warning="SLOTS_EXCEEDED"]'))).toBe(
-			'This plan needs 4 slots but only 3 are available.'
+			'This plan needs 4 slots, you have 3. Raise Slots, lower your targets, or buy intermediates.'
 		);
 	});
 
@@ -112,7 +114,9 @@ describe('PlannerResults', () => {
 		const cell = (field: string) =>
 			text(high.container.querySelector(`[data-output="16670"] [data-field="${field}"]`));
 		expect(
-			[...high.container.querySelectorAll('section[aria-labelledby="plan-outputs"] th')].map((th) => text(th))
+			[...high.container.querySelectorAll('section[aria-labelledby="plan-outputs"] thead th')].map((th) =>
+				text(th)
+			)
 		).toEqual(['Product', 'Per cycle', 'Sold / day', 'Region daily volume', 'Share', 'Value', 'Net']);
 		expect([cell('perCycle'), cell('perDay'), cell('regionVolume'), cell('volumeShare')]).toEqual([
 			'2,520,000',
@@ -120,7 +124,7 @@ describe('PlannerResults', () => {
 			'1,000,000 The Forge',
 			'36.0%'
 		]);
-		expect(cellOf(high.container, 'volumeShare').className).toContain('text-red-600');
+		expect(cellOf(high.container, 'volumeShare').className).toContain('text-loss');
 		expect(warnings(high.container)).toEqual(['HIGH_VOLUME_SHARE']);
 		expect(text(high.container.querySelector('[data-warning="HIGH_VOLUME_SHARE"]'))).toBe(
 			"Crystalline Carbonide: 360,000/day (2,520,000 per 7-day cycle) is 36.0% of The Forge's average daily volume (1,000,000/day), which may push the price down."
@@ -130,7 +134,7 @@ describe('PlannerResults', () => {
 		const low = setup({ dailyVolumes: { 16670: 9_000_000 } });
 		const lowShare = low.container.querySelector('[data-output="16670"] [data-field="volumeShare"]')!;
 		expect(text(lowShare)).toBe('4.0%');
-		expect(lowShare.className).not.toContain('text-red-600');
+		expect(lowShare.className).not.toContain('text-loss');
 		expect(text(cellOf(low.container, 'regionVolume'))).toBe('n/a');
 		expect(warnings(low.container)).toEqual([]);
 	});
@@ -155,11 +159,8 @@ describe('PlannerResults', () => {
 		const quantity = setup({
 			targets: [{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, quantity: 35_276_442 }]
 		});
-		const requested = quantity.container.querySelector(
-			'[data-output="16670"] [data-field="perCycle"] [data-field="requested"]'
-		);
-		expect(text(requested)).toBe('asked 35,276,442');
-		expect(text(cellOf(quantity.container, 'perCycle'))).toBe('35,280,000 asked 35,276,442');
+		expect(text(cellOf(quantity.container, 'requested'))).toBe('35,276,442');
+		expect(text(cellOf(quantity.container, 'perCycle'))).toBe('35,280,000');
 		quantity.unmount();
 
 		// Exactly whole runs: nothing to note.
@@ -174,11 +175,8 @@ describe('PlannerResults', () => {
 		expect(text(cellOf(lines.container, 'perCycle'))).toBe('2,520,000');
 	});
 
-	describe('auto-fill note in the outputs table', () => {
-		const note = (container: HTMLElement) =>
-			container.querySelector('[data-output="16670"] [data-field="perCycle"] [data-field="autoFilled"]');
-
-		it("shows the product's total with auto-fill's part noted under it", () => {
+	describe('auto-fill in the outputs table', () => {
+		it("shows the product's total and auto-fill's part of it", () => {
 			const { container } = render(PlannerResults, {
 				props: {
 					plan: plan({
@@ -194,12 +192,12 @@ describe('PlannerResults', () => {
 				}
 			});
 			// 3 lines × 126 runs × 10,000 = 3,780,000 made in total; auto-fill's line is 1,260,000 of it.
-			expect(text(cellOf(container, 'perCycle'))).toBe('3,780,000 Auto-fill +1,260,000');
-			expect(text(note(container))).toBe('Auto-fill +1,260,000');
+			expect(text(cellOf(container, 'perCycle'))).toBe('3,780,000');
+			expect(text(cellOf(container, 'autoFilled'))).toBe('+1,260,000');
 			expect(container.querySelectorAll('[data-output]')).toHaveLength(1);
 		});
 
-		it('lists a product only auto-fill makes as an output with its note, and no note without auto-fill', () => {
+		it('lists a product only auto-fill makes as an output, and has no such column without auto-fill', () => {
 			const { container, unmount } = render(PlannerResults, {
 				props: {
 					plan: plan({
@@ -212,12 +210,13 @@ describe('PlannerResults', () => {
 				}
 			});
 			// 12,300 ÷ 10,000 per run → 2 runs: 20,000 made, all of it auto-fill's; nothing "asked".
-			expect(text(cellOf(container, 'perCycle'))).toBe('20,000 Auto-fill +20,000');
+			expect(text(cellOf(container, 'perCycle'))).toBe('20,000');
+			expect(text(cellOf(container, 'autoFilled'))).toBe('+20,000');
 			expect(container.querySelector('[data-field="requested"]')).toBeNull();
 			unmount();
 
 			const plain = setup();
-			expect(note(plain.container)).toBeNull();
+			expect(plain.container.querySelector('[data-field="autoFilled"]')).toBeNull();
 		});
 	});
 
@@ -265,8 +264,9 @@ describe('PlannerResults', () => {
 			'6,976',
 			'34.2%'
 		]);
-		expect(cell('listed').className).toContain('text-amber-700');
-		expect(cell('volumeShare').className).toContain('text-red-600');
+		expect(cell('listed').className).toContain('text-warn');
+		expect(cell('volumeShare').className).toContain('text-loss');
+		expect(container.querySelector('[data-scarce]')).not.toBeNull();
 		expect(cell('volumeShare').getAttribute('title')).toBe('5,000/day traded in The Forge');
 
 		expect(warnings(container)).toEqual(['INPUT_VOLUME_SHORT', 'HIGH_INPUT_VOLUME_SHARE']);
@@ -314,16 +314,47 @@ describe('PlannerResults', () => {
 		for (const list of lists) for (const line of list.split('\n')) expect(line).toMatch(/^[^\t]+\t\d+$/);
 		expect(screen.getByRole('region', { name: 'Shopping list per cycle' })).toBeTruthy();
 		expect(
-			[...container.querySelectorAll('[data-plan-startup] [data-startup-phase] h4')].map((h) => text(h))
-		).toEqual(['Cycle 1, start-up', 'Cycle 2, first steady cycle']);
+			[...container.querySelectorAll('[data-plan-startup] [data-startup-phase] h3')].map((h) => text(h))
+		).toEqual(['Cycle 1, start-up', 'Cycle 2, steady']);
 		expect(container.querySelector('[data-startup-choice]')).toBeNull();
 		expect(container.querySelector('[data-unrefined-routes]')).toBeNull();
-		const formula = container.querySelector('[data-formula="46205"] td')!;
-		expect(text(formula)).toBe('Crystalline Carbonide Reaction Formula');
+		const formula = container.querySelector('[data-formula="46205"] th')!;
+		expect(text(formula.querySelector('[title]'))).toBe('Crystalline Carbonide Reaction Formula');
 		// Formulas are blueprints: the image server only serves them under `bp`.
 		expect(formula.querySelector('img')?.getAttribute('src')).toBe(
 			'https://images.evetech.net/types/46205/bp?size=32'
 		);
+	});
+
+	it('shows one purchase list at a time', async () => {
+		const { container } = setup();
+		const shown = () =>
+			['[data-plan-cycle]', '[data-plan-startup]', '[data-plan-shopping]'].filter(
+				(list) => !container.querySelector(list)!.classList.contains('hidden')
+			);
+		expect(shown()).toEqual(['[data-plan-cycle]']);
+		await fireEvent.click(screen.getByRole('button', { name: 'Start-up and formulas' }));
+		expect(shown()).toEqual(['[data-plan-startup]']);
+		expect(screen.getByRole('button', { name: 'Start-up and formulas' }).getAttribute('aria-pressed')).toBe(
+			'true'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Several cycles' }));
+		expect(shown()).toEqual(['[data-plan-shopping]']);
+	});
+
+	it('a focused list button moves its own row, never the page', async () => {
+		// The browser fires the focus event again whenever the window gets its focus back.
+		const scrollIntoView = vi.fn();
+		Element.prototype.scrollIntoView = scrollIntoView;
+		setup();
+		const button = screen.getByRole('button', { name: 'Several cycles' });
+		const row = button.parentElement!;
+		row.getBoundingClientRect = () => ({ left: 0, right: 300 }) as DOMRect;
+		button.getBoundingClientRect = () => ({ left: 260, right: 340 }) as DOMRect;
+		await fireEvent.focusIn(button);
+		// The 40 px out of view and the padding of the row.
+		expect(row.scrollLeft).toBe(42);
+		expect(scrollIntoView).not.toHaveBeenCalled();
 	});
 
 	it('explains the unrefined routes and a chosen step 0, with its own buy list', () => {
@@ -397,8 +428,8 @@ describe('PlannerResults', () => {
 			'Step 0 1 slot · once'
 		);
 		expect(
-			[...container.querySelectorAll('[data-plan-startup] [data-startup-phase] h4')].map((h) => text(h))
-		).toEqual(['Step 0, once before cycle 1', 'Cycle 1, start-up', 'Cycle 2, first steady cycle']);
+			[...container.querySelectorAll('[data-plan-startup] [data-startup-phase] h3')].map((h) => text(h))
+		).toEqual(['Step 0, once before cycle 1', 'Cycle 1, start-up', 'Cycle 2, steady']);
 	});
 
 	it('shopping list for N cycles: the plan’s horizon with its cycles, totals and controls', async () => {
@@ -462,15 +493,15 @@ describe('PlannerResults', () => {
 		});
 		const section = container.querySelector('[data-unused-stock]')!;
 		expect(text(section.querySelector('h3'))).toBe('Stock not used');
-		expect([...section.querySelectorAll('tbody')].map((g) => text(g.querySelector('th')))).toEqual([
+		expect([...section.querySelectorAll('h4')].map((h) => text(h))).toEqual([
 			'Fuel blocks',
 			'Raw materials',
 			'Intermediates',
 			'Products'
 		]);
 		expect(
-			[...section.querySelectorAll('tbody tr[data-type-id]')].map((r) =>
-				[...r.children].map((td) => text(td))
+			[...section.querySelectorAll('li[data-type-id]')].map((r) =>
+				[...r.children].slice(1).map((cell) => text(cell))
 			)
 		).toEqual([
 			['Oxygen Fuel Block', '40'],
@@ -483,12 +514,20 @@ describe('PlannerResults', () => {
 	describe('slot time', () => {
 		// Every reaction of the fixture takes 4,769.28 s per run; a 7-day cycle is 604,800 s per slot.
 		const slotTimeOf = (container: HTMLElement, id: number) => {
-			const cell = container.querySelector(`[data-plan-reaction="${id}"] [data-field="slotTime"]`)!;
+			const row = container.querySelector(`[data-plan-reaction="${id}"]`)!;
 			return {
-				text: text(cell.querySelector('[data-field="slotTimeText"]')),
-				parts: [...cell.querySelectorAll('[data-part]')].map((p) => (p as HTMLElement).dataset.part)
+				text: text(row.querySelector('[data-field="slotTimeText"]')),
+				parts: [...row.querySelectorAll('[data-field="slotTime"] [data-part]')].map(
+					(p) => (p as HTMLElement).dataset.part
+				)
 			};
 		};
+		/** The slot-day columns: yours, auto-fill's (`null` without it), idle. */
+		const columnsOf = (container: HTMLElement, id: number) =>
+			['yours', 'auto', 'idle'].map((part) => {
+				const cell = container.querySelector(`[data-plan-reaction="${id}"] [data-field="${part}"]`);
+				return cell && text(cell);
+			});
 		const split = (container: HTMLElement) =>
 			text(container.querySelector('[data-field="utilisationSplit"]'));
 
@@ -505,6 +544,7 @@ describe('PlannerResults', () => {
 				text: 'you 7.0 · auto 7.0 · idle 0.1 d',
 				parts: ['yours', 'auto', 'idle']
 			});
+			expect(columnsOf(container, CRYSTALLINE_CARBONIDE)).toEqual(['7.0', '7.0', '0.1']);
 			// Carbon Polymers: 62 runs = 3.42 d yours, 61 = 3.37 d auto, idle 7 − 6.79 = 0.21 d.
 			expect(slotTimeOf(container, CARBON_POLYMERS_BP).text).toBe('you 3.4 · auto 3.4 · idle 0.2 d');
 			// Of 4 slots × 604,800 s: yours 250 runs = 49.3 %, auto 248 runs = 48.9 %, idle 1.8 %.
@@ -518,6 +558,7 @@ describe('PlannerResults', () => {
 				text: 'you 13.9 · idle 0.1 d',
 				parts: ['yours', 'idle']
 			});
+			expect(columnsOf(container, CRYSTALLINE_CARBONIDE)).toEqual(['13.9', null, '0.1']);
 			expect(split(container)).toBe('yours 98.2% · idle 1.8%');
 		});
 
@@ -527,6 +568,14 @@ describe('PlannerResults', () => {
 			const target = { blueprintTypeId: UNREFINED_TRITANIUM, lines: 2 };
 			const shared = setup({ targets: [target], shareSlots: true });
 			expect(slotTimeOf(shared.container, UNREFINED_TRITANIUM).text).toBe('you 3.7 · idle 3.3 d');
+			// One slot, but both jobs show, and the time until the second one ends.
+			const row = shared.container.querySelector(`[data-plan-reaction="${UNREFINED_TRITANIUM}"]`)!;
+			expect(text(row.querySelector('[data-field="slots"]'))).toBe('1');
+			expect(text(row.querySelector('[data-field="runs"]'))).toBe('2 × 1,000 in turn');
+			expect(row.querySelector('[data-field="runs"]')!.getAttribute('title')).toBe(
+				'2 jobs of 1,000 runs, 2,000 runs in total'
+			);
+			expect(text(row.querySelector('[data-field="duration"]'))).toBe('3d 16h 19m');
 			shared.unmount();
 			// Without sharing each job has its own slot: 14 d − 3.68 d = 10.32 d idle.
 			const own = setup({ targets: [target] });
@@ -543,12 +592,26 @@ describe('PlannerResults', () => {
 			const runs = (id: number) =>
 				text(container.querySelector(`[data-plan-reaction="${id}"] [data-field="runs"]`));
 			expect([runs(CRYSTALLINE_CARBONIDE), runs(CARBON_POLYMERS_BP), runs(CRYSTALLITE_ALLOY_BP)]).toEqual([
-				'1 × 126 + 1 × 24 (shared)',
-				'74 (shared)',
+				'1 × 126 + 1 × 24 shared',
+				'74 shared',
 				'74'
+			]);
+			// 2 + 1 + 1 slots, one of them used by a final product and an intermediate: 3 in total.
+			const headers = [...container.querySelectorAll('[data-plan-group] th[scope="rowgroup"]')];
+			expect(headers.map((h) => text(h))).toEqual([
+				'Final products · Composite · from cycle 2 · 2 slots, 1 shared with another group',
+				'Intermediates · from cycle 1 · 2 slots, 1 shared with another group'
+			]);
+			const slots = (id: number) =>
+				text(container.querySelector(`[data-plan-reaction="${id}"] [data-field="slots"]`));
+			expect([slots(CRYSTALLINE_CARBONIDE), slots(CARBON_POLYMERS_BP), slots(CRYSTALLITE_ALLOY_BP)]).toEqual([
+				'2',
+				'1',
+				'1'
 			]);
 			// Crystalline Carbonide: 150 runs = 8.28 d in 7 d + the 24-run job (1.32 d); idle 3,870.72 s rounds to 0.0.
 			expect(slotTimeOf(container, CRYSTALLINE_CARBONIDE).text).toBe('you 8.3 d');
+			expect(columnsOf(container, CRYSTALLINE_CARBONIDE)).toEqual(['8.3', null, '< 0.1']);
 			// Carbon Polymers only shares a slot: 74 runs = 4.08 d, no idle of its own.
 			expect(slotTimeOf(container, CARBON_POLYMERS_BP)).toEqual({ text: 'you 4.1 d', parts: ['yours'] });
 			// Crystallite Alloy runs alone: 4.08 d of 7 d.
@@ -565,14 +628,10 @@ describe('PlannerResults', () => {
 			// Carbon Polymers 74 runs × 4,769.28 s = 352,926.72 s; Crystalline Carbonide 24 runs = 114,462.72 s;
 			// idle 604,800 − 467,389.44 = 137,410.56 s.
 			const steps = [...container.querySelectorAll('[data-shared-slot] [data-field="instruction"]')].map(
-				(p) => [...p.querySelectorAll('span.whitespace-nowrap')].map((s) => text(s))
+				(p) => [...p.querySelectorAll('[data-step]')].map((s) => text(s))
 			);
 			expect(steps).toEqual([
-				[
-					'Carbon Polymers 74 runs (4d 2h 2m)',
-					'Crystalline Carbonide: 24 runs (1d 7h 47m)',
-					'Idle 1d 14h 10m'
-				]
+				['Carbon Polymers 74 runs (4d 2h 2m)', 'Crystalline Carbonide 24 runs (1d 7h 47m)', 'Idle 1d 14h 10m']
 			]);
 		});
 

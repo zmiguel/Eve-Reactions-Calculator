@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { InventoryPlaceView } from '#lib/inventory/types.js';
 import InventoryPlaces from './InventoryPlaces.svelte';
@@ -35,7 +35,7 @@ function renderPlaces(list = places) {
 describe('InventoryPlaces', () => {
 	it('renders division names, the "Division N" fallback and counts per bucket', () => {
 		const { container } = renderPlaces();
-		const jita = container.querySelector(`tr[data-place="${JITA}"]`)!;
+		const jita = container.querySelector(`[data-place="${JITA}"]`)!;
 		expect(jita.textContent).toContain('Jita IV - Moon 4 - Caldari Navy Assembly Plant');
 		expect(jita.textContent).toContain('Jita');
 		const buckets = [...jita.querySelectorAll('label[data-bucket]')].map((l) => [
@@ -49,23 +49,23 @@ describe('InventoryPlaces', () => {
 			['deliveries', 'Deliveries', '1 formula'],
 			['jobs', 'Industry jobs', '1 formula']
 		]);
-		expect(container.querySelector(`tr[data-place="${STRUCTURE}"] [data-counts]`)?.textContent).toBe(
+		expect(container.querySelector(`[data-place="${STRUCTURE}"] [data-counts]`)?.textContent).toBe(
 			'Nothing found'
 		);
 	});
 
 	it('names unknown structures by id with the docking hint', () => {
 		const { container } = renderPlaces();
-		const row = container.querySelector(`tr[data-place="${STRUCTURE}"]`)!;
+		const row = container.querySelector(`[data-place="${STRUCTURE}"]`)!;
 		expect(row.textContent).toContain(`Structure ${STRUCTURE}`);
 		expect(row.textContent).toContain('Perimeter');
 		expect(row.querySelector('[data-no-dock]')?.textContent).toBe(
 			'Seed Pilot cannot dock here, so its name is unknown.'
 		);
-		expect(container.querySelector(`tr[data-place="${JITA}"] [data-no-dock]`)).toBeNull();
+		expect(container.querySelector(`[data-place="${JITA}"] [data-no-dock]`)).toBeNull();
 	});
 
-	it('posts one checkbox per bucket to ?/select with Save, Select all and Select none', () => {
+	it('posts one checkbox per bucket to ?/select with Save places, Select all and Select none', () => {
 		const { container } = renderPlaces();
 		const form = container.querySelector('form')!;
 		expect([form.getAttribute('method'), form.getAttribute('action')]).toEqual(['POST', '?/select']);
@@ -78,13 +78,26 @@ describe('InventoryPlaces', () => {
 			['place', `${JITA}:jobs`, false],
 			['place', `${STRUCTURE}:hangar`, true]
 		]);
-		const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+		const save = screen.getByRole('button', { name: 'Save places' }) as HTMLButtonElement;
 		const all = screen.getByRole('button', { name: 'Select all' }) as HTMLButtonElement;
 		const none = screen.getByRole('button', { name: 'Select none' }) as HTMLButtonElement;
 		expect([save.type, save.name]).toEqual(['submit', '']);
 		expect([all.type, all.name, all.value]).toEqual(['submit', 'mode', 'all']);
 		expect([none.type, none.name, none.value]).toEqual(['submit', 'mode', 'none']);
 		expect(form.contains(all) && form.contains(none) && form.contains(save)).toBe(true);
+	});
+
+	it('says that ticks are not saved, and a refresh with the same selection keeps them', async () => {
+		const { container, rerender } = renderPlaces();
+		const box = () => container.querySelector<HTMLInputElement>(`input[value="${JITA}:div3"]`)!;
+		const hint = () => screen.getByRole('status').textContent;
+		expect(hint()).toBe('');
+		await fireEvent.click(box());
+		expect(hint()).toBe('Not saved');
+		await rerender({ places: structuredClone(places) });
+		expect([box().checked, hint()]).toEqual([true, 'Not saved']);
+		await fireEvent.click(box());
+		expect(hint()).toBe('');
 	});
 
 	it('says so when no place holds anything relevant', () => {

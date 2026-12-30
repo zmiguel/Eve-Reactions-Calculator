@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import TierSection from './TierSection.svelte';
 import type { TierSectionData, VariantSummary } from './types';
 
@@ -8,7 +8,9 @@ const variant = (profitPerSlotDay: number, over: Partial<VariantSummary> = {}): 
 	profit: profitPerSlotDay * 5,
 	marginPct: 10,
 	inputCost: 1_000_000,
+	inputFees: 0,
 	outputValue: 2_000_000,
+	outputFees: 100_000,
 	jobCost: 50_000,
 	runs: 122,
 	missing: [],
@@ -37,20 +39,45 @@ const section: TierSectionData = {
 	]
 };
 
+// A picked view is remembered in a cookie.
+beforeEach(() => {
+	document.cookie = 'rc_views=; Path=/; Max-Age=0';
+});
+
 describe('TierSection', () => {
+	it('opens on the view picked last, whatever the setting says', async () => {
+		const props = { section, reactor: 'composite' as const };
+		const { unmount } = render(TierSection, props);
+		await fireEvent.click(screen.getByRole('button', { name: 'Full chain' }));
+		unmount();
+		render(TierSection, props);
+		expect(screen.getByRole('button', { name: 'Full chain' }).getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('counts what matches the search on each view', async () => {
+		const plain = { ...section.rows[0], blueprintTypeId: 1, slug: 'plain', name: 'Plain', chain: null };
+		const props = { section: { ...section, rows: [...section.rows, plain] }, reactor: 'composite' as const };
+		const { container, rerender } = render(TierSection, props);
+		const counts = () => [...container.querySelectorAll('button[aria-pressed]')].map((b) => b.textContent);
+		const digits = () => counts().map((t) => t?.replace(/\D/g, ''));
+		expect(digits()).toEqual(['2', '1']);
+		await rerender({ ...props, filter: 'plain' });
+		expect(digits()).toEqual(['1', '0']);
+	});
+
 	it('renders the heading and switches the numbers with the chain tab', async () => {
 		render(TierSection, { section, reactor: 'composite' });
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Composite');
-		const buy = screen.getByRole('tab', { name: 'Buy inputs' });
-		const chain = screen.getByRole('tab', { name: 'Full chain' });
-		expect(buy.getAttribute('aria-selected')).toBe('true');
+		const buy = screen.getByRole('button', { name: 'Buy inputs' });
+		const chain = screen.getByRole('button', { name: 'Full chain' });
+		expect(buy.getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByTitle('1,230,000.00 ISK').textContent).toBe('1.23M');
 		expect(screen.queryByTitle('4,560,000.00 ISK')).toBeNull();
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/titanium-carbide');
 
 		await fireEvent.click(chain);
-		expect(chain.getAttribute('aria-selected')).toBe('true');
-		expect(buy.getAttribute('aria-selected')).toBe('false');
+		expect(chain.getAttribute('aria-pressed')).toBe('true');
+		expect(buy.getAttribute('aria-pressed')).toBe('false');
 		expect(screen.getByTitle('4,560,000.00 ISK').textContent).toBe('4.56M');
 		expect(screen.queryByTitle('1,230,000.00 ISK')).toBeNull();
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/titanium-carbide?view=chain');
@@ -63,8 +90,8 @@ describe('TierSection', () => {
 			reactor: 'composite',
 			defaults: { view: 'chain', output: 'product', unrefined: false }
 		});
-		const chain = screen.getByRole('tab', { name: 'Full chain' });
-		expect(chain.getAttribute('aria-selected')).toBe('true');
+		const chain = screen.getByRole('button', { name: 'Full chain' });
+		expect(chain.getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByTitle('4,560,000.00 ISK')).toBeTruthy();
 		const href = (name: string) =>
 			screen
@@ -75,7 +102,7 @@ describe('TierSection', () => {
 		// A reaction without a full chain opens on buy inputs anyway.
 		expect(href('Plain')).toBe('/composite/plain');
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Buy inputs' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Buy inputs' }));
 		expect(href('Titanium Carbide')).toBe('/composite/titanium-carbide?view=single');
 	});
 
@@ -97,11 +124,11 @@ describe('TierSection', () => {
 			reactor: 'composite',
 			defaults: { view: 'single', output: 'product', unrefined: true }
 		});
-		expect(screen.getByRole('tab', { name: 'Using unrefined' }).getAttribute('aria-selected')).toBe('true');
+		expect(screen.getByRole('button', { name: 'Using unrefined' }).getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByTitle('2,380,000.00 ISK')).toBeTruthy();
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/fermionic-condensates');
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Full chain' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Full chain' }));
 		expect(screen.getByTitle('-4,810,000.00 ISK')).toBeTruthy();
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/fermionic-condensates?view=chain');
 	});
@@ -118,7 +145,7 @@ describe('TierSection', () => {
 			reactor: 'composite',
 			defaults: { view: 'chain', output: 'product', unrefined: false }
 		});
-		expect(screen.getByRole('tab', { name: 'Sell unrefined' }).getAttribute('aria-selected')).toBe('true');
+		expect(screen.getByRole('button', { name: 'Sell unrefined' }).getAttribute('aria-pressed')).toBe('true');
 	});
 
 	it('opens reprocessing sections on Reprocess when the visitor prefers it', async () => {
@@ -142,11 +169,11 @@ describe('TierSection', () => {
 			reactor: 'composite',
 			defaults: { view: 'single', output: 'reprocessed', unrefined: false }
 		});
-		expect(screen.getByRole('tab', { name: 'Reprocess' }).getAttribute('aria-selected')).toBe('true');
+		expect(screen.getByRole('button', { name: 'Reprocess' }).getAttribute('aria-pressed')).toBe('true');
 		expect(screen.getByTitle('7,890,000.00 ISK')).toBeTruthy();
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/unrefined-hexite');
 
-		await fireEvent.click(screen.getByRole('tab', { name: 'Sell unrefined' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Sell unrefined' }));
 		expect(screen.getByRole('link').getAttribute('href')).toBe('/composite/unrefined-hexite?output=product');
 	});
 
@@ -155,7 +182,7 @@ describe('TierSection', () => {
 			section: { ...section, tabs: [{ variant: 'single', label: 'Buy inputs' }] },
 			reactor: 'composite'
 		});
-		expect(screen.queryByRole('tablist')).toBeNull();
+		expect(screen.queryByRole('group')).toBeNull();
 		expect(screen.getByTitle('1,230,000.00 ISK')).toBeTruthy();
 	});
 
@@ -164,8 +191,8 @@ describe('TierSection', () => {
 		render(TierSection, { section: { ...section, rows: [...section.rows, plain] }, reactor: 'composite' });
 		const text = (el: Element) => el.textContent?.replace(/\s+/g, ' ').trim();
 		expect(text(screen.getByRole('heading', { level: 2 }))).toBe('Composite 2 reactions');
-		expect(text(screen.getByRole('tab', { name: 'Buy inputs' }))).toBe('Buy inputs 2');
-		expect(text(screen.getByRole('tab', { name: 'Full chain' }))).toBe('Full chain 1');
+		expect(text(screen.getByRole('button', { name: 'Buy inputs' }))).toBe('Buy inputs 2');
+		expect(text(screen.getByRole('button', { name: 'Full chain' }))).toBe('Full chain 1');
 	});
 
 	it('shows the Using unrefined numbers and links to that tab; chains without a route show their chain', async () => {
@@ -184,7 +211,7 @@ describe('TierSection', () => {
 			},
 			reactor: 'composite'
 		});
-		const tab = screen.getByRole('tab', { name: /Using unrefined/ });
+		const tab = screen.getByRole('button', { name: /Using unrefined/ });
 		expect(tab.textContent?.replace(/\s+/g, ' ').trim()).toBe('Using unrefined 1');
 		await fireEvent.click(tab);
 		expect(screen.getByTitle('7,770,000.00 ISK')).toBeTruthy();
@@ -196,5 +223,18 @@ describe('TierSection', () => {
 				'/composite/titanium-carbide?view=chain'
 			])
 		);
+	});
+
+	it('opens the tab that has prices when the preferred one has none, and hides a section without a match', async () => {
+		const unpriced = variant(0, { profit: null, profitPerSlotDay: null });
+		const { container, rerender } = render(TierSection, {
+			section: { ...section, rows: [{ ...section.rows[0], single: unpriced }] },
+			reactor: 'composite'
+		});
+		expect(screen.getByRole('button', { name: 'Full chain' }).getAttribute('aria-pressed')).toBe('true');
+		await rerender({ filter: 'carbide' });
+		expect(container.querySelector('section')!.hidden).toBe(false);
+		await rerender({ filter: 'fullerides' });
+		expect(container.querySelector('section')!.hidden).toBe(true);
 	});
 });

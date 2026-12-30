@@ -13,9 +13,7 @@ describe('SlotAllocation', () => {
 			'2 lines · 4 slots · 98.5% utilisation'
 		);
 		expect(text(container.querySelector('[data-allocation-investment]'))).toBe('Initial investment 1.23B');
-		expect(text(container)).toContain(
-			'Optimal slots: 2 parallel lines sized so every job fits one 7-day cycle'
-		);
+		expect(text(container)).toContain('2 parallel lines: every job fits one 7-day cycle.');
 	});
 
 	it('lists every reaction with its slots, runs and duration per slot and first cycle', () => {
@@ -34,9 +32,10 @@ describe('SlotAllocation', () => {
 
 	it('shows the build-up and steady phases with their slot counts', () => {
 		const { container } = render(SlotAllocation, { allocation: TIC_ALLOCATION });
-		expect(text(container.querySelector('[data-phases]'))).toBe(
-			'Cycle 1: 2 slots (intermediates) · Cycle 2+: 4 slots (steady state)'
-		);
+		expect([...container.querySelectorAll('[data-phase]')].map(text)).toEqual([
+			'Cycle 1: 2 slots (intermediates)',
+			'Cycle 2+: 4 slots (steady state)'
+		]);
 		expect(container.querySelector('[data-phase="1"]')!.getAttribute('title')).toBe(
 			'Silicon Diborite, Titanium Chromide'
 		);

@@ -7,72 +7,177 @@
 
 @import 'tailwindcss';
 @plugin 'flowbite/plugin';
-@source '../../../node_modules/flowbite-svelte/dist';
 @source '../../../node_modules/flowbite-svelte-icons/dist';
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens. Pages use the semantic names (`bg-surface`, `text-muted`, `border-line`), whose values
+ * switch in `:root.dark` below, instead of `dark:` pairs. Every text colour has at least 4.5:1 on page,
+ * surface, raised and well; `line-strong` (control borders) at least 3:1.
+ * - accent: interactive, selected, running
+ * - gain / loss: ISK earned or lost, done / failed; warn: needs attention, estimates
+ * - violet: what the user bought or entered
+ */
 @theme {
-	/* Accent (Tailwind sky, as on d-scan.space); flowbite-svelte components and the app's `primary-*` classes use it. */
-	--color-primary-50: var(--color-sky-50);
-	--color-primary-100: var(--color-sky-100);
-	--color-primary-200: var(--color-sky-200);
-	--color-primary-300: var(--color-sky-300);
-	--color-primary-400: var(--color-sky-400);
-	--color-primary-500: var(--color-sky-500);
-	--color-primary-600: var(--color-sky-600);
-	--color-primary-700: var(--color-sky-700);
-	--color-primary-800: var(--color-sky-800);
-	--color-primary-900: var(--color-sky-900);
-	--color-primary-950: var(--color-sky-950);
+	/* 2560 px screens and wider: the page column reaches its full width (`.page`), room for two tables. */
+	--breakpoint-3xl: 144rem;
+	--color-page: #eef2f7;
+	--color-surface: #ffffff;
+	--color-raised: #e3e9f1;
+	--color-well: #ffffff;
+	--color-line: #d5dde8;
+	--color-line-strong: #74849a;
+	--color-ink: #101828;
+	--color-ink-2: #334155;
+	--color-muted: #50607a;
+	--color-accent: #0369a1;
+	--color-accent-fill: #0369a1;
+	--color-accent-hover: #075985;
+	--color-accent-soft: #dff1fb;
+	--color-gain: #0a7446;
+	--color-loss: #b92b23;
+	--color-warn: #855400;
+	--color-warn-fill: #c98300;
+	/* Tints of notes and badges, set by hand: a mix with the blue surfaces turns grey. */
+	--color-gain-soft: #dcf3e7;
+	--color-loss-soft: #fde6e3;
+	--color-warn-soft: #fcefd2;
+	--color-violet-soft: #ede5fb;
+	--color-violet: #6d3fc4;
+	/* Behind white text, in both themes. */
+	--color-danger-fill: #b92b23;
+	/* Boxes of the material flow: made on the way, and the product. */
+	--color-flow-made: #eff8fd;
+	--color-flow-final: #dff1fb;
+	/* Lines of the material flow: apart from each other, and from the green of what is reused (`gain`). */
+	--color-flow-1: #257de0;
+	--color-flow-2: #cf5a1c;
+	--color-flow-3: #00907a;
+	--color-flow-4: #a87400;
+	--color-flow-5: #6a4ce2;
+	--color-flow-6: #c93a86;
+	/*
+	 * Data colours of what the output pays for, in bars and charts (`chartColors` repeats them). Every pair
+	 * that touches in a bar, `gain` and `loss` included, stays apart for colour-blind readers too: check a
+	 * change against all of them, in both themes.
+	 */
+	--color-share-input: #3f93ee;
+	--color-share-job: #8a3aa8;
+	--color-share-fee: #d3a329;
+	/* Paler than `gain`: output not sold yet. */
+	--color-share-unsold: #44ad7a;
+	/* Where inputs came from, beside `share-input` (market), `gain` (own jobs) and `warn-fill` (estimate).
+	   `share-contract` is also the fuel in the planner's stock plan. */
+	--color-share-contract: #e8703a;
+	--color-share-manual: #d6409f;
+	--color-share-correction: #5148e0;
 }
 
 @layer base {
 	:root {
 		/* Native widgets (date picker, scrollbars) follow the theme. */
 		color-scheme: light;
+		/* Height the fixed bars cover: the header, and below `lg` the bottom tab bar with the safe area. */
+		--header-h: 3rem;
+		--tabbar-h: calc(3.5rem + env(safe-area-inset-bottom));
+		scroll-padding-block: calc(var(--header-h) + 1rem) calc(var(--tabbar-h) + 1rem);
 		/*
 		 * Accent token of `flowbite/plugin`'s form styles: unstyled checkboxes/radios take it as their colour
 		 * (checked fill = currentColor), and checked radio dots, focus rings, ranges and toggles use it directly.
 		 * Undefined, those fall back to the inherited text colour or transparent.
 		 */
-		--color-brand: var(--color-primary-600);
+		--color-brand: var(--color-accent-fill);
 		/*
-		 * Theme tokens `flowbite/plugin`'s ApexCharts styles use (with `!important`), at Flowbite's default
-		 * theme values: text, headings, borders and the tooltip background. Undefined, they make the donut
-		 * centre label black and the tooltip background transparent.
+		 * Theme tokens `flowbite/plugin`'s ApexCharts styles use (with `!important`): text, headings, borders
+		 * and the tooltip background. Undefined, they make the tooltip background transparent.
 		 */
-		--color-body: var(--color-gray-600);
-		--color-heading: var(--color-gray-900);
-		--color-default: var(--color-gray-200);
-		--color-light: var(--color-gray-100);
-		--color-neutral-secondary-medium: var(--color-gray-50);
-		--color-neutral-tertiary-medium: var(--color-gray-100);
+		--color-body: var(--color-muted);
+		--color-heading: var(--color-ink);
+		--color-default: var(--color-line);
+		--color-light: var(--color-line);
+		--color-neutral-secondary-medium: var(--color-surface);
+		--color-neutral-tertiary-medium: var(--color-raised);
 	}
 	:root.dark {
 		color-scheme: dark;
-		--color-body: var(--color-gray-400);
-		--color-heading: var(--color-white);
-		--color-default: var(--color-gray-800);
-		--color-light: var(--color-gray-800);
-		--color-neutral-secondary-medium: var(--color-gray-800);
-		--color-neutral-tertiary-medium: var(--color-gray-700);
+		--color-page: #141c2a;
+		--color-surface: #1d2738;
+		--color-raised: #2a374c;
+		--color-well: #111826;
+		--color-line: #324058;
+		--color-line-strong: #75859d;
+		--color-ink: #f3f6fa;
+		--color-ink-2: #cbd5e2;
+		--color-muted: #a0aec1;
+		--color-accent: #4fc0f5;
+		--color-accent-fill: #0876ad;
+		--color-accent-hover: #06659a;
+		--color-accent-soft: #123a52;
+		--color-gain: #4dc78c;
+		--color-loss: #fb8b83;
+		--color-warn: #e9b95c;
+		--color-warn-fill: #e9b95c;
+		--color-gain-soft: #14403a;
+		--color-loss-soft: #4b2830;
+		--color-warn-soft: #45351b;
+		--color-violet-soft: #37305c;
+		--color-violet: #c0a2fb;
+		--color-flow-made: #0f4c6e;
+		--color-flow-final: #0a5a85;
+		--color-flow-1: #3f93f0;
+		--color-flow-2: #ea6d2c;
+		--color-flow-3: #00aa8a;
+		--color-flow-4: #d08e08;
+		--color-flow-5: #9887ef;
+		--color-flow-6: #e4568f;
+		--color-share-input: #2d88e2;
+		--color-share-job: #a25492;
+		--color-share-fee: #edc23a;
+		--color-share-unsold: #2c8a57;
+		--color-share-manual: #e86fb0;
+		--color-share-correction: #c0a2fb;
+	}
+	@media (width >= 64rem) {
+		:root {
+			--tabbar-h: 0px;
+		}
+	}
+	/* A page zoomed to 400 %: the bars no longer stay in place (`Navbar`, `TabBarNav`), so nothing is covered. */
+	@media (max-height: 20rem) {
+		:root {
+			--tabbar-h: 0px;
+			scroll-padding-block: 1rem;
+		}
+	}
+	@media (prefers-contrast: more) {
+		:root,
+		:root.dark {
+			--color-muted: var(--color-ink-2);
+			--color-line: var(--color-line-strong);
+		}
+	}
+	:focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		*,
+		::before,
+		::after {
+			animation-duration: 0.01ms !important;
+			transition-duration: 0.01ms !important;
+		}
 	}
 	/*
 	 * Chart tooltips get a 1px border so they stand out from the card. `flowbite/plugin` sets
 	 * `border: 0 !important` in the utilities layer; an `!important` declaration in an earlier layer wins.
 	 */
 	.apexcharts-canvas .apexcharts-tooltip {
-		border: 1px solid var(--color-gray-200) !important;
+		border: 1px solid var(--color-line) !important;
 	}
-	.dark .apexcharts-canvas .apexcharts-tooltip {
-		border-color: var(--color-gray-600) !important;
-	}
-	/*
-	 * `flowbite/plugin` pads tooltip rows on the left, right and bottom only (rows under a title in line and
-	 * bar charts). Donut tooltips have no title: even padding all round.
-	 */
-	.apexcharts-canvas:has(.apexcharts-pie) .apexcharts-tooltip-series-group.apexcharts-active {
-		padding: 0.5rem 0.75rem !important;
+	/* The plugin's legend grey is not one of the site's tokens (and too light on the light theme). */
+	.apexcharts-canvas .apexcharts-legend-text {
+		color: var(--color-ink-2) !important;
 	}
 	/*
 	 * Tooltips wrap instead of growing wider than a phone screen (`containTooltips` in `lib/charts.ts` keeps
@@ -84,5 +189,738 @@
 	}
 	.apexcharts-canvas .apexcharts-tooltip-text {
 		min-width: 0;
+	}
+}
+
+/* Shared recipes. Utilities still win over them (`card p-6`, `btn ms-auto`). */
+@layer components {
+	/* Page column: as wide as the window up to these limits, so tables get the room of a desktop screen. */
+	.page {
+		width: 100%;
+		max-width: 110rem;
+		margin-inline: auto;
+		@media (width >= 144rem) {
+			max-width: 152rem;
+		}
+		@media (width >= 210rem) {
+			max-width: 200rem;
+		}
+	}
+	.gutters {
+		--gutter: 1rem;
+		padding-inline: max(var(--gutter), env(safe-area-inset-left))
+			max(var(--gutter), env(safe-area-inset-right));
+		@media (width >= 40rem) {
+			--gutter: 2rem;
+		}
+	}
+
+	.card {
+		border: 1px solid var(--color-line);
+		border-radius: 0.75rem;
+		background: var(--color-surface);
+	}
+
+	/* Page, section and card titles. */
+	.title-1,
+	.title-2 {
+		font-weight: 600;
+		color: var(--color-ink);
+		text-wrap: balance;
+	}
+	.title-1 {
+		font-size: 1.5rem;
+		line-height: 1.25;
+	}
+	.title-2 {
+		font-size: 1.125rem;
+		line-height: 1.35;
+	}
+	.title-3 {
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 1.4;
+		color: var(--color-ink);
+	}
+	/* A headline number. */
+	.figure {
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		line-height: 1.1;
+		color: var(--color-ink);
+	}
+	/* Small label above a value or a form field. */
+	.label {
+		font-size: 0.8125rem;
+		line-height: 1.35;
+		color: var(--color-muted);
+	}
+
+	.link {
+		color: var(--color-accent);
+		text-underline-offset: 3px;
+		&:hover {
+			text-decoration: underline;
+		}
+	}
+	/* Within a sentence colour alone does not mark a link. */
+	:is(p, li, dd) .link {
+		text-decoration: underline;
+		text-decoration-color: color-mix(in oklab, currentColor 45%, transparent);
+		&:hover {
+			text-decoration-color: currentColor;
+		}
+	}
+
+	.btn {
+		display: inline-flex;
+		min-height: 2.25rem;
+		cursor: pointer;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem;
+		border-radius: 0.5rem;
+		background: var(--color-raised);
+		padding: 0.25rem 0.875rem;
+		font-size: 0.875rem;
+		font-weight: 500;
+		white-space: nowrap;
+		color: var(--color-ink);
+		transition: background-color 0.12s;
+		&:hover {
+			background: color-mix(in oklab, var(--color-raised), var(--color-ink) 10%);
+		}
+		&:active {
+			background: color-mix(in oklab, var(--color-raised), var(--color-ink) 18%);
+		}
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.55;
+		}
+	}
+	/* One per view: the action the page is for. */
+	.btn-primary {
+		background: var(--color-accent-fill);
+		color: #fff;
+		&:hover {
+			background: var(--color-accent-hover);
+		}
+		&:active {
+			background: color-mix(in oklab, var(--color-accent-hover), #000 15%);
+		}
+	}
+	/* No box until the pointer is on it: the accent colour says that it is a button. */
+	.btn-plain {
+		background: transparent;
+		color: var(--color-accent);
+	}
+	/* Repeated in a list, where one solid button per row would be too much. */
+	.btn-accent {
+		color: var(--color-accent);
+	}
+	:is(.btn-plain, .btn-accent):hover {
+		background: var(--color-accent-soft);
+	}
+	/* Opens the question whether to delete; `btn-danger-fill` answers it. */
+	.btn-danger {
+		color: var(--color-loss);
+		&:hover {
+			background: var(--color-loss-soft);
+		}
+	}
+	.btn-danger-fill {
+		background: var(--color-danger-fill);
+		color: #fff;
+		&:is(:hover, :active) {
+			background: color-mix(in oklab, var(--color-danger-fill), #000 18%);
+		}
+	}
+	.btn-sm {
+		min-height: 1.875rem;
+		padding-inline: 0.625rem;
+		font-size: 0.8125rem;
+	}
+
+	.field {
+		min-height: 2.25rem;
+		width: 100%;
+		border: 1px solid var(--color-line-strong);
+		border-radius: 0.5rem;
+		background-color: var(--color-well);
+		padding: 0.25rem 0.625rem;
+		font-size: 0.875rem;
+		line-height: 1.25rem;
+		color: var(--color-ink);
+		&::placeholder {
+			color: var(--color-muted);
+		}
+		&:focus {
+			border-color: var(--color-accent);
+			outline: 2px solid var(--color-accent);
+			outline-offset: -1px;
+			box-shadow: none;
+		}
+		&[aria-invalid='true'] {
+			border-color: var(--color-loss);
+			outline-color: var(--color-loss);
+		}
+		&:disabled {
+			opacity: 0.55;
+		}
+	}
+	/* Firefox draws the arrows of every number field at all times. */
+	input[type='number'].field:not(:hover, :focus) {
+		appearance: textfield;
+	}
+	select.field {
+		padding-inline-end: 2rem;
+	}
+	.field-sm {
+		min-height: 1.875rem;
+		font-size: 0.8125rem;
+	}
+
+	/* Slider: `--fill` is the part up to the thumb, for the browsers that do not draw it. */
+	.range {
+		--track: linear-gradient(var(--color-accent-fill) 0 0) 0 / var(--fill, 0%) 100% no-repeat
+			var(--color-line-strong);
+		height: 1.5rem;
+		width: 100%;
+		cursor: pointer;
+		appearance: none;
+		background: transparent;
+		&::-webkit-slider-runnable-track {
+			height: 0.375rem;
+			border-radius: 999px;
+			background: var(--track);
+		}
+		&::-moz-range-track {
+			height: 0.375rem;
+			border-radius: 999px;
+			background: var(--track);
+		}
+		&::-webkit-slider-thumb {
+			margin-top: -0.4375rem;
+			height: 1.25rem;
+			width: 1.25rem;
+			appearance: none;
+			border: 3px solid var(--color-accent-fill);
+			border-radius: 999px;
+			background: #fff;
+		}
+		&::-moz-range-thumb {
+			box-sizing: border-box;
+			height: 1.25rem;
+			width: 1.25rem;
+			border: 3px solid var(--color-accent-fill);
+			border-radius: 999px;
+			background: #fff;
+		}
+	}
+
+	/* Checkbox and radio button; `.switch` is an on/off setting that applies at once (input or button). */
+	.check {
+		height: 1.125rem;
+		width: 1.125rem;
+		flex-shrink: 0;
+		cursor: pointer;
+		border-color: var(--color-line-strong);
+		background-color: var(--color-well);
+		color: var(--color-accent-fill);
+		&[type='checkbox'] {
+			border-radius: 0.25rem;
+		}
+		&:checked {
+			border-color: var(--color-accent-fill);
+			background-color: var(--color-accent-fill);
+		}
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.55;
+		}
+	}
+	.switch {
+		position: relative;
+		height: 1.5rem;
+		width: 2.5rem;
+		flex-shrink: 0;
+		cursor: pointer;
+		appearance: none;
+		border: 0;
+		border-radius: 999px;
+		background: var(--color-line-strong);
+		transition: background-color 0.12s;
+		&::before {
+			content: '';
+			position: absolute;
+			inset-block-start: 0.1875rem;
+			inset-inline-start: 0.1875rem;
+			height: 1.125rem;
+			width: 1.125rem;
+			border-radius: 999px;
+			background: #fff;
+			transition: translate 0.12s;
+		}
+		&:is(:checked, [aria-checked='true']) {
+			background: var(--color-accent-fill);
+			&::before {
+				translate: 1rem;
+			}
+		}
+		&:disabled {
+			cursor: not-allowed;
+			opacity: 0.55;
+		}
+		/* Touch: the target reaches past the drawn switch. */
+		@media (pointer: coarse) {
+			&::after {
+				content: '';
+				position: absolute;
+				inset: -0.625rem -0.25rem;
+			}
+		}
+	}
+
+	/* A ring of its own around the drawn control: on the accent fill the ring would not show. */
+	:is(.check, .switch, .range):focus-visible {
+		outline: 2px solid var(--color-accent);
+		outline-offset: 2px;
+		box-shadow: none;
+	}
+
+	/* Rows of a card: name (and explanation) at the start, value or control at the end, hairlines between. */
+	.rows > * {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1.5rem;
+		padding: 0.75rem 1.25rem;
+	}
+	.rows > * + * {
+		border-top: 1px solid var(--color-line);
+	}
+
+	/* Segmented control: a choice between two to five equal views. Items mark themselves with aria. */
+	.seg {
+		display: inline-flex;
+		max-width: 100%;
+		gap: 2px;
+		overflow-x: auto;
+		border-radius: 0.625rem;
+		background: var(--color-well);
+		padding: 2px;
+		box-shadow: inset 0 0 0 1px var(--color-line);
+		scrollbar-width: none;
+		> * {
+			display: inline-flex;
+			min-height: 2rem;
+			flex: 1 0 auto;
+			cursor: pointer;
+			align-items: center;
+			justify-content: center;
+			gap: 0.375rem;
+			border-radius: 0.5rem;
+			padding: 0.125rem 0.75rem;
+			font-size: 0.8125rem;
+			font-weight: 500;
+			white-space: nowrap;
+			color: var(--color-ink-2);
+			&:hover {
+				color: var(--color-ink);
+			}
+			&:is(:focus-visible, :has(> :focus-visible)) {
+				outline: 2px solid var(--color-accent);
+				outline-offset: -2px;
+			}
+			&:active {
+				background: var(--color-raised);
+			}
+			&:is([aria-selected='true'], [aria-current='page'], [aria-current='true'], [aria-pressed='true']),
+			&:has(> :checked) {
+				background: var(--color-accent-fill);
+				color: #fff;
+				&:is(:focus-visible, :has(> :focus-visible)) {
+					outline-color: #fff;
+					outline-offset: -4px;
+				}
+			}
+		}
+	}
+
+	/* Menus between pages: the current one is underlined and in the accent colour, as in the header. */
+	.tabs {
+		display: flex;
+		gap: 1.25rem;
+		overflow-x: auto;
+		overflow-y: hidden;
+		box-shadow: inset 0 -1px 0 var(--color-line);
+		scrollbar-width: none;
+		a {
+			display: inline-flex;
+			min-height: 2.75rem;
+			align-items: center;
+			border-bottom: 2px solid transparent;
+			font-size: 0.875rem;
+			font-weight: 500;
+			white-space: nowrap;
+			color: var(--color-muted);
+			&:hover {
+				color: var(--color-ink);
+			}
+			&:focus-visible {
+				outline-offset: -2px;
+			}
+			&[aria-current='page'] {
+				border-color: var(--color-accent);
+				color: var(--color-accent);
+			}
+		}
+	}
+
+	/*
+	 * The part of a cost bar that the sale does not pay: stripes, so the costs under them stay visible.
+	 * `in srgb`: mixed colours make a gradient interpolate in oklab, where Firefox loses hard stops this fine.
+	 */
+	.uncovered {
+		background: repeating-linear-gradient(
+			-45deg in srgb,
+			var(--color-loss) 0 2.5px,
+			color-mix(in oklab, var(--color-surface) 50%, transparent) 2.5px 6px
+		);
+		box-shadow: inset 2px 0 0 var(--color-surface);
+	}
+
+	/* More tabs or views than fit: the side that scrolls on fades out. */
+	@supports (animation-timeline: scroll()) {
+		.tabs,
+		.seg {
+			animation: overflow-fade linear both;
+			animation-timeline: scroll(self inline);
+		}
+	}
+
+	.badge {
+		--tone: var(--color-muted);
+		--soft: var(--color-raised);
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		border-radius: 0.375rem;
+		background: var(--soft);
+		padding: 0.125rem 0.4375rem;
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.125rem;
+		white-space: nowrap;
+		color: var(--tone);
+	}
+	/* Message on the page: `note` plus a tone. */
+	.note {
+		--tone: var(--color-accent);
+		--soft: var(--color-accent-soft);
+		border: 1px solid color-mix(in oklab, var(--tone) 45%, transparent);
+		border-radius: 0.625rem;
+		background: var(--soft);
+		padding: 0.625rem 0.875rem;
+		font-size: 0.875rem;
+		line-height: 1.45;
+		color: var(--color-ink-2);
+	}
+	.tone-accent {
+		--tone: var(--color-accent);
+		--soft: var(--color-accent-soft);
+	}
+	.tone-gain {
+		--tone: var(--color-gain);
+		--soft: var(--color-gain-soft);
+	}
+	.tone-loss {
+		--tone: var(--color-loss);
+		--soft: var(--color-loss-soft);
+	}
+	.tone-warn {
+		--tone: var(--color-warn);
+		--soft: var(--color-warn-soft);
+	}
+	.tone-violet {
+		--tone: var(--color-violet);
+		--soft: var(--color-violet-soft);
+	}
+
+	/* Tables: quiet header, hairline rows, `num` cells right-aligned with tabular figures. */
+	.data-table {
+		width: 100%;
+		text-align: start;
+		font-size: 0.875rem;
+		font-variant-numeric: tabular-nums;
+		color: var(--color-ink-2);
+		/* Uneven sides, so the last visible column ends at 1rem also when columns after it are hidden. */
+		:is(th, td) {
+			padding: 0.5rem;
+			padding-inline-end: 1rem;
+			text-align: start;
+		}
+		:is(th, td):first-child {
+			padding-inline-start: 1rem;
+		}
+		/* Icons keep their size in the column width (`max-width: 100%` counts as zero there). */
+		img {
+			max-width: none;
+			flex-shrink: 0;
+		}
+		thead th {
+			border-bottom: 1px solid var(--color-line);
+			font-size: 0.75rem;
+			font-weight: 500;
+			white-space: nowrap;
+			color: var(--color-muted);
+		}
+		/* The name of a row is its header: it looks like the other cells. */
+		tbody th {
+			font-weight: inherit;
+		}
+		tbody tr + tr {
+			border-top: 1px solid var(--color-line);
+		}
+		/* Not on touch, where the last row tapped would stay marked. */
+		@media (hover: hover) {
+			tbody tr:hover {
+				background: color-mix(in oklab, var(--color-raised) 80%, transparent);
+			}
+			/* The marked row has nearly the colour of a button, so its buttons get a stronger one. */
+			tbody tr:hover .btn {
+				--color-raised: color-mix(in oklab, var(--color-surface), var(--color-line-strong) 35%);
+			}
+		}
+		tfoot {
+			border-top: 1px solid var(--color-line);
+			font-weight: 600;
+			color: var(--color-ink);
+		}
+		.num {
+			text-align: end;
+			white-space: nowrap;
+		}
+	}
+
+	/* The name in a row stays on one line: where the numbers need the room, its end is cut (`truncate`). */
+	@container (width >= 32rem) {
+		.data-table .name {
+			width: 40%;
+			min-width: 11rem;
+			max-width: 0;
+			white-space: nowrap;
+		}
+	}
+
+	/* The smallest phones: the numbers fit without scrolling sideways. */
+	@container (width < 20rem) {
+		.data-table :is(th, td) {
+			padding-inline: 0.25rem 0.5rem;
+		}
+		.data-table :is(th, td):first-child {
+			padding-inline-start: 0.75rem;
+		}
+	}
+
+	/* A pointer needs no room around the rows. */
+	@media not (pointer: coarse) {
+		.data-table {
+			font-size: 0.8125rem;
+			line-height: 1.25rem;
+			:is(th, td) {
+				padding-block: 0.25rem;
+			}
+		}
+	}
+
+	/* Touch keeps the height of the rows, not the room between so many columns. */
+	@container (width >= 32rem) {
+		.dense .data-table :is(th, td) {
+			padding-inline-end: 0.75rem;
+		}
+	}
+
+	/* What a number field of the planner corrected: lies over the fields below, so it goes away by itself. */
+	.dense .field-note {
+		pointer-events: none;
+		position: absolute;
+		inset-block-start: 100%;
+		inset-inline-start: 0;
+		z-index: 10;
+		width: max-content;
+		max-width: 16rem;
+		border: 1px solid var(--color-line-strong);
+		border-radius: 0.375rem;
+		background: var(--color-raised);
+		padding: 0.25rem 0.5rem;
+		animation: 0.2s 8s forwards note-away;
+	}
+
+	/* The planner: rows of one line and small controls, so that a big plan fits a screen. Touch keeps its sizes. */
+	@media not (pointer: coarse) {
+		.dense {
+			.data-table {
+				:is(th, td) {
+					padding: 0.1875rem 0.625rem 0.1875rem 0.25rem;
+				}
+				:is(th, td):first-child {
+					padding-inline-start: 0.75rem;
+				}
+				:is(th, td):last-child {
+					padding-inline-end: 0.75rem;
+				}
+			}
+			:is(.btn, .field) {
+				min-height: 1.75rem;
+				padding-block: 0.125rem;
+				font-size: 0.8125rem;
+			}
+			.field {
+				padding-inline-start: 0.5rem;
+			}
+			select.field {
+				padding-inline-end: 1.375rem;
+				background-position: right 0.375rem center;
+			}
+			:is(.btn-sm, .field-sm) {
+				min-height: 1.5rem;
+			}
+			.seg {
+				border-radius: 0.5rem;
+				> * {
+					min-height: 1.5rem;
+					border-radius: 0.375rem;
+					padding: 0 0.5rem;
+					font-size: 0.75rem;
+				}
+			}
+		}
+	}
+
+	/* While the next page loads: a line along the header, only when it takes longer than a blink. */
+	.loading-line {
+		position: fixed;
+		inset-block-start: calc(var(--header-h) - 2px);
+		inset-inline: 0;
+		z-index: 50;
+		height: 2px;
+		background: var(--color-accent);
+		transform-origin: left;
+		animation: loading-line 8s 0.15s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+	}
+
+	/*
+	 * Contrast themes of Windows replace every colour by a few system colours: what a colour alone shows
+	 * needs a border or its own system colour, and data keeps its colours.
+	 */
+	@media (forced-colors: active) {
+		.btn,
+		.badge,
+		.seg,
+		.check[type='radio'] {
+			border: 1px solid ButtonBorder;
+		}
+		.seg > :is([aria-selected='true'], [aria-current='page'], [aria-current='true'], [aria-pressed='true']),
+		.seg > :has(> :checked) {
+			forced-color-adjust: none;
+			background: Highlight;
+			color: HighlightText;
+		}
+		.switch {
+			forced-color-adjust: none;
+			border: 1px solid ButtonBorder;
+			background: Canvas;
+			&::before {
+				inset-block-start: 0.125rem;
+				background: ButtonText;
+			}
+			&:is(:checked, [aria-checked='true']) {
+				background: Highlight;
+				&::before {
+					background: HighlightText;
+				}
+			}
+		}
+		.check[type='radio']:checked {
+			forced-color-adjust: none;
+			border: 5px solid Highlight;
+			background: HighlightText;
+		}
+		/* Every border gets a colour here, also a transparent one: only the current entry keeps its line. */
+		.tabs a:not([aria-current='page']),
+		nav[aria-label='Tiers'] a:not([aria-current]) {
+			border-color: Canvas !important;
+		}
+		/* Without a line at all: it would cut the border of the header, on which it lies. */
+		header nav a:not([aria-current='page']) {
+			border-width: 0 !important;
+			padding-block-end: 2px;
+		}
+		/* The marks keep their colours; the text around them follows the system. */
+		[data-chart] svg text {
+			fill: CanvasText;
+		}
+		[data-balance],
+		[data-split] .rounded-full,
+		[data-chart] svg,
+		[class*='bg-[image'],
+		[data-phases],
+		[role='progressbar'],
+		.loading-line,
+		.uncovered,
+		[class*='bg-share-'],
+		[class*='bg-gain'],
+		[class*='bg-accent'] {
+			forced-color-adjust: none;
+		}
+	}
+
+	/* Touch: 44 px targets, and 16 px field text so iOS does not zoom into a focused field. */
+	@media (pointer: coarse) {
+		summary {
+			padding-block: 0.75rem;
+		}
+		.btn,
+		.field,
+		.seg > * {
+			min-height: 2.75rem;
+		}
+		.btn-sm,
+		.field-sm {
+			min-height: 2.25rem;
+		}
+		.field {
+			font-size: 1rem;
+		}
+	}
+}
+
+@keyframes note-away {
+	to {
+		visibility: hidden;
+		opacity: 0;
+	}
+}
+@keyframes loading-line {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(0.95);
+	}
+}
+
+@keyframes overflow-fade {
+	0% {
+		mask-image: linear-gradient(to left, transparent, #000 3rem);
+	}
+	1%,
+	99% {
+		mask-image: linear-gradient(to right, transparent, #000 3rem calc(100% - 3rem), transparent);
+	}
+	100% {
+		mask-image: linear-gradient(to right, transparent, #000 3rem);
 	}
 }

@@ -10,8 +10,60 @@ test('planner: adding a target shows the plan', async ({ page }) => {
 	const results = page.locator('[data-results]');
 	await expect(results.getByRole('heading', { name: 'Reactions to run' })).toBeVisible();
 	await expect(results.locator('[data-plan-reaction]').first()).toBeVisible();
-	await expect(results.getByText('Shopping list per cycle', { exact: true })).toBeVisible();
+	await expect(results.getByRole('heading', { name: 'Shopping list per cycle' })).toBeVisible();
 	await expect(results.getByRole('button', { name: 'Copy multibuy' }).first()).toBeVisible();
+});
+
+test('planner: a slot of many jobs shows all of them, and a focused list never scrolls the page', async ({
+	page
+}) => {
+	await page.addInitScript(() => {
+		const targets = [46205, 46206, 46207, 46209].map((blueprintTypeId) => ({
+			blueprintTypeId,
+			lines: 1,
+			quantity: 20_000
+		}));
+		const state = {
+			v: 1,
+			slots: 60,
+			cycleDays: null,
+			targets,
+			buy: [],
+			stockText: '',
+			formulasText: '',
+			slotSharing: 'always'
+		};
+		localStorage.setItem('planner:plans:v1', JSON.stringify([{ id: 'p1', name: 'Plan 1', state }]));
+	});
+	await page.setViewportSize({ width: 1440, height: 700 });
+	await gotoHydrated(page, '/planner');
+	const slots = page.locator('[data-shared-slots]');
+	await expect(slots).toBeVisible();
+	const fit = await slots.locator('ol').evaluate((list) => {
+		const end = list.getBoundingClientRect().right;
+		const steps = [...list.querySelectorAll('li')].map((li) => [...li.querySelectorAll('[data-step]')]);
+		return {
+			most: Math.max(...steps.map((s) => s.length)),
+			cut: steps.flat().filter((s) => s.getBoundingClientRect().right > end).length,
+			page: document.documentElement.scrollWidth - window.innerWidth
+		};
+	});
+	expect(fit.most).toBeGreaterThan(3);
+	expect(fit.cut).toBe(0);
+	expect(fit.page).toBeLessThanOrEqual(0);
+
+	// The browser gives the button its focus back when the window does: that must not move the page.
+	const list = page.getByRole('button', { name: 'Several cycles' });
+	await list.click();
+	await slots.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+	const before = await page.evaluate(() => window.scrollY);
+	expect(before).toBeGreaterThan(0);
+	await list.evaluate((el: HTMLElement) => {
+		el.blur();
+		el.focus({ preventScroll: true });
+	});
+	await page.waitForTimeout(200);
+	expect(await page.evaluate(() => window.scrollY)).toBe(before);
 });
 
 test('planner: an anonymous visitor has no My inventory switch', async ({ page }) => {
@@ -41,7 +93,10 @@ test('planner: a plan saved to the account opens in another browser', async ({ p
 	try {
 		const otherPage = await other.newPage();
 		await devLogin(otherPage, SEED_PILOT_TWO, '/planner');
-		await otherPage.getByRole('button', { name }).click();
+		// The account's only plan is open; next to plans an earlier run left behind it is one of a switch.
+		await expect(otherPage.getByRole('group', { name: 'Open plan' })).toContainText(name);
+		const choice = otherPage.getByRole('button', { name });
+		if (await choice.isVisible()) await choice.click();
 		await expect(otherPage.getByLabel('Slots', { exact: true })).toHaveValue('33');
 		await otherPage.getByLabel('Slots', { exact: true }).fill('44');
 		await otherPage.getByLabel('Slots', { exact: true }).blur();

@@ -11,14 +11,14 @@ describe('Isk', () => {
 		expect(container.querySelector('[data-estimated]')).toBeNull();
 	});
 
-	it('colors profits by sign: green above zero, red below, gray at zero', () => {
+	it('colors profits by sign: green above zero, red below, muted at zero', () => {
 		const tone = (value: number) =>
 			render(Isk, { value, profit: true }).container.querySelector('[data-isk]')!.className;
-		expect(tone(5)).toContain('text-green');
-		expect(tone(-5)).toContain('text-red');
-		expect(tone(0)).toContain('text-gray');
+		expect(tone(5)).toContain('text-gain');
+		expect(tone(-5)).toContain('text-loss');
+		expect(tone(0)).toContain('text-muted');
 		expect(render(Isk, { value: -5 }).container.querySelector('[data-isk]')!.className).not.toContain(
-			'text-red'
+			'text-loss'
 		);
 	});
 

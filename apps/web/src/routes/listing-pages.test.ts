@@ -184,21 +184,23 @@ describe('reactor loader', () => {
 		const listing = data.listing!;
 		expect(listing.approximate).toBe(false);
 		expect(listing.sections.map((s) => s.title)).toEqual([
-			'Intermediate',
 			'Composite',
+			'Intermediate',
 			'Unrefined',
 			'Unrefined Minerals'
 		]);
-		const carbide = listing.sections[1].rows.find((r) => r.slug === 'titanium-carbide')!;
+		const carbide = listing.sections[0].rows.find((r) => r.slug === 'titanium-carbide')!;
 		expect(carbide.chain!.profitPerSlotDay).not.toBe(carbide.single.profitPerSlotDay);
 		expect(carbide.reprocessed).toBeNull();
 		// Payload stays small: per-variant summary numbers only.
 		expect(Object.keys(carbide.single).sort()).toEqual(
 			[
 				'inputCost',
+				'inputFees',
 				'jobCost',
 				'marginPct',
 				'missing',
+				'outputFees',
 				'outputValue',
 				'profit',
 				'profitPerSlotDay',
@@ -224,7 +226,7 @@ describe('reactor loader', () => {
 		const single = await reactorPage(env, '/composite');
 		const optimal = await reactorPage(env, '/composite', Settings.parse({ slotAllocation: 'optimal' }));
 		const carbide = (data: ReactorData) =>
-			data.listing!.sections[1].rows.find((r) => r.slug === 'titanium-carbide')!;
+			data.listing!.sections[0].rows.find((r) => r.slug === 'titanium-carbide')!;
 		expect(carbide(single).chain!.slots).toBeNull();
 		expect(carbide(optimal).chain!.slots).toMatchObject({ lines: 2, total: 4, levels: [2, 2] });
 		expect(carbide(optimal).chain!.runs).toBe(244);
@@ -236,11 +238,11 @@ describe('reactor loader', () => {
 		const { env } = await seeded();
 		const bio = await reactorPage(env, '/biochemical');
 		expect(bio.listing!.sections.map((s) => s.title)).toEqual([
+			'Molecular-Forged',
 			'Synth',
 			'Standard',
 			'Improved',
-			'Strong',
-			'Molecular-Forged'
+			'Strong'
 		]);
 		const hybrid = await reactorPage(env, '/hybrid');
 		expect(hybrid.listing!.sections.map((s) => [s.title, s.rows.length])).toEqual([['Polymers', 9]]);
@@ -256,7 +258,7 @@ describe('reactor loader', () => {
 		await putKv(env, sde, market);
 		insertSystems(env.DB);
 		const data = await reactorPage(env, '/composite');
-		const row = data.listing!.sections[1].rows.find((r) => r.slug === 'titanium-carbide')!;
+		const row = data.listing!.sections[0].rows.find((r) => r.slug === 'titanium-carbide')!;
 		expect(row.single.profitPerSlotDay).toBeNull();
 		expect(row.single.missing).toContain(sde.dataset.types[input].name);
 	});

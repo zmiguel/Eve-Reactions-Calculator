@@ -76,14 +76,12 @@ const field = (c: HTMLElement, key: string) =>
 	c.querySelector(`[data-summary-field="${key}"]`)!.textContent!.trim();
 const label = (c: HTMLElement, key: string) =>
 	c.querySelector(`[data-summary-field="${key}"]`)!.previousElementSibling!.textContent;
-const tables = (c: HTMLElement) =>
-	[...c.querySelectorAll('[data-summary] > div:last-child h3')].map((h) => h.textContent!.trim());
 
 describe('CostSummary', () => {
 	it('totals the whole chain in one card: costs, sale and slot time', () => {
 		const result = resultFor(40_000_000);
 		const { container } = render(CostSummary, { result, steps: productionSteps(titaniumCarbide()) });
-		expect(container.querySelectorAll('[data-summary] > div:first-child > section')).toHaveLength(3);
+		expect(container.querySelectorAll('[data-summary] > section')).toHaveLength(3);
 		expect(field(container, 'inputCost')).toBe('42.94M');
 		expect(field(container, 'jobCost')).toBe(`${(result.totals.jobCost / 1e6).toFixed(2)}M`);
 		expect(container.querySelector('[data-summary-field="jobCost"]')!.getAttribute('title')).toMatch(
@@ -91,22 +89,20 @@ describe('CostSummary', () => {
 		);
 		expect(field(container, 'outputFees')).toBe('8.78M');
 		expect(field(container, 'profit')).toBe('40.00M');
-		expect(container.querySelector('[data-summary-field="profit"]')!.className).toContain('text-green-600');
+		expect(container.querySelector('[data-summary-field="profit"]')!.className).toContain('text-gain');
 		expect(field(container, 'jobs')).toBe('3');
 		expect(label(container, 'jobs')).toBe('Jobs (2 steps)');
 		expect(field(container, 'slotTime')).toBe('13d 19h 3m');
-		expect(field(container, 'profitPerSlotDay')).toBe('2.00M');
 		expect(container.querySelector('[data-step-row]')).toBeNull();
 	});
 
-	it('leaves out zero shipping and repeats no per-step or purchase tables', () => {
+	it('leaves out zero shipping', () => {
 		const { container } = render(CostSummary, {
 			result: resultFor(1_000_000),
 			steps: productionSteps(titaniumCarbide())
 		});
 		expect(container.querySelector('[data-summary-field="inputShipping"]')).toBeNull();
 		expect(container.querySelector('[data-summary-field="outputShipping"]')).toBeNull();
-		expect(tables(container)).toEqual(['Outputs', 'Surplus intermediates (not counted as profit)']);
 
 		const shipped = render(CostSummary, {
 			result: resultFor(1_000_000, { inputShipping: 1_500_000 }),
@@ -115,10 +111,9 @@ describe('CostSummary', () => {
 		expect(field(shipped.container, 'inputShipping')).toBe('1.50M');
 	});
 
-	it('hides the surplus table without surplus', () => {
+	it('names no steps for a single reaction', () => {
 		const steps = productionSteps(titaniumCarbide().children[0]);
-		const { container } = render(CostSummary, { result: resultFor(1_000_000, { surplus: [] }), steps });
-		expect(tables(container)).toEqual(['Outputs']);
+		const { container } = render(CostSummary, { result: resultFor(1_000_000), steps });
 		expect(field(container, 'jobs')).toBe('1');
 		expect(label(container, 'jobs')).toBe('Jobs');
 	});
@@ -126,7 +121,7 @@ describe('CostSummary', () => {
 	it('shows n/a for profit metrics and unpriced purchases', () => {
 		const result = resultFor(null, { inputs: [line(4312, 1182, null)] });
 		const { container } = render(CostSummary, { result, steps: productionSteps(titaniumCarbide()) });
-		for (const key of ['inputCost', 'totalCost', 'profit', 'profitPerRun', 'profitPerSlotDay'])
+		for (const key of ['inputCost', 'inputFees', 'totalCost', 'profit', 'profitPerRun'])
 			expect(field(container, key)).toBe('n/a');
 	});
 

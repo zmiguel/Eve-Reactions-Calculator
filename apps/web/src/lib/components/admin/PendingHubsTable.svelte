@@ -8,52 +8,34 @@
 	}
 
 	let { hubs }: Props = $props();
-
-	const button =
-		'inline-flex cursor-pointer items-center rounded border border-gray-300 px-2 py-0.5 text-xs font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-600';
 </script>
 
 {#if hubs.length}
-	<div class="relative overflow-x-auto">
-		<table
-			class="w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800"
-		>
-			<thead class="bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400">
-				<tr>
-					<th class="px-3 py-2">Market</th>
-					<th class="px-3 py-2">Contributors</th>
-					<th class="px-3 py-2 text-right"><span class="sr-only">Actions</span></th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each hubs as hub (hub.hubId)}
-					<tr class="border-t border-gray-200 align-middle dark:border-gray-700" data-pending={hub.hubId}>
-						<td class="px-3 py-2">
-							<span class="block font-semibold text-gray-900 dark:text-gray-100">{hub.name}</span>
-							<span class="block text-xs text-gray-500 dark:text-gray-400">
-								{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}
-							</span>
-						</td>
-						<td class="px-3 py-2 text-xs text-gray-700 dark:text-gray-300">
-							{hub.contributors.length ? hub.contributors.join(', ') : 'none'}
-						</td>
-						<td class="px-3 py-2">
-							<div class="flex justify-end gap-1">
-								<form method="POST" action="?/approve" {@attach enhance()}>
-									<input type="hidden" name="hubId" value={hub.hubId} />
-									<button type="submit" class="{button} text-green-700 dark:text-green-400">Approve</button>
-								</form>
-								<form method="POST" action="?/reject" {@attach enhance()}>
-									<input type="hidden" name="hubId" value={hub.hubId} />
-									<button type="submit" class="{button} text-red-600 dark:text-red-400">Reject</button>
-								</form>
-							</div>
-						</td>
-					</tr>
-				{/each}
-			</tbody>
-		</table>
-	</div>
+	<ul class="card rows max-w-4xl text-sm">
+		{#each hubs as hub (hub.hubId)}
+			<li data-pending={hub.hubId}>
+				<div class="min-w-0 flex-1 basis-60">
+					<p class="font-medium text-ink" translate="no">{hub.name}</p>
+					<p class="text-xs text-muted" translate="no">
+						{hub.hubId}{hub.systemName ? ` · ${hub.systemName}` : ''}
+					</p>
+					<p class="mt-0.5 text-muted">
+						Shared by {hub.contributors.length ? hub.contributors.join(', ') : 'nobody'}
+					</p>
+				</div>
+				<div class="-me-2.5 flex gap-1.5">
+					<form method="POST" action="?/approve" {@attach enhance()}>
+						<input type="hidden" name="hubId" value={hub.hubId} />
+						<button type="submit" class="btn btn-primary btn-sm">Approve</button>
+					</form>
+					<form method="POST" action="?/reject" {@attach enhance()}>
+						<input type="hidden" name="hubId" value={hub.hubId} />
+						<button type="submit" class="btn btn-plain btn-danger btn-sm">Reject</button>
+					</form>
+				</div>
+			</li>
+		{/each}
+	</ul>
 {:else}
-	<p class="text-gray-500 dark:text-gray-400">Nothing waiting for review.</p>
+	<p class="text-sm text-muted">Nothing waiting for review.</p>
 {/if}

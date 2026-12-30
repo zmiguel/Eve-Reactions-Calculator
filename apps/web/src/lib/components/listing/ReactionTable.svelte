@@ -1,10 +1,19 @@
 <script lang="ts">
 	import type { Reactor } from '@reactions/engine';
-	import { Badge, Tooltip } from 'flowbite-svelte';
-	import { formatIsk, formatIskFull, formatNumber, formatPct, formatSlotRuns } from '#lib/format.js';
+	import {
+		formatIsk,
+		formatIskFull,
+		formatNumber,
+		formatPct,
+		formatSlotRuns,
+		toneClass
+	} from '#lib/format.js';
+	import BalanceBar from '#lib/components/BalanceBar.svelte';
+	import CopyName from '#lib/components/CopyName.svelte';
 	import { typeIconUrl } from '#lib/site.js';
 	import { DEFAULT_TABS, reactionHref, tabsFor, type DefaultTabs } from './links';
 	import type { RowSummary, Variant, VariantSummary } from './types';
+	import { DEFAULT_SORT, remember, type Sort, type SortKey } from './views';
 
 	interface Props {
 		rows: RowSummary[];
@@ -17,25 +26,85 @@
 		caption?: string;
 		/** The visitor's preferred tabs (links to them need no query). */
 		defaults?: DefaultTabs;
+		/** Show only reactions whose name contains this text. */
+		filter?: string;
+		/** Column and direction the visitor sorts by, on every list of the page. */
+		sort?: Sort;
 	}
 
-	let { rows, variant = 'single', reactor, caption, defaults = DEFAULT_TABS }: Props = $props();
+	let {
+		rows,
+		variant = 'single',
+		reactor,
+		caption,
+		defaults = DEFAULT_TABS,
+		filter = '',
+		sort = $bindable(DEFAULT_SORT)
+	}: Props = $props();
 
-	type NumericKey =
-		'profitPerSlotDay' | 'profit' | 'marginPct' | 'inputCost' | 'outputValue' | 'jobCost' | 'runs' | 'slots';
-	type SortKey = 'name' | NumericKey;
-
-	const COLUMNS: { key: SortKey; label: string; hint?: string }[] = [
-		{ key: 'name', label: 'Reaction' },
-		{ key: 'profitPerSlotDay', label: 'Profit / slot / day', hint: 'Profit per reaction slot per day' },
-		{ key: 'profit', label: 'Profit / cycle', hint: 'Profit of one full cycle of runs' },
-		{ key: 'marginPct', label: 'Margin', hint: 'Profit as % of output value' },
-		{ key: 'inputCost', label: 'Input cost', hint: 'Inputs incl. broker fees and shipping' },
-		{ key: 'outputValue', label: 'Output value', hint: 'Outputs after fees, sales tax and shipping' },
-		{ key: 'jobCost', label: 'Job cost', hint: 'Installation cost incl. facility tax and SCC' },
-		{ key: 'runs', label: 'Runs / cycle' },
-		{ key: 'slots', label: 'Slots', hint: 'Optimal slots per cycle: final product + intermediates' }
+	/**
+	 * `wide`: from which width of the table the column has room; the reaction's page has every number. The
+	 * margin column has no width: its bar takes what the others leave. Half of a 2560 px page is 75rem.
+	 */
+	const COLUMNS: { key: SortKey; label: string; hint?: string; width: string; wide?: string }[] = [
+		{ key: 'name', label: 'Reaction', width: '@2xl:w-[clamp(20.5rem,20cqi,21rem)]' },
+		{
+			key: 'profitPerSlotDay',
+			label: 'Profit / slot / day',
+			hint: 'Profit per reaction slot per day',
+			width: 'w-30 ps-0 @2xl:w-[max(8.5rem,10cqi)]'
+		},
+		{
+			key: 'marginPct',
+			label: 'Margin',
+			hint: 'Profit as % of the output value before fees. The bar splits that value into inputs, job cost, fees with shipping, and profit. At a loss the whole bar is the cost, and the striped part is not covered by the sale.',
+			width: '',
+			wide: '@max-2xl:hidden'
+		},
+		{
+			key: 'profit',
+			label: 'Profit / cycle',
+			hint: 'Profit of one full cycle of runs',
+			width: 'w-[max(7rem,8cqi)]',
+			wide: '@max-3xl:hidden'
+		},
+		{
+			key: 'inputCost',
+			label: 'Inputs + fees',
+			hint: 'Inputs incl. broker fees and shipping',
+			width: 'w-[max(6rem,8cqi)]',
+			wide: '@max-[58rem]:hidden'
+		},
+		{
+			key: 'jobCost',
+			label: 'Job cost',
+			hint: 'Installation cost incl. facility tax and SCC',
+			width: 'w-[max(5.5rem,7.5cqi)]',
+			wide: '@max-[58rem]:hidden'
+		},
+		{
+			key: 'outputValue',
+			label: 'Output after fees',
+			hint: 'Output value after broker fee, sales tax and shipping',
+			width: 'w-[max(8.5rem,8.5cqi)]',
+			wide: '@max-[68rem]:hidden'
+		},
+		{
+			key: 'runs',
+			label: 'Runs',
+			hint: 'Runs per cycle',
+			width: 'w-[max(4.25rem,5cqi)]',
+			wide: '@max-[74rem]:hidden'
+		},
+		{
+			key: 'slots',
+			label: 'Slots',
+			hint: 'Optimal slots per cycle: final product + intermediates',
+			width: 'w-[max(4.25rem,5cqi)]',
+			wide: '@max-5xl:hidden'
+		}
 	];
+	const wide = Object.fromEntries(COLUMNS.map((c) => [c.key, c.wide ?? ''])) as Record<SortKey, string>;
 
 	/** The Slots column appears only for full chains computed with the optimal slot allocation. */
 	const showSlots = $derived(
@@ -43,11 +112,16 @@
 	);
 	const columns = $derived(COLUMNS.filter((c) => c.key !== 'slots' || showSlots));
 	/** A row without a slot plan (single reaction) occupies one slot. */
-	const numeric = (v: VariantSummary, key: NumericKey) => (key === 'slots' ? (v.slots?.total ?? 1) : v[key]);
+	const numeric = (v: VariantSummary, key: Exclude<SortKey, 'name'>) =>
+		key === 'slots' ? (v.slots?.total ?? 1) : v[key];
 
-	const tableId = $props.id();
-	let sortKey = $state<SortKey>('profitPerSlotDay');
-	let sortDir = $state<'asc' | 'desc'>('desc');
+	/** A column this view does not have (Slots) does not order the rows; one the table has no room for does. */
+	const [sortKey, sortDir] = $derived(
+		(columns.some((c) => sort.startsWith(`${c.key}-`)) ? sort : DEFAULT_SORT).split('-') as [
+			SortKey,
+			'asc' | 'desc'
+		]
+	);
 
 	const items = $derived(
 		rows.map((row) => {
@@ -55,6 +129,7 @@
 				row[variant] !== null ? variant : variant === 'unrefined' && row.chain !== null ? 'chain' : null;
 			return {
 				row,
+				shown: shown ?? 'single',
 				values: shown ? row[shown]! : row.single,
 				href: reactionHref(
 					reactor,
@@ -70,7 +145,7 @@
 		})
 	);
 
-	/** Rank 1–3 by profit/slot/day, independent of the current sort. */
+	/** Rank 1–3 by profit/slot/day, shown while the rows are in another order. */
 	const ranks = $derived(
 		new Map(
 			items
@@ -100,124 +175,182 @@
 	});
 
 	function sortBy(key: SortKey) {
-		if (key === sortKey) {
-			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
-		} else {
-			sortKey = key;
-			sortDir = key === 'name' ? 'asc' : 'desc';
-		}
+		const first = key === 'name' ? 'asc' : 'desc';
+		const dir = key !== sortKey ? first : sortDir === 'asc' ? 'desc' : 'asc';
+		sort = `${key}-${dir}`;
+		remember('sort', sort);
 	}
 
-	const tone = (n: number | null) =>
-		n === null || n === 0
-			? ''
-			: n > 0
-				? 'text-green-600 dark:text-green-400'
-				: 'text-red-600 dark:text-red-400';
+	const matches = (name: string) => name.toLowerCase().includes(filter.trim().toLowerCase());
+	/** Reactions that cannot be priced say nothing about profit: folded away until asked for or searched. */
+	const unpriced = $derived(items.filter((i) => i.values.profit === null).length);
+	let showUnpriced = $state(false);
 
-	const numCell = 'px-3 py-2 text-right whitespace-nowrap tabular-nums';
-
-	const missingText = (v: VariantSummary) =>
-		v.missing.length ? `Missing prices: ${v.missing.join(', ')}` : 'Missing prices';
+	const missingText = (name: string, { missing }: VariantSummary) =>
+		missing.length === 0
+			? 'Missing prices'
+			: missing.length === 1 && missing[0] === name
+				? 'No market price'
+				: `Missing prices: ${missing.join(', ')}`;
+	/** A row without the chosen view shows the numbers of another one, and says which. */
+	const FALLBACK: Partial<Record<Variant, string>> = { chain: 'Full chain', single: 'Buy inputs' };
+	/** Folded away by a button, so without JavaScript they show. */
+	const folded = (display: 'noscript:table' | 'noscript:table-row') => ['hidden', display];
 </script>
 
 {#snippet money(value: number | null, signed: boolean)}
-	<span title={formatIskFull(value)} class={signed ? tone(value) : ''}>{formatIsk(value)}</span>
+	<span title={formatIskFull(value)} class={value === null ? 'text-muted' : signed ? toneClass(value) : ''}>
+		{formatIsk(value)}
+	</span>
 {/snippet}
 
-<div class="relative overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-	<table class="w-full bg-white text-left text-sm dark:bg-gray-800">
+<div class="card @container overflow-clip">
+	<!-- Going back with the keyboard, a focused row stops below the sticky search bar and header. -->
+	<table
+		class={[
+			'data-table table-fixed [&_tbody_:is(a,button)]:scroll-mt-[calc(var(--bar-h)+3.5rem)] [&_tbody_:is(th,td)]:py-0',
+			unpriced === items.length && !showUnpriced && !filter && folded('noscript:table')
+		]}
+	>
 		{#if caption}
 			<caption class="sr-only">{caption}</caption>
 		{/if}
-		<thead class="bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400">
+		<thead>
 			<tr>
 				{#each columns as col (col.key)}
 					<th
 						scope="col"
-						class={['px-3 py-2 whitespace-nowrap', col.key !== 'name' && 'text-right']}
+						class={[
+							'top-(--listing-top) z-10 border-b-0 bg-surface py-1 whitespace-normal shadow-[inset_0_-1px_0_var(--color-line)] [@media(min-height:30rem)]:sticky',
+							col.key !== 'name' && 'num',
+							col.width,
+							col.wide
+						]}
 						aria-sort={sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
 					>
-						<button
-							type="button"
-							class={[
-								'inline-flex cursor-pointer items-center gap-1 font-semibold uppercase hover:text-gray-900 dark:hover:text-white',
-								col.key !== 'name' && 'flex-row-reverse'
-							]}
-							title={col.hint}
-							onclick={() => sortBy(col.key)}
-						>
-							{col.label}
-							<span aria-hidden="true" class="w-2.5 text-[10px] text-primary-600 dark:text-primary-400">
-								{sortKey === col.key ? (sortDir === 'asc' ? '▲' : '▼') : ''}
-							</span>
-						</button>
+						<div class={['@container flex items-center', col.key !== 'name' && 'justify-end']}>
+							{#if col.key === 'marginPct'}
+								<!-- What the full length of the bars is, where they leave room beside the heading. -->
+								<span class="me-auto hidden font-normal @[13rem]:inline" aria-hidden="true">
+									Where the output goes
+								</span>
+							{/if}
+							<button
+								type="button"
+								class={[
+									'inline-flex cursor-pointer items-center gap-1 py-1 font-medium hover:text-ink pointer-coarse:min-h-11',
+									col.key !== 'name' && 'flex-row-reverse text-end',
+									sortKey === col.key && 'text-ink'
+								]}
+								title={col.hint}
+								onclick={() => sortBy(col.key)}
+							>
+								{col.label}
+								<span aria-hidden="true" class="w-2.5 text-[0.625rem] text-accent">
+									{sortKey === col.key ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+								</span>
+							</button>
+						</div>
 					</th>
 				{/each}
 			</tr>
 		</thead>
-		<tbody class="text-gray-700 dark:text-gray-300">
-			{#each sorted as item (item.row.blueprintTypeId)}
+		<tbody>
+			{#each sorted.filter((i) => matches(i.row.name)) as item (item.row.blueprintTypeId)}
 				{const v = $derived(item.values)}
-				{const rank = $derived(ranks.get(item.row.blueprintTypeId))}
+				{const rank = $derived(
+					sortKey === 'profitPerSlotDay' && sortDir === 'desc'
+						? undefined
+						: ranks.get(item.row.blueprintTypeId)
+				)}
+				{const priced = $derived(v.profit !== null)}
 				<tr
 					data-testid="reaction-row"
-					class="border-t border-gray-200 hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-700"
+					class={[!filter && !priced && !showUnpriced && folded('noscript:table-row')]}
 				>
-					<td class="px-3 py-1.5 font-medium whitespace-nowrap">
-						<div class="flex items-center gap-2">
+					<th scope="row" class="relative pe-2">
+						<div class="flex items-center">
+							<!-- The whole cell opens the reaction; the copy button lies above that. -->
 							<a
 								href={item.href}
-								class="flex shrink-0 items-center gap-2 text-gray-900 hover:text-primary-700 hover:underline dark:text-gray-200 dark:hover:text-primary-400"
+								class="flex min-h-9 min-w-0 items-center gap-2.5 leading-tight font-medium text-ink after:absolute after:inset-0 hover:text-accent pointer-coarse:min-h-11"
 							>
 								<img
 									src={typeIconUrl(item.row.productTypeId)}
 									width="32"
 									height="32"
 									loading="lazy"
-									alt={`${item.row.name} icon`}
+									alt=""
 									class="h-7 w-7 shrink-0 rounded"
 								/>
-								<span>{item.row.name}</span>
-							</a>
-							{#if rank}
-								<Badge color="green" class="px-1.5 text-[11px] font-semibold" aria-label={`Rank ${rank}`}>
-									#{rank}
-								</Badge>
-							{/if}
-							{#if v.unrefined}
-								<span
-									class="rounded border border-emerald-500/60 px-1 text-[10px] leading-4 text-emerald-700 dark:text-emerald-400"
-									title="Unrefined reactions, reprocessed, build {v.unrefined.join(', ')}"
-									data-unrefined
-								>
-									unrefined
+								<span class="min-w-0">
+									<span class="flex flex-wrap items-center gap-x-1.5 leading-5">
+										<span translate="no" data-field="name">{item.row.name}</span>
+										{#if rank}
+											<span class="badge tone-gain py-0 select-none" aria-label={`Rank ${rank}`}>
+												#{rank}
+											</span>
+										{/if}
+									</span>
+									{#if !priced}
+										<span class="-mt-0.5 block text-xs font-normal text-muted">
+											{missingText(item.row.name, v)}
+										</span>
+									{:else if v.unrefined}
+										<span
+											class="-mt-0.5 block text-xs leading-tight font-normal text-gain select-none"
+											title="Unrefined reactions, reprocessed, build {v.unrefined.join(', ')}"
+											data-unrefined
+										>
+											uses unrefined
+										</span>
+									{:else if item.shown !== variant}
+										<span class="-mt-0.5 block text-xs leading-tight font-normal text-muted select-none">
+											{FALLBACK[item.shown]}
+										</span>
+									{/if}
 								</span>
-							{/if}
-						</div>
-					</td>
-					<td class="px-3 py-2 text-right font-semibold whitespace-nowrap tabular-nums">
-						{#if v.profitPerSlotDay === null}
-							<span
-								id={`${tableId}-na-${item.row.blueprintTypeId}`}
-								class="cursor-help font-normal text-gray-500 dark:text-gray-400"
-							>
-								n/a<span class="sr-only"> ({missingText(v)})</span>
+							</a>
+							<!-- Takes no width, so a long name keeps the whole cell. -->
+							<span class="relative ms-1 flex w-0">
+								<CopyName name={item.row.name} />
 							</span>
-							<Tooltip triggeredBy={`#${tableId}-na-${item.row.blueprintTypeId}`}>{missingText(v)}</Tooltip>
+						</div>
+					</th>
+					<td class="num" translate="no">
+						{#if v.profitPerSlotDay === null}
+							{@render money(null, true)}
 						{:else}
-							{@render money(v.profitPerSlotDay, true)}
+							<span class="text-[0.9375rem] font-semibold">{@render money(v.profitPerSlotDay, true)}</span>
+							<span class="block text-xs text-muted @2xl:hidden">{formatPct(v.marginPct)} margin</span>
 						{/if}
 					</td>
-					<td class={numCell}>{@render money(v.profit, true)}</td>
-					<td class={numCell}><span class={tone(v.marginPct)}>{formatPct(v.marginPct)}</span></td>
-					<td class={numCell}>{@render money(v.inputCost, false)}</td>
-					<td class={numCell}>{@render money(v.outputValue, false)}</td>
-					<td class={numCell}>{@render money(v.jobCost, false)}</td>
-					<td class={numCell}>{formatNumber(v.runs)}</td>
+					<td class={['num', wide.marginPct]} translate="no">
+						<span class="flex items-center justify-end">
+							{#if priced}
+								<BalanceBar
+									output={v.outputValue + v.outputFees}
+									inputs={v.inputCost - v.inputFees}
+									job={v.jobCost}
+									fees={v.inputFees + v.outputFees}
+									class="h-2 flex-1"
+								/>
+							{/if}
+							<span class={['min-w-17 ps-2', v.marginPct === null ? 'text-muted' : toneClass(v.marginPct)]}>
+								{formatPct(v.marginPct)}
+							</span>
+						</span>
+					</td>
+					<td class={['num', wide.profit]} translate="no">{@render money(v.profit, true)}</td>
+					<td class={['num', wide.inputCost]} translate="no">{@render money(v.inputCost, false)}</td>
+					<td class={['num', wide.jobCost]} translate="no">{@render money(v.jobCost, false)}</td>
+					<td class={['num', wide.outputValue]} translate="no">
+						{@render money(priced ? v.outputValue : null, false)}
+					</td>
+					<td class={['num', wide.runs]} translate="no">{formatNumber(v.runs)}</td>
 					{#if showSlots}
 						<td
-							class={numCell}
+							class={['num', wide.slots]}
 							title={v.slots
 								? `${v.slots.lines} ${v.slots.lines === 1 ? 'line' : 'lines'}: ${v.slots.reactions
 										.map((r) => `${r.name} ${formatSlotRuns(r.runsPerSlot)} runs`)
@@ -232,4 +365,23 @@
 			{/each}
 		</tbody>
 	</table>
+	{#if unpriced > 0 && !filter}
+		<div
+			class={[
+				'border-line px-4 py-1.5 text-sm text-muted noscript:hidden',
+				(unpriced < items.length || showUnpriced) && 'border-t'
+			]}
+		>
+			<button
+				type="button"
+				class="link min-h-8 cursor-pointer pointer-coarse:min-h-11"
+				aria-expanded={showUnpriced}
+				onclick={() => (showUnpriced = !showUnpriced)}
+			>
+				{showUnpriced ? 'Hide' : 'Show'}
+				{unpriced}
+				{unpriced === 1 ? 'reaction' : 'reactions'} without a market price
+			</button>
+		</div>
+	{/if}
 </div>

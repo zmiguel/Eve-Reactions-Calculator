@@ -1,5 +1,5 @@
 import type { ChainNode } from '@reactions/engine';
-import { render } from '@testing-library/svelte';
+import { fireEvent, render } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { titaniumCarbide, unrefinedChain } from '../../../test/chain';
 import FlowDiagram from './FlowDiagram.svelte';
@@ -7,7 +7,7 @@ import { layoutChainFlow } from './flow';
 
 const chain = (root: ChainNode) =>
 	render(FlowDiagram, {
-		layout: layoutChainFlow(root),
+		layout: (width) => layoutChainFlow(root, new Set(), width),
 		title: `Material flow for ${root.name}`,
 		scope: 'chain'
 	});
@@ -47,14 +47,60 @@ describe('FlowDiagram of a chain', () => {
 		const edges = [...container.querySelectorAll('[data-flow-edge]')];
 		expect(edges).toHaveLength(9);
 		const intoTop = edges.filter((e) => e.getAttribute('data-to') === 'job:0');
-		expect(intoTop.map((e) => e.querySelector('[data-edge-label]')!.textContent)).toEqual([
-			'596',
-			'11,908',
-			'11,908'
-		]);
+		// Every label is drawn after every line, so no line runs through a number.
+		const label = (e: Element) =>
+			container.querySelector(`[data-flow-label="${e.getAttribute('data-flow-edge')}"] [data-edge-label]`)!;
+		expect(intoTop.map((e) => label(e).textContent)).toEqual(['596', '11,908', '11,908']);
+		expect(
+			edges.at(-1)!.compareDocumentPosition(label(edges[0])) & Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 		expect(intoTop[1].querySelector('title')!.textContent).toBe(
 			'11,908 Titanium Chromide → Titanium Carbide'
 		);
+	});
+
+	it('lights up the path of an item under the pointer, and keeps it after a click', async () => {
+		const { container } = chain(titaniumCarbide());
+		const region = container.querySelector('[role="region"]')!;
+		const box = (name: string) =>
+			[...container.querySelectorAll('[data-flow-node]')].find(
+				(n) => n.querySelector('[data-node-name]')!.textContent === name
+			)!;
+		const lit = () =>
+			[...container.querySelectorAll('[data-flow-node][data-lit="true"] [data-node-name]')]
+				.map((n) => n.textContent)
+				.sort();
+		const path = ['Chromium', 'Oxygen Fuel Block', 'Titanium', 'Titanium Carbide', 'Titanium Chromide'];
+		expect(lit()).toEqual([]);
+		await fireEvent.pointerOver(box('Titanium Chromide').querySelector('rect')!);
+		expect(lit()).toEqual(path);
+		const edges = [...container.querySelectorAll('[data-flow-edge][data-lit="true"]')];
+		expect(edges.map((e) => e.getAttribute('data-to')).sort()).toEqual([
+			'job:0',
+			'job:0.0',
+			'job:0.0',
+			'job:0.0'
+		]);
+		await fireEvent.pointerLeave(region);
+		expect(lit()).toEqual([]);
+		// Kept while the pointer goes elsewhere, until a second click, a click beside the boxes or Escape.
+		await fireEvent.click(box('Titanium Chromide'));
+		await fireEvent.pointerOver(box('Titanium Carbide'));
+		expect(lit()).toEqual(path);
+		await fireEvent.click(box('Titanium Chromide'));
+		await fireEvent.pointerLeave(region);
+		expect(lit()).toEqual([]);
+		await fireEvent.click(box('Titanium Chromide'));
+		await fireEvent.keyDown(region, { key: 'Escape' });
+		expect(lit()).toEqual([]);
+	});
+
+	it('keeps the text of a box short: millions are compact, the tooltip has them in full', () => {
+		const root = titaniumCarbide();
+		Object.assign(root, { quantityProduced: 122_000_000, runs: 12_200, runsPerSlot: Array(100).fill(122) });
+		const final = chain(root).container.querySelector('[data-kind="final"]')!;
+		expect(final.querySelector('[data-node-detail]')!.textContent).toBe('122M · 12,200 runs · 100 slots');
+		expect(final.querySelector('title')!.textContent).toContain('122,000,000 · 12,200 runs');
 	});
 
 	it('marks a bought material without a price', () => {
@@ -87,9 +133,11 @@ describe('FlowDiagram of a chain', () => {
 		expect(cadmium.querySelector('[data-node-detail]')!.textContent).toBe('500 bought · 100 reused');
 		const back = container.querySelector('[data-flow-back-edge]')!;
 		expect([back.getAttribute('data-from'), back.getAttribute('data-to')]).toEqual(['job:0.1', 'buy:16643']);
-		expect(back.querySelector('[data-edge-label]')!.textContent!.replace(/\s+/g, ' ')).toBe(
-			'100 Cadmium reused next cycle'
-		);
+		expect(
+			container
+				.querySelector('[data-flow-label="job:0.1>buy:16643"] [data-edge-label]')!
+				.textContent!.replace(/\s+/g, ' ')
+		).toBe('100 Cadmium reused next cycle');
 		expect(container.querySelector('figcaption')!.textContent).toContain(
 			'Reprocessing byproduct reused next cycle'
 		);
@@ -109,16 +157,23 @@ describe('FlowDiagram of a plan', () => {
 					material: 'Cadmium',
 					path: 'M0 0 H1',
 					labelX: 1,
-					labelY: 1
+					labelY: 1,
+					tone: 0
 				}
 			]
 		};
 		layout.nodes = layout.nodes.map((n) => (n.id === 'buy:16643' ? { ...n, reused: 300 } : n));
-		const { container } = render(FlowDiagram, { layout, title: 'Material flow of the plan', scope: 'plan' });
+		const { container } = render(FlowDiagram, {
+			layout: () => layout,
+			title: 'Material flow of the plan',
+			scope: 'plan'
+		});
 		const back = container.querySelector('[data-flow-back-edge]')!;
-		expect(back.querySelector('[data-edge-label]')!.textContent!.replace(/\s+/g, ' ')).toBe(
-			'300 Cadmium reused next cycle'
-		);
+		expect(
+			container
+				.querySelector('[data-flow-label="job:0.1>buy:16643"] [data-edge-label]')!
+				.textContent!.replace(/\s+/g, ' ')
+		).toBe('300 Cadmium reused next cycle');
 		expect(back.querySelector('title')!.textContent).toBe(
 			'300 Cadmium from reprocessing Unrefined Prometium, used next cycle instead of buying it'
 		);

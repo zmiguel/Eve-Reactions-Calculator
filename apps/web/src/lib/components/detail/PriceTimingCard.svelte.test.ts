@@ -23,7 +23,7 @@ describe('PriceTimingCard', () => {
 		expect(container.querySelector('[data-then]')!.textContent!.trim()).toBe('3.00M');
 		expect(container.querySelector('[data-now]')!.textContent!.trim()).toBe('1.00M');
 		expect(delta(container).textContent!.trim()).toBe('+2.00M');
-		expect(delta(container).className).toContain('text-green-600');
+		expect(delta(container).className).toContain('text-gain');
 		expect(container.textContent).toContain('2026-09-22 12:00 UTC');
 		expect(container.querySelector('[data-approximate]')).toBeNull();
 	});
@@ -34,14 +34,14 @@ describe('PriceTimingCard', () => {
 			action: '/x'
 		});
 		expect(delta(container).textContent!.trim()).toBe('-1.50M');
-		expect(delta(container).className).toContain('text-red-600');
+		expect(delta(container).className).toContain('text-loss');
 		expect(container.querySelector('[data-approximate]')).not.toBeNull();
 	});
 
 	it('n/a when either profit is unknown', () => {
 		const { container } = render(PriceTimingCard, { timing: timing(null, 1), action: '/x' });
 		expect(delta(container).textContent!.trim()).toBe('n/a');
-		expect(delta(container).className).toContain('text-gray-500');
+		expect(delta(container).className).toContain('text-muted');
 	});
 
 	it('submits a GET form with the days input and keeps other query params', () => {

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import Pill from '#lib/components/profits/Pill.svelte';
 	import {
 		BAND_NAMES,
 		NO_RIG,
@@ -82,40 +81,45 @@
 			.map(([n, word]) => `${formatNumber(n as number)} ${word}${n === 1 ? '' : 's'}`)
 			.join(', ')
 	);
-
-	const field =
-		'rounded-md border border-gray-300 bg-gray-50 px-2 py-1.5 text-sm text-gray-900 focus:border-primary-500 focus:ring-primary-500 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-white';
-	const label = 'flex flex-col gap-1 text-xs text-gray-600 dark:text-gray-400';
-	const muted = 'text-gray-500 dark:text-gray-400';
-	const strong = 'font-medium text-gray-900 dark:text-gray-100';
 </script>
 
-<li
-	class="space-y-2 border-t border-gray-200 pt-3 first:border-t-0 first:pt-0 dark:border-gray-600"
-	data-facility={facility.facilityId}
->
-	<div class="flex flex-wrap items-baseline gap-2">
-		<span class="font-semibold text-gray-900 dark:text-gray-100">{facility.name ?? 'Unknown structure'}</span>
-		<span class="text-xs {muted}">
-			{facility.systemName ?? 'Unknown system'}{facility.band ? ` (${BAND_NAMES[facility.band]})` : ''}, {jobsText}
-		</span>
-		{#if facility.needs.structure || facility.needs.rigs}
-			<span data-needs-input><Pill tone="amber">Needs your input</Pill></span>
-		{/if}
+{#snippet fact(label: string, source: string, value: string, field: string)}
+	<p class="label">{label}</p>
+	<p
+		class="mt-0.5 font-medium text-ink"
+		translate={field.startsWith('detected') ? 'no' : undefined}
+		{...{ [`data-${field}`]: '' }}
+	>
+		{value}
+	</p>
+	<p class="text-xs text-muted">{source}</p>
+{/snippet}
+
+<li class="@container space-y-3 px-5 py-4 text-sm" data-facility={facility.facilityId}>
+	<div>
+		<h3 class="title-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+			<span translate="no">{facility.name ?? 'Unknown structure'}</span>
+			{#if facility.needs.structure || facility.needs.rigs}
+				<span class="badge tone-warn" data-needs-input>Needs your input</span>
+			{/if}
+		</h3>
+		<p class="text-muted">
+			<span translate="no">{facility.systemName ?? 'Unknown system'}</span>{facility.band
+				? ` (${BAND_NAMES[facility.band]})`
+				: ''}, {jobsText}
+		</p>
 	</div>
 
-	<div class="grid items-start gap-x-6 gap-y-2 md:grid-cols-[13rem_minmax(0,1fr)]">
+	<div class="grid items-start gap-x-6 gap-y-3 @2xl:grid-cols-[13rem_minmax(0,1fr)]">
 		<div data-structure>
 			{#if facility.detectedStructure}
-				<div class="text-xs {muted}">Structure</div>
-				<div class={strong} data-detected-structure>{facility.detectedStructure.name}</div>
-				<div class="text-xs {muted}">From EVE</div>
+				{@render fact('Structure', 'From EVE', facility.detectedStructure.name, 'detected-structure')}
 			{:else}
-				<label class={label}>
-					Structure
+				<label>
+					<span class="label mb-1 block">Structure</span>
 					<select
 						name="structure-{facility.facilityId}"
-						class="{field} w-full pr-8"
+						class="field"
 						onchange={(e) => {
 							picked = e.currentTarget.value;
 							slotPicks = {};
@@ -125,7 +129,7 @@
 							{facility.reactorDefault ? `Reactor settings (${defaultStructure})` : 'Not set'}
 						</option>
 						{#each facility.structures as s (s.typeId)}
-							<option value={String(s.typeId)} selected={structureValue === String(s.typeId)}>
+							<option value={String(s.typeId)} selected={structureValue === String(s.typeId)} translate="no">
 								{s.name}
 							</option>
 						{/each}
@@ -140,32 +144,30 @@
 		{#if industryAvailable}
 			<div data-rigs class="min-w-0">
 				{#if facility.detectedRigs}
-					<div class="text-xs {muted}">Rigs</div>
-					<div class={strong} data-detected-rigs>
-						{facility.detectedRigs.names.length
-							? facility.detectedRigs.names.join(', ')
-							: 'No rig with a material bonus'}
-					</div>
-					<div class="text-xs {muted}">
-						Read from corporation assets{facility.detectedRigs.readAt
-							? ` ${formatUtc(facility.detectedRigs.readAt)}`
-							: ''}{facility.detectedRigs.others > 0
-							? `, plus ${formatNumber(facility.detectedRigs.others)} ${facility.detectedRigs.others === 1 ? 'rig' : 'rigs'} without a material bonus`
-							: ''}
-					</div>
+					{const { names, others, readAt } = $derived(facility.detectedRigs)}
+					{@render fact(
+						'Rigs',
+						`Read from corporation assets${readAt ? ` ${formatUtc(readAt)}` : ''}${
+							others > 0
+								? `, plus ${formatNumber(others)} ${others === 1 ? 'rig' : 'rigs'} without a material bonus`
+								: ''
+						}`,
+						names.length ? names.join(', ') : 'No rig with a material bonus',
+						'detected-rigs'
+					)}
 				{:else if showRigSelects && structure}
 					<input type="hidden" name="rigsFor-{facility.facilityId}" value={String(structure.typeId)} />
 					{#if choices.length}
 						<div
-							class="grid gap-2 sm:grid-cols-[repeat(var(--slots),minmax(0,1fr))]"
+							class="grid gap-3 @md:grid-cols-[repeat(var(--slots),minmax(0,1fr))]"
 							style:--slots={structure.rigSlots}
 						>
 							{#each Array.from({ length: structure.rigSlots }, (_, i) => `${structure.typeId}-${i}`) as key, i (key)}
-								<label class="{label} min-w-0">
-									Rig {i + 1}
+								<label class="min-w-0">
+									<span class="label mb-1 block">Rig {i + 1}</span>
 									<select
 										name="rig-{facility.facilityId}"
-										class="{field} w-full truncate pr-8"
+										class="field truncate"
 										data-rig-select
 										onchange={(e) => (slotPicks = { ...slotPicks, [i]: e.currentTarget.value })}
 									>
@@ -176,6 +178,7 @@
 												value={String(r.typeId)}
 												selected={slotValue(i) === String(r.typeId)}
 												disabled={takenElsewhere(i, r.groupId)}
+												translate="no"
 											>
 												{r.name}
 											</option>
@@ -185,35 +188,40 @@
 							{/each}
 						</div>
 					{:else}
-						<p class="text-xs {muted}" data-no-rig-choices>
+						<p class="text-muted" data-no-rig-choices>
 							No rig with a material bonus for these jobs fits a {structure.name}.
 						</p>
 					{/if}
-					<p class="mt-1 text-xs {muted}">
-						The rigs of this structure could not be read from corporation assets: pick the installed ones (one
-						of each kind).
+					<p class="mt-1.5 text-xs text-muted">
+						EVE did not tell the rigs of this structure: pick the installed ones (one of each kind).
 						{#if facility.reactorDefault}Until you do, reactions here use your reactor settings ({defaultRig}),
 							as this structure is in their system.{/if}
 						{#if !interactive}After changing the structure, save to pick its rigs.{/if}
 					</p>
 				{:else if !facility.detectedStructure && structureTypeId === null && facility.reactorDefault}
-					<div class="text-xs {muted}">Rigs</div>
-					<div class={strong} data-default-rigs>Reactor settings ({defaultRig})</div>
-					<div class="text-xs {muted}">This structure is in your reactor settings' system.</div>
+					{@render fact(
+						'Rigs',
+						"This structure is in your reactor settings' system.",
+						`Reactor settings (${defaultRig})`,
+						'default-rigs'
+					)}
 				{:else if !facility.detectedStructure && structureTypeId === null}
-					<p class="text-xs {muted}" data-rigs-after-structure>Pick the structure to choose its rigs.</p>
+					<p class="text-muted @2xl:mt-7" data-rigs-after-structure>Pick the structure to choose its rigs.</p>
 				{/if}
 			</div>
 		{/if}
 	</div>
 
 	{#if facility.bonus.length || facility.reactionProfile}
-		<ul class="space-y-0.5 text-xs text-gray-700 dark:text-gray-300" data-bonus>
+		<ul class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted" data-bonus>
 			{#each facility.bonus as line (`${line.activity}:${line.label}:${line.reduction}`)}
 				<li>
-					{line.label}: {line.reduction > 0
-						? `${formatPct(line.reduction * 100, 2)} fewer materials`
-						: 'no material bonus'}{line.fromReactorSettings ? ' (your reactor settings)' : ''}
+					{line.label}:
+					<span class={line.reduction > 0 ? 'font-medium text-gain' : ''}>
+						{line.reduction > 0
+							? `${formatPct(line.reduction * 100, 2)} fewer materials`
+							: 'no material bonus'}
+					</span>{line.fromReactorSettings ? ' (your reactor settings)' : ''}
 				</li>
 			{/each}
 			{#if facility.reactionProfile}

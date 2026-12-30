@@ -12,32 +12,27 @@
 	let { runs, now }: Props = $props();
 </script>
 
-<div class="overflow-x-auto">
-	<table
-		class="w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800"
-	>
-		<thead class="bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400">
-			<tr>
-				<th class="px-3 py-2">Run</th>
-				<th class="px-3 py-2">Status</th>
-				<th class="px-3 py-2">Started</th>
-				<th class="px-3 py-2">Duration</th>
-				<th class="px-3 py-2">Detail</th>
+<table class="data-table">
+	<thead class="max-lg:hidden">
+		<tr>
+			<th scope="col">Run</th>
+			<th scope="col">Status</th>
+			<th scope="col">Started</th>
+			<th scope="col" class="num">Duration</th>
+			<th scope="col">Result</th>
+		</tr>
+	</thead>
+	<tbody>
+		{#each runs as run (run.runId)}
+			<tr
+				class="align-top max-lg:flex max-lg:flex-wrap max-lg:items-center max-lg:gap-x-3 max-lg:gap-y-1 max-lg:px-4 max-lg:py-3"
+				data-run={run.runId}
+			>
+				<td class="font-mono text-xs/5 text-muted wrap-anywhere max-lg:basis-full max-lg:p-0">{run.runId}</td>
+				<JobRunCells {run} {now} />
 			</tr>
-		</thead>
-		<tbody>
-			{#each runs as run (run.runId)}
-				<tr class="border-t border-gray-200 dark:border-gray-700" data-run={run.runId}>
-					<td class="px-3 py-2 font-mono text-xs whitespace-nowrap text-gray-600 dark:text-gray-400">
-						{run.runId}
-					</td>
-					<JobRunCells {run} {now} />
-				</tr>
-			{:else}
-				<tr class="border-t border-gray-200 dark:border-gray-700">
-					<td colspan="5" class="px-3 py-2 text-gray-500 dark:text-gray-400">No runs yet.</td>
-				</tr>
-			{/each}
-		</tbody>
-	</table>
-</div>
+		{:else}
+			<tr><td colspan="5" class="text-muted">No runs yet.</td></tr>
+		{/each}
+	</tbody>
+</table>

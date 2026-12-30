@@ -3,10 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadSde, marketFor } from '../../test/fixtures';
 import type { HubInfo } from './hubs';
 import {
-	DAY_MS,
 	buildTierSections,
 	dateBounds,
-	formatAge,
 	isValidDateParam,
 	profileSystems,
 	summarizeResult,
@@ -66,14 +64,14 @@ describe('buildTierSections', () => {
 			ctx.dataset
 		);
 		expect(sections.map((s) => [s.title, s.rows.length])).toEqual([
-			['Intermediate', 24],
 			['Composite', 17],
+			['Intermediate', 24],
 			['Unrefined', 17],
 			['Unrefined Minerals', 8]
 		]);
 		expect(sections.map((s) => s.tabs.map((t) => t.label))).toEqual([
-			['Buy inputs'],
 			['Buy inputs', 'Full chain', 'Using unrefined'],
+			['Buy inputs'],
 			['Sell unrefined', 'Reprocess'],
 			['Sell unrefined', 'Reprocess']
 		]);
@@ -86,11 +84,11 @@ describe('buildTierSections', () => {
 			ctx.dataset
 		);
 		expect(sections.map((s) => [s.title, s.tabs.length])).toEqual([
+			['Molecular-Forged', 2],
 			['Synth', 1],
 			['Standard', 1],
 			['Improved', 2],
-			['Strong', 2],
-			['Molecular-Forged', 2]
+			['Strong', 2]
 		]);
 		expect(buildTierSections('hybrid', listReactions(ctx, { reactor: 'hybrid' }), ctx.dataset)).toMatchObject(
 			[{ title: 'Polymers', tabs: [{ variant: 'single' }] }]
@@ -119,13 +117,17 @@ describe('summarizeResult', () => {
 			profit: t.profit,
 			marginPct: t.marginPct,
 			inputCost: t.inputCost + t.inputFees + t.inputShipping,
+			inputFees: t.inputFees + t.inputShipping,
 			outputValue: t.outputValue - t.outputFees - t.outputShipping,
+			outputFees: t.outputFees + t.outputShipping,
 			jobCost: t.jobCost,
 			runs: row.single.runs,
 			missing: [],
 			slots: null
 		});
 		expect(summary.outputValue - summary.inputCost - summary.jobCost).toBeCloseTo(t.profit!, 4);
+		// The green part of the list's bar is the printed margin.
+		expect((t.profit! / (summary.outputValue + summary.outputFees)) * 100).toBeCloseTo(t.marginPct!, 6);
 
 		const missingType = reaction.materials[1].typeId;
 		const broken = withPrice(ctx, missingType, { buy: null, sell: null });
@@ -191,20 +193,6 @@ describe('settings summary', () => {
 			{ systemName: 'Ignoitton', costIndex: 0.0412, costIndexMissing: false },
 			{ systemName: '671-ST', costIndex: 0, costIndexMissing: true }
 		]);
-	});
-});
-
-describe('formatAge', () => {
-	it.each([
-		[0, 'just now'],
-		[59_000, 'just now'],
-		[60_000, '1 minute ago'],
-		[5 * 60_000, '5 minutes ago'],
-		[3_600_000, '1 hour ago'],
-		[47 * 3_600_000, '47 hours ago'],
-		[3 * DAY_MS, '3 days ago']
-	])('%i ms → %s', (ms, text) => {
-		expect(formatAge(ms)).toBe(text);
 	});
 });
 

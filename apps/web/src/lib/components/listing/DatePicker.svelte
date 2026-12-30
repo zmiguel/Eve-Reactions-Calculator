@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { Input, Label } from 'flowbite-svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 
 	interface Props {
 		/** Selected `YYYY-MM-DD`, or `null` for live prices. */
@@ -14,46 +13,68 @@
 	let { value, min, max, path }: Props = $props();
 
 	const inputId = $props.id();
-	let invalid = $state(false);
+	let text = $derived(value ?? '');
+	/** The last date out of bounds; the message stays as long as the field holds it. */
+	let refused = $state('');
+	const invalid = $derived(refused !== '' && text === refused);
 
+	let input = $state<HTMLInputElement>();
+	let typing = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	// A link followed right after typing wins over the typed date.
+	beforeNavigate(() => clearTimeout(timer));
+
+	/** Typing passes through other dates (the 1st on the way to the 15th), so it waits for a pause. */
+	function changed(date: string) {
+		clearTimeout(timer);
+		if (typing) timer = setTimeout(apply, 700, date);
+		else apply(date);
+		typing = false;
+	}
+
+	/** The focus stays in the field, so the arrow keys can go on. */
 	function apply(date: string) {
+		clearTimeout(timer);
+		// The first digits of a year: `0002`, `0020`, `0202`.
+		if (date.startsWith('0')) return;
+		refused = '';
 		if (date === '') {
-			invalid = false;
-			if (value !== null) goto(path);
-			return;
-		}
-		invalid = !/^\d{4}-\d{2}-\d{2}$/.test(date) || date < min || date > max;
-		if (!invalid && date !== value) goto(`${path}?date=${date}`);
+			if (value !== null) goto(path, { reset: false });
+		} else if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < min || date > max) refused = date;
+		else if (date !== value) goto(`${path}?date=${date}`, { reset: false });
 	}
 </script>
 
-<div class="flex flex-wrap items-center gap-2">
-	<Label for={inputId} class="text-sm font-medium whitespace-nowrap text-gray-700 dark:text-gray-300">
-		Prices as of
-	</Label>
-	<div class="w-40">
-		<Input
+<div class="flex flex-col gap-2 xl:items-end">
+	<div class="flex flex-wrap items-center gap-2 xl:justify-end">
+		<label for={inputId} class="text-sm whitespace-nowrap text-muted">Prices as of</label>
+		<input
+			bind:this={input}
 			id={inputId}
 			type="date"
-			size="sm"
 			{min}
 			{max}
-			value={value ?? ''}
-			onchange={(e: Event) => apply((e.currentTarget as HTMLInputElement).value)}
+			bind:value={text}
+			onkeydown={() => (typing = true)}
+			onchange={(e) => changed(e.currentTarget.value)}
 			aria-invalid={invalid}
-			class="rounded-md border-gray-300 bg-white py-1.5 text-sm text-gray-900 tabular-nums dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200"
+			class="field w-40!"
 		/>
+		{#if value !== null}
+			<!-- Goes away with its press: the keyboard goes on in the field (on a tap that would open its calendar). -->
+			<button
+				type="button"
+				class="btn"
+				onclick={(e) => {
+					if (e.detail === 0) input?.focus();
+					apply('');
+				}}
+			>
+				Live prices
+			</button>
+		{/if}
 	</div>
-	{#if value !== null}
-		<button
-			type="button"
-			class="cursor-pointer rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-gray-600"
-			onclick={() => apply('')}
-		>
-			Live prices
-		</button>
-	{/if}
 	{#if invalid}
-		<p class="w-full text-sm text-red-600 dark:text-red-400">Pick a date between {min} and {max}.</p>
+		<p class="text-sm text-loss" role="alert">Pick a date between {min} and {max}.</p>
 	{/if}
 </div>

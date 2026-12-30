@@ -32,10 +32,19 @@ export function formulaNameIndex(dataset: Dataset): Map<string, number> {
 /** Plain digits, or digit groups of three split by `,` `.` `'` or a (no-break) space. */
 const QUANTITY = /^(?:\d+|\d{1,3}(?:[,.'\s\u00a0\u202f]\d{3})+)$/;
 
-/** A whole quantity, optionally with thousands separators (`12,345`, `12.345`, `12 345`); else `null`. */
+/** `100k`, `2.5m`, `2,50 M`: three digits after the separator could mean thousands, so they are refused. */
+const SHORT_QUANTITY = /^(\d+)(?:[.,](\d{1,2}))?\s?([kmb])$/i;
+const SHORT_UNITS: Record<string, number> = { k: 1e3, m: 1e6, b: 1e9 };
+
+/**
+ * A whole quantity, optionally with thousands separators (`12,345`, `12.345`, `12 345`) or short as the
+ * site prints it (`100k`, `2.5m`); else `null`.
+ */
 export function parseQuantity(text: string): number | null {
 	const trimmed = text.trim();
-	return QUANTITY.test(trimmed) ? Number(trimmed.replace(/\D/g, '')) : null;
+	if (QUANTITY.test(trimmed)) return Number(trimmed.replace(/\D/g, ''));
+	const short = SHORT_QUANTITY.exec(trimmed);
+	return short && Math.round(Number(`${short[1]}.${short[2] ?? 0}`) * SHORT_UNITS[short[3].toLowerCase()]);
 }
 
 /**

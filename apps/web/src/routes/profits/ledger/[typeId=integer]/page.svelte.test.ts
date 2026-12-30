@@ -110,14 +110,14 @@ describe('/profits/ledger/[typeId] page', () => {
 		expect(isk('average')?.getAttribute('data-isk')).toBe('100');
 		expect(isk('value')?.getAttribute('data-isk')).toBe('80');
 		expect(isk('gain')?.getAttribute('data-isk')).toBe('-300');
-		expect(isk('gain')?.className).toContain('text-red');
+		expect(isk('gain')?.className).toContain('text-loss');
 		expect(container.querySelector('[data-card="value"] [data-estimated]')).not.toBeNull();
 		expect(container.querySelector('[data-card="gain"] [data-estimated]')).not.toBeNull();
 	});
 
 	it('shows a gain in green and dashes when there is nothing to value', () => {
 		const gain = renderPage(data({ gain: 250 }));
-		expect(gain.querySelector('[data-card="gain"] [data-isk]')?.className).toContain('text-green');
+		expect(gain.querySelector('[data-card="gain"] [data-isk]')?.className).toContain('text-gain');
 		document.body.innerHTML = '';
 		const none = renderPage(data({ heldQuantity: 0, averagePaid: null, unitValue: null, gain: null }));
 		for (const card of ['average', 'value', 'gain']) {
@@ -132,7 +132,7 @@ describe('/profits/ledger/[typeId] page', () => {
 		expect(text(1)).toBe('Bought on the market');
 		expect(text(2)).toBe('Bought by contract');
 		expect(origin(3).querySelector('[data-job-link]')?.getAttribute('href')).toBe('/profits/jobs/7');
-		expect(text(3)).toBe('Made by job Caesarium Cadmide Reaction Formula');
+		expect(text(3)).toBe('Made by job Caesarium Cadmide');
 		expect(origin(4).querySelector('[data-job-link]')?.getAttribute('href')).toBe('/profits/jobs/11');
 		expect(text(4)).toBe('Market estimate for Unknown formula');
 		expect(text(5)).toBe('Your correction for Unknown formula');

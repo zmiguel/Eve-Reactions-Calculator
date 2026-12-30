@@ -578,26 +578,26 @@ describe('/profits/ledger load', () => {
 		expect(data.summary.bought).toBe(expected.length * 1000);
 	});
 
-	it('pages 10 rows newest first and clamps a page past the end', async () => {
+	it('pages the rows newest first and clamps a page past the end', async () => {
 		const { env, user } = await accounts();
 		const source = insertSource(env.DB, {
 			userId: 'u1',
 			characterId: alpha.characterId,
 			trackingEnabled: true
 		});
-		for (let id = 1; id <= 25; id++) {
+		for (let id = 1; id <= 55; id++) {
 			insertTransaction(env.DB, { userId: 'u1', sourceId: source, transactionId: id, typeId: FORMULA });
 			insertPrice(env.DB, { userId: 'u1', ref: `transaction:${id}`, typeId: FORMULA, at: NOW - id * 1000 });
 		}
 		const first = await pageData(env, user);
-		expect(first.rows).toMatchObject({ total: 25, page: 1, pageCount: 3 });
-		expect(keys(first.rows.rows)).toEqual(Array.from({ length: 10 }, (_, i) => `t${i + 1}`));
+		expect(first.rows).toMatchObject({ total: 55, page: 1, pageCount: 3 });
+		expect(keys(first.rows.rows)).toEqual(Array.from({ length: 25 }, (_, i) => `t${i + 1}`));
 		expect(first.rows.rows[0]).toMatchObject({ formula: true });
 		const last = await pageData(env, user, '?page=3');
-		expect(keys(last.rows.rows)).toEqual(['t21', 't22', 't23', 't24', 't25']);
+		expect(keys(last.rows.rows)).toEqual(['t51', 't52', 't53', 't54', 't55']);
 		expect((await pageData(env, user, '?page=9')).rows).toEqual(last.rows);
 		// The totals cover every page.
-		expect(last.summary.bought).toBe(25 * 1000);
+		expect(last.summary.bought).toBe(55 * 1000);
 	});
 
 	it("never shows another user's rows", async () => {
@@ -771,7 +771,7 @@ describe('/profits/ledger actions', () => {
 		const UPDATER = updaterStub(result);
 		const { env, user } = await ledgerAccounts({ UPDATER });
 		expect(await settle(actions.correct(event(env, user, '', CORRECT)))).toEqual({
-			data: { action: 'correct', ref: 'transaction:102', notice: correctionNotice('saved', rebuilt) }
+			data: { action: 'correct', ref: 'transaction:102', notice: correctionNotice('saved', rebuilt, '150') }
 		});
 		expect(corrections(env.DB, 'u1')).toContainEqual({
 			target_kind: 'transaction',
@@ -786,7 +786,7 @@ describe('/profits/ledger actions', () => {
 		const { env, user } = await ledgerAccounts();
 		const fields = { kind: 'contract_item', ref: `contract:201:${X}`, unitPrice: '5000', note: '' };
 		const outcome = await settle(actions.correct(event(env, user, '', fields)));
-		const saved = correctionNotice('saved', true);
+		const saved = correctionNotice('saved', true, '5000');
 		expect(outcome.data).toMatchObject({ action: 'correct', notice: expect.stringContaining(saved) });
 		// More than the plain notice: the re-split of the other items is explained.
 		expect(outcome.data).not.toMatchObject({ notice: saved });

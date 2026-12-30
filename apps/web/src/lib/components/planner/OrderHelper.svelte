@@ -1,60 +1,85 @@
 <script lang="ts">
+	import type { PlanTarget } from '@reactions/engine';
 	import { formatNumber } from '#lib/format.js';
 	import { parseQuantity } from '#lib/planner/parsePaste.js';
 
 	interface Props {
-		/** Accessible-name suffix, e.g. `target 1`. */
-		label: string;
+		/** The targets the result can be used for. */
+		targets: { target: PlanTarget; name: string }[];
 		/** Receives the quantity per cycle. */
-		onapply: (quantity: number) => void;
+		onapply: (target: PlanTarget, quantity: number) => void;
 	}
 
-	let { label, onapply }: Props = $props();
+	let { targets, onapply }: Props = $props();
 
+	const uid = $props.id();
 	let total = $state('');
 	let cycles = $state(1);
+	/** By object, so the choice stays when a target before it is removed. */
+	let picked = $state.raw<PlanTarget | null>(null);
+	const at = $derived(
+		Math.max(
+			0,
+			targets.findIndex((t) => t.target === picked)
+		)
+	);
 	const perCycle = $derived.by(() => {
 		const units = parseQuantity(total);
 		const n = Math.floor(cycles);
 		return units && n >= 1 ? Math.ceil(units / n) : null;
 	});
-
-	const field =
-		'h-7 rounded-md border border-gray-300 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-900 tabular-nums focus:border-primary-500 focus:ring-primary-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200';
 </script>
 
-<details class="text-xs text-gray-600 dark:text-gray-300" data-order-helper>
-	<summary class="cursor-pointer hover:underline">From an order total</summary>
+<details class="text-xs text-muted" data-order-helper>
+	<summary class="cursor-pointer hover:text-ink pointer-coarse:py-3.5">Quantity from an order total</summary>
 	<div class="mt-1 flex flex-wrap items-center gap-1.5">
 		<input
 			type="text"
 			inputmode="numeric"
-			class="{field} w-28"
+			class="field field-sm w-24!"
 			placeholder="Total units"
-			aria-label="Total needed for {label}"
+			aria-label="Total needed"
 			bind:value={total}
 		/>
-		<span>over</span>
+		<label for="{uid}-cycles">over</label>
 		<input
+			id="{uid}-cycles"
 			type="number"
 			min="1"
 			step="1"
-			class="{field} w-12"
-			aria-label="Cycles for {label}"
+			class="field field-sm w-14!"
+			aria-label="Cycles of the order"
 			bind:value={cycles}
 		/>
-		<span>cycles =</span>
-		<span class="font-medium text-gray-900 tabular-nums dark:text-gray-100" data-field="perCycle">
-			{perCycle === null ? '–' : formatNumber(perCycle)}
+		<span>{cycles === 1 ? 'cycle' : 'cycles'} =</span>
+		<span>
+			<span class="text-[0.8125rem] font-medium text-ink tabular-nums" data-field="perCycle">
+				{perCycle === null ? '–' : formatNumber(perCycle)}
+			</span>
+			/ cycle
 		</span>
-		<span>/cycle</span>
-		<button
-			type="button"
-			class="rounded-md border border-gray-200 bg-white px-2 py-0.5 font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-600"
-			disabled={perCycle === null}
-			onclick={() => perCycle !== null && onapply(perCycle)}
-		>
-			Use
-		</button>
+		<span class={['flex min-w-0 items-center gap-1.5', targets.length > 1 && 'flex-1 basis-48']}>
+			{#if targets.length > 1}
+				<label for="{uid}-target">for</label>
+				<select
+					id="{uid}-target"
+					class="field field-sm min-w-0 flex-1"
+					aria-label="Target of the order"
+					translate="no"
+					value={at}
+					onchange={(e) => (picked = targets[Number(e.currentTarget.value)].target)}
+				>
+					{#each targets as { name }, i (i)}<option value={i}>{name}</option>{/each}
+				</select>
+			{/if}
+			<button
+				type="button"
+				class="btn btn-sm"
+				disabled={perCycle === null}
+				onclick={() => perCycle !== null && onapply(targets[at].target, perCycle)}
+			>
+				Use
+			</button>
+		</span>
 	</div>
 </details>

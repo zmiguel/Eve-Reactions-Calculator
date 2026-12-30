@@ -329,8 +329,20 @@ describe('/account/tracking load', () => {
 
 		const data = await pageData(env, user);
 		expect(data.connections).toEqual([
-			{ sourceId: mine, kind: 'character', ownerName: 'Alpha', trackingSyncedAt: NOW - 60_000 },
-			{ sourceId: corp, kind: 'corporation', ownerName: 'Seed Corp', trackingSyncedAt: null }
+			{
+				sourceId: mine,
+				kind: 'character',
+				ownerName: 'Alpha',
+				trackingStatus: null,
+				trackingSyncedAt: NOW - 60_000
+			},
+			{
+				sourceId: corp,
+				kind: 'corporation',
+				ownerName: 'Seed Corp',
+				trackingStatus: null,
+				trackingSyncedAt: null
+			}
 		]);
 		expect(data.facilities.list.map((f) => [f.facilityId, f.name, f.systemName, f.band, f.jobs])).toEqual([
 			[String(FACTORY), 'Moon Factory', 'Ignoitton', 'lowsec', { reaction: 2, manufacturing: 0 }],
@@ -399,6 +411,15 @@ describe('/account/tracking actions', () => {
 		expect(result.status).toBe(400);
 		expect(stored(env, 'u1')).toBeNull();
 		expect(updater.rebuildLedger).not.toHaveBeenCalled();
+	});
+
+	it('names the rejected number on its own field', async () => {
+		const { env, user } = accounts();
+		const result = await settle(
+			actions.contracts(event(env, user, { ...CONTRACTS, expectedPct: '201', tolerancePct: '5' }))
+		);
+		expect(result.data).toMatchObject({ errors: { expectedPct: 'Enter a number from 1 to 200.' } });
+		expect((result.data as { errors: object }).errors).toHaveProperty('tolerancePct', undefined);
 	});
 
 	it("rejects another user's private hub; accepts the user's own", async () => {

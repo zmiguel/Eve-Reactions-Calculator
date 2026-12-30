@@ -1,5 +1,5 @@
 import { fail } from '@sveltejs/kit';
-import { formatNumber } from '#lib/format.js';
+import { formatIskFull, formatNumber } from '#lib/format.js';
 import type { ManualActionResult, ManualAddPageData, ManualFormValues } from '#lib/ledger/types.js';
 import { pageParam, paginate } from '#lib/paging.js';
 import { getDataset } from '#lib/server/data.js';
@@ -60,8 +60,8 @@ export const actions: Actions = {
 		const dataset = await getDataset(env);
 		if (!dataset) return fail(503, { action: 'add', error: NO_DATA, values } satisfies ManualActionResult);
 		const read = readManualForm(dataset, values);
-		if ('error' in read)
-			return fail(400, { action: 'add', error: read.error, values } satisfies ManualActionResult);
+		if ('errors' in read)
+			return fail(400, { action: 'add', errors: read.errors, values } satisfies ManualActionResult);
 		if (await throttled(env, user.userId)) {
 			return fail(429, { action: 'add', error: TOO_MANY, values } satisfies ManualActionResult);
 		}
@@ -73,10 +73,11 @@ export const actions: Actions = {
 				values
 			} satisfies ManualActionResult);
 		}
-		const name = dataset.types[read.entry.typeId].name;
+		const { typeId, quantity, unitPrice } = read.entry;
+		const what = `${formatNumber(quantity)} ${dataset.types[typeId].name} at ${formatIskFull(unitPrice)} each`;
 		return {
 			action: 'add',
-			notice: rebuildNotice(`Purchase of ${name} added.`, outcome.rebuilt)
+			notice: rebuildNotice(`Purchase of ${what} added.`, outcome.rebuilt)
 		} satisfies ManualActionResult;
 	},
 

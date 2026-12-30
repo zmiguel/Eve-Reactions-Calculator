@@ -62,7 +62,7 @@ describe('/api page shell', () => {
 		for (const formula of FORMULAS) expect(screen.getByText(formula).tagName).toBe('CODE');
 		const sheets = document.getElementById('google-sheets')!.textContent ?? '';
 		expect(sheets).toMatch(/caches\s+IMPORTDATA results for about an hour/);
-		expect(sheets).toContain('120 requests per minute');
+		expect(sheets).toMatch(/120 requests per\s+minute/);
 		expect(screen.getByRole('link', { name: 'GET /api/v2/profits' }).getAttribute('href')).toBe(
 			'#tag/profits/GET/api/v2/profits'
 		);
@@ -108,9 +108,9 @@ describe('/api Scalar reference', () => {
 			mcp: { disabled: true }
 		});
 		expect(config).not.toHaveProperty('proxyUrl');
-		// Sky accent (Tailwind sky-400 / sky-700) and the site's font stack.
-		expect(config.customCss).toContain('--scalar-color-accent: oklch(74.6% 0.16 232.661)');
-		expect(config.customCss).toContain('--scalar-color-accent: oklch(50% 0.134 242.749)');
+		// The site's design tokens and font stack.
+		expect(config.customCss).toContain('--scalar-color-accent: var(--color-accent)');
+		expect(config.customCss).toContain('--scalar-background-1: var(--color-page)');
 		expect(config.customCss).toContain('--scalar-font: var(--font-sans');
 		// Off production, "Test request" targets the page's own origin first.
 		expect(config.servers).toEqual([

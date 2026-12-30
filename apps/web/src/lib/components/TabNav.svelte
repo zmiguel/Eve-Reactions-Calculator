@@ -25,27 +25,17 @@
 	let { label, tabs }: { label: string; tabs: readonly Tab[] } = $props();
 
 	const current = $derived(currentTab(tabs, page.url.pathname));
+	let nav: HTMLElement | undefined = $state();
+
+	// Narrow screens scroll the tabs sideways: bring the current one into view.
+	$effect(() => {
+		const link = current && nav?.querySelector<HTMLElement>('[aria-current]');
+		if (nav && link) nav.scrollLeft = link.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
+	});
 </script>
 
-<!-- The baseline is an inset shadow, so the active tab's border covers it without reaching outside the
-     nav: a scroll container (overflow-x for narrow screens) would show a scrollbar for even 1px. -->
-<nav
-	aria-label={label}
-	class="mb-4 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-gray-200)] dark:shadow-[inset_0_-1px_0_var(--color-gray-700)]"
->
-	<ul class="flex min-w-max gap-1 text-sm font-medium">
-		{#each tabs as tab (tab.href)}
-			<li>
-				<a
-					href={tab.href}
-					aria-current={tab.href === current ? 'page' : undefined}
-					class="inline-block border-b-2 px-3 py-2 {tab.href === current
-						? 'border-primary-600 text-primary-700 dark:border-primary-400 dark:text-primary-400'
-						: 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-800 dark:text-gray-400 dark:hover:border-gray-500 dark:hover:text-gray-200'}"
-				>
-					{tab.label}
-				</a>
-			</li>
-		{/each}
-	</ul>
+<nav bind:this={nav} aria-label={label} class="tabs relative mb-6">
+	{#each tabs as tab (tab.href)}
+		<a href={tab.href} aria-current={tab.href === current ? 'page' : undefined}>{tab.label}</a>
+	{/each}
 </nav>

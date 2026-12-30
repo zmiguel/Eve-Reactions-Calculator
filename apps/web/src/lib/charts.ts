@@ -38,3 +38,37 @@ export const containTooltips: Attachment<HTMLElement> = (node) => {
 	observer.observe(node, { subtree: true, attributes: true, attributeFilter: ['style'] });
 	return () => observer.disconnect();
 };
+
+/** Colours for ApexCharts, which cannot read the CSS tokens of `app.css`: the same values, per theme. */
+export const chartColors = (dark: boolean) =>
+	dark
+		? {
+				gain: '#4dc78c',
+				loss: '#fb8b83',
+				accent: '#4fc0f5',
+				unsold: '#2c8a57',
+				lossSoft: '#a85a55',
+				input: '#2d88e2',
+				job: '#a25492',
+				violet: '#c0a2fb',
+				warn: '#e9b95c',
+				orange: '#f0954d',
+				text: '#a0aec1',
+				grid: '#324058',
+				surface: '#1d2738'
+			}
+		: {
+				gain: '#0a7446',
+				loss: '#b92b23',
+				accent: '#0369a1',
+				unsold: '#44ad7a',
+				lossSoft: '#e59a94',
+				input: '#3f93ee',
+				job: '#8a3aa8',
+				violet: '#6d3fc4',
+				warn: '#c98300',
+				orange: '#c2580c',
+				text: '#50607a',
+				grid: '#d5dde8',
+				surface: '#ffffff'
+			};

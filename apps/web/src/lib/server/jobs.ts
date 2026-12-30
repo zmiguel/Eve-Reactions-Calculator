@@ -235,6 +235,19 @@ export interface RowContext {
 	now: number;
 }
 
+/** What a running job will make, and its value (null: no market value today); null for an unknown reaction. */
+export function runningOutput(
+	c: Pick<RowContext, 'dataset' | 'value'>,
+	blueprintTypeId: number,
+	runs: number
+) {
+	const product = c.dataset?.reactions.find((r) => r.blueprintTypeId === blueprintTypeId)?.product;
+	if (!product) return null;
+	const quantity = runs * product.quantity;
+	const unitValue = c.value(product.typeId);
+	return { typeId: product.typeId, quantity, value: unitValue === null ? null : quantity * unitValue };
+}
+
 /**
  * A job row plus what the detail page needs of its result (`unitCost`, `salesNet`: null without one) and
  * `endedAt`: when a cancelled job was cancelled (its completed date, else its end date), else its end date.
@@ -261,6 +274,7 @@ export function toRow(j: JobSqlRow, c: RowContext): JobListRow {
 		endDate: j.end_date,
 		status,
 		marks: MARKS.filter((m) => flags.includes(m)),
+		runningOutputQty: null,
 		endedAt: status === 'cancelled' ? (j.completed_date ?? j.end_date) : j.end_date
 	};
 	if (!current) {
@@ -271,7 +285,7 @@ export function toRow(j: JobSqlRow, c: RowContext): JobListRow {
 			output: null,
 			realizedProfit: null,
 			expectedProfit: null,
-			expectedNote: status === 'running' ? NOTE.running : NOTE.pending,
+			expectedNote: NOTE.pending,
 			unitCost: null,
 			salesNet: null
 		};
@@ -300,12 +314,16 @@ export function toRow(j: JobSqlRow, c: RowContext): JobListRow {
 		salesNet: status === 'running' ? null : result.salesNet
 	};
 	if (status === 'running') {
+		const made = runningOutput(c, j.blueprint_type_id, j.runs);
+		const totalCost = result.inputCost + result.jobCost;
 		return {
 			...costs,
 			output: null,
+			runningOutputQty: made?.quantity ?? null,
+			unitCost: made ? totalCost / made.quantity : null,
 			realizedProfit: null,
-			expectedProfit: null,
-			expectedNote: NOTE.running
+			expectedProfit: made?.value == null ? null : made.value - totalCost,
+			expectedNote: !made ? NOTE.running : made.value !== null ? null : c.ctx ? NOTE.unvalued : NOTE.noMarket
 		};
 	}
 	const output =
@@ -364,8 +382,11 @@ function addRow(t: JobTotalsView, row: JobRow): void {
 	t.runs += row.runs;
 	t.spent += (row.inputCost ?? 0) + (row.jobCost ?? 0);
 	if (row.realizedProfit !== null) t.realizedProfit += row.realizedProfit;
-	if (row.expectedProfit !== null) t.expectedProfit += row.expectedProfit;
-	else if (row.status !== 'running') t.unvalued += 1;
+	// What a running job is expected to earn is not added up: its output does not exist yet.
+	if (row.status !== 'running') {
+		if (row.expectedProfit !== null) t.expectedProfit += row.expectedProfit;
+		else t.unvalued += 1;
+	}
 	if (row.output) {
 		t.soldQty += row.output.soldQty;
 		t.usedQty += row.output.usedQty;

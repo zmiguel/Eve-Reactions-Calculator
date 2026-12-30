@@ -1,4 +1,4 @@
-import { render } from '@testing-library/svelte';
+import { fireEvent, render } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type {
 	LedgerActionResult,
@@ -132,17 +132,18 @@ describe('PriceSource', () => {
 		}
 	);
 
-	it('gives each kind of attention its own color: review amber, correction purple, plain gray', () => {
-		const tone = (kind: string, needsReview = false) =>
-			render(PriceSource, { kind, needsReview, text: 'x' })
+	it('gives each kind of attention its own color: review amber, correction purple, worked out blue, plain gray', () => {
+		const tone = (kind: string, needsReview = false, estimatedFees = false) =>
+			render(PriceSource, { kind, needsReview, estimatedFees, text: 'x' })
 				.container.querySelector('[data-pill]')
 				?.getAttribute('data-pill');
-		expect([tone('review', true), tone('correction'), tone('market'), tone('janice')]).toEqual([
-			'amber',
-			'purple',
-			'gray',
-			'blue'
-		]);
+		expect([
+			tone('review', true),
+			tone('correction'),
+			tone('market'),
+			tone('janice'),
+			tone('market', false, true)
+		]).toEqual(['amber', 'purple', 'gray', 'blue', 'blue']);
 	});
 
 	it('marks an untracked item "Not tracked" in gray, never as needing review, with its own explanation', () => {
@@ -217,6 +218,32 @@ describe('LedgerTable', () => {
 		expect(undo.getAttribute('action')).toBe('?/undo&type=16634&page=2');
 		expect(row.querySelector<HTMLInputElement>('input[name="unitPrice"]')?.value).toBe('90');
 		expect(row.querySelector<HTMLInputElement>('input[name="note"]')?.value).toBe('Cash');
+	});
+
+	it('keeps what is typed in one correction form when another one is saved or rejected', async () => {
+		const table = (saved: LedgerPriceView['correction'], form: LedgerActionResult | null) => ({
+			data: paginate([trade(101, { price: price('transaction:101', { correction: saved }) }), trade(102)], 1),
+			form
+		});
+		const { container, rerender } = render(LedgerTable, { props: table(null, null) });
+		const input = (id: number, name: string) =>
+			container.querySelector<HTMLInputElement>(`[data-trade="${id}"] input[name="${name}"]`)!;
+		await fireEvent.input(input(102, 'unitPrice'), { target: { value: '222' } });
+		await fireEvent.input(input(102, 'note'), { target: { value: 'B' } });
+		await rerender(table({ unitPrice: 111, note: 'A' }, { action: 'correct', ref: 'transaction:101' }));
+		expect(input(101, 'unitPrice').value).toBe('111');
+		expect([input(102, 'unitPrice').value, input(102, 'note').value]).toEqual(['222', 'B']);
+
+		const rejected = (id: number, unitPrice: string): LedgerActionResult => ({
+			action: 'correct',
+			ref: `transaction:${id}`,
+			error: 'Nope.',
+			values: { unitPrice, note: '' }
+		});
+		await rerender(table(null, rejected(102, '2x')));
+		await rerender(table(null, rejected(101, '1x')));
+		expect([input(101, 'unitPrice').value, input(102, 'unitPrice').value]).toEqual(['1x', '2x']);
+		expect(container.querySelectorAll('details[data-correct][open]')).toHaveLength(2);
 	});
 
 	it('does not offer corrections on transfer trades', () => {

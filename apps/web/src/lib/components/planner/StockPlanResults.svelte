@@ -1,6 +1,7 @@
 <script lang="ts">
-	import type { Dataset, PlanItem, StockPlan } from '@reactions/engine';
+	import type { Dataset, LineItem, PlanItem, StockPlan } from '@reactions/engine';
 	import type { InputMarket } from '#lib/planner/plan.js';
+	import CopyName from '#lib/components/CopyName.svelte';
 	import InfoNote from '#lib/components/InfoNote.svelte';
 	import LineItemsTable from '#lib/components/detail/LineItemsTable.svelte';
 	import MultibuyButton from '#lib/components/detail/MultibuyButton.svelte';
@@ -9,13 +10,16 @@
 		formatIskFull,
 		formatNumber,
 		formatRunsPerSlot,
-		runsPerSlotTitle
+		runsPerSlotTitle,
+		toneClass
 	} from '#lib/format.js';
 	import { lineItemsMultibuy } from '#lib/multibuy.js';
 	import { groupByRole } from '#lib/inventory/groups.js';
 	import { PLAN_WARNING_TEXT } from '#lib/planner/warnings.js';
-	import { blueprintIconUrl } from '#lib/site.js';
+	import { typeIconUrl } from '#lib/site.js';
+	import FormulasTable from './FormulasTable.svelte';
 	import GroupedItemsTable from './GroupedItemsTable.svelte';
+	import PlanSummary, { type Metric } from './PlanSummary.svelte';
 
 	interface Props {
 		plan: StockPlan;
@@ -44,6 +48,10 @@
 
 	const t = $derived(plan.totals);
 	const showFormulas = $derived(allowUnownedFormulas && plan.formulasToBuy.length > 0);
+	/** What the plan buys, for the note above the lists. */
+	const listedBelow = $derived(
+		[plan.fuelToBuy.length > 0 && 'fuel blocks', showFormulas && 'formulas'].filter(Boolean).join(' and ')
+	);
 
 	const warnings = $derived.by(() => {
 		const list: { code: string; text: string }[] = [];
@@ -67,6 +75,9 @@
 		return list;
 	});
 
+	/** Blueprint type id → what its reaction makes. */
+	const products = $derived(new Map(dataset.reactions.map((r) => [r.blueprintTypeId, r.product.typeId])));
+
 	/** Every item of `lists` summed per type, in first-seen order. */
 	function sumItems(lists: readonly (readonly PlanItem[])[]): PlanItem[] {
 		const items: PlanItem[] = [];
@@ -86,280 +97,244 @@
 		return plan.cycles.slice(0, last);
 	});
 
-	type Tone = 'profit' | 'plain';
-	const cards = $derived.by(() => {
-		const isk = (n: number | null) => ({ text: formatIsk(n), title: formatIskFull(n) });
-		const list: {
-			label: string;
-			text: string;
-			title: string;
-			hint: string;
-			value: number | null;
-			tone: Tone;
-		}[] = [
-			{
-				label: 'Value consumed',
-				...isk(t.valueConsumed),
-				hint: 'Net sale value of the stock and products the jobs use',
-				value: t.valueConsumed,
-				tone: 'plain'
-			},
-			{
-				label: 'Value produced',
-				...isk(t.valueProduced),
-				hint: 'Net sale value of the products',
-				value: t.valueProduced,
-				tone: 'plain'
-			},
-			{
-				label: 'Fuel cost',
-				...isk(t.fuelCost),
-				hint: 'Fuel blocks to buy',
-				value: t.fuelCost,
-				tone: 'plain'
-			},
-			{ label: 'Job costs', ...isk(t.jobCost), hint: '', value: t.jobCost, tone: 'plain' }
-		];
-		if (allowUnownedFormulas)
-			list.push({
-				label: 'Formula cost',
-				...isk(t.formulaCost),
-				hint: 'Formulas to buy',
-				value: t.formulaCost,
-				tone: 'plain'
-			});
-		list.push(
-			{
-				label: 'Value added',
-				...isk(t.valueAdded),
-				hint: 'Value produced minus value consumed, fuel, job costs and formulas',
-				value: t.valueAdded,
-				tone: 'profit'
-			},
-			{
-				label: 'Profit / slot / day',
-				...isk(t.profitPerSlotDay),
-				hint: 'Value added ÷ (slots used × cycle days, summed over the cycles)',
-				value: t.profitPerSlotDay,
-				tone: 'profit'
-			}
-		);
-		return list;
+	const isk = (n: number | null) => ({ text: formatIsk(n), title: formatIskFull(n) });
+	const lead: Metric = $derived({
+		label: 'Value added',
+		...isk(t.valueAdded),
+		hint: 'Value produced minus value consumed, fuel, job costs and formulas',
+		tone: toneClass(t.valueAdded)
 	});
-
-	const toneClass = (tone: Tone, value: number | null) =>
-		tone === 'plain' || value === null || value === 0
-			? 'text-gray-900 dark:text-white'
-			: value > 0
-				? 'text-green-600 dark:text-green-400'
-				: 'text-red-600 dark:text-red-300';
-
-	const h3 = 'text-sm font-semibold text-gray-800 dark:text-gray-200';
-	const h4 = 'text-sm font-medium text-gray-700 dark:text-gray-300';
-	const table =
-		'w-full overflow-hidden rounded-lg border border-gray-200 bg-white text-left text-sm dark:border-gray-700 dark:bg-gray-800';
-	const thead = 'bg-gray-100 text-xs text-gray-700 uppercase dark:bg-gray-900 dark:text-gray-400';
-	const row =
-		'border-t border-gray-200 text-gray-900 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-700';
-	const th = 'px-3 py-1.5 text-right whitespace-nowrap';
-	const td = 'px-3 py-1 text-right tabular-nums whitespace-nowrap';
+	const results: Metric[] = $derived([
+		{
+			label: 'Profit / slot / day',
+			...isk(t.profitPerSlotDay),
+			hint: 'Value added ÷ (slots used × cycle days, summed over the cycles)',
+			tone: toneClass(t.profitPerSlotDay)
+		}
+	]);
+	/** The value of the products split into what they cost and what is added. */
+	const balance = $derived({
+		output: t.valueProduced,
+		caption: 'value produced',
+		shares: [
+			{
+				part: 'inputs' as const,
+				label: 'Value consumed',
+				value: t.valueConsumed,
+				hint: 'net sale value of the stock and products the jobs use'
+			},
+			{ part: 'job' as const, label: 'Job costs', value: t.jobCost },
+			{ part: 'fuel' as const, label: 'Fuel cost', value: t.fuelCost, hint: 'fuel blocks to buy' },
+			...(t.formulaCost > 0
+				? [
+						{
+							part: 'formulas' as const,
+							label: 'Formulas to buy',
+							value: t.formulaCost,
+							hint: 'bought once, then yours'
+						}
+					]
+				: []),
+			{ part: 'rest' as const, label: 'Value added', value: t.valueAdded }
+		]
+	});
+	/** Hidden in a narrow card; under the row's name instead. */
+	const wide = '@max-lg:hidden';
 </script>
 
-<div class="space-y-4" data-stock-results>
-	<dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-		{#each cards as card (card.label)}
-			<div class="rounded-lg bg-white px-3 py-2 dark:bg-gray-700" data-metric={card.label}>
-				<dt
-					class="text-xs font-medium whitespace-nowrap text-gray-600 uppercase dark:text-gray-300"
-					title={card.hint || undefined}
-				>
-					{card.label}
-				</dt>
-				<dd
-					class="mt-0.5 text-lg font-bold whitespace-nowrap tabular-nums {toneClass(card.tone, card.value)}"
-					title={card.title}
-				>
-					{card.text}
-				</dd>
-			</div>
-		{/each}
-	</dl>
+<div class="space-y-6" data-stock-results>
+	<div class="space-y-2">
+		<PlanSummary {lead} {results} {balance} />
 
-	{#if final && !plan.optimal}
-		<InfoNote name="not-optimal">
-			This is the best plan found within the search's time limit; a better one may exist.
-		</InfoNote>
-	{/if}
-
-	{#if warnings.length > 0}
-		<ul class="space-y-1 text-sm" aria-label="Warnings">
-			{#each warnings as w (w.code)}
-				<li
-					class="rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
-					data-warning={w.code}
-				>
-					{w.text}
-				</li>
-			{/each}
-		</ul>
-	{/if}
-
-	<p class="text-sm text-gray-600 dark:text-gray-300" data-stock-note>
-		Nothing else is bought: the jobs use your stock and the products of earlier cycles, plus the fuel blocks{showFormulas
-			? ' and formulas'
-			: ''} listed below. Job costs are paid as each job starts.
-	</p>
-
-	<section class="space-y-3" aria-labelledby="stock-jobs">
-		<h3 id="stock-jobs" class={h3}>Jobs per cycle</h3>
-		{#if shownCycles.length < plan.cycles.length}
-			<p class="text-sm text-gray-600 dark:text-gray-300" data-stock-cycles-needed>
-				No further cycles are needed: everything is done by cycle {shownCycles.length} of the {plan.cycles
-					.length}
-				chosen.
-			</p>
+		{#if final && !plan.optimal}
+			<InfoNote name="not-optimal">
+				This is the best plan found within the search's time limit; a better one may exist.
+			</InfoNote>
 		{/if}
-		{#each shownCycles as cycle (cycle.cycle)}
-			<div class="space-y-1" data-stock-cycle={cycle.cycle}>
-				<h4 class="{h4} flex flex-wrap items-baseline justify-between gap-x-2">
-					<span>Cycle {cycle.cycle}</span>
-					<span
-						class="text-xs font-normal text-gray-600 tabular-nums dark:text-gray-300"
-						data-field="slotsUsed"
-					>
-						{cycle.slotsUsed} / {totalSlots} slots · job costs {formatIsk(cycle.jobCost)}
-					</span>
-				</h4>
+
+		{#if warnings.length > 0}
+			<ul class="note tone-warn space-y-0.5 px-3 py-1.5 text-[0.8125rem]" aria-label="Warnings">
+				{#each warnings as w (w.code + w.text)}
+					<li data-warning={w.code}>{w.text}</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+
+	<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-x-5 gap-y-6 @5xl:grid-cols-2">
+		<section class="space-y-2" aria-labelledby="stock-jobs">
+			<div class="flex flex-wrap items-baseline gap-x-4">
+				<h2 id="stock-jobs" class="title-2">Jobs per cycle</h2>
+				{#if shownCycles.length < plan.cycles.length}
+					<p class="text-[0.8125rem] text-muted" data-stock-cycles-needed>
+						{#key `${shownCycles.length}/${plan.cycles.length}`}
+							<span>
+								No further cycles are needed: everything is done by cycle {shownCycles.length} of the {plan
+									.cycles.length} chosen.
+							</span>
+						{/key}
+					</p>
+				{/if}
+			</div>
+			<div class="@container card overflow-hidden">
 				<div class="overflow-x-auto">
-					<table class={table}>
-						<thead class={thead}>
+					<table class="data-table">
+						<thead>
 							<tr>
-								<th scope="col" class="px-3 py-1.5">Reaction</th>
-								<th scope="col" class={th}>Slots</th>
-								<th scope="col" class={th}>Runs / slot</th>
-								<th scope="col" class={th}>Runs</th>
-								<th scope="col" class={th}>Job cost</th>
+								<th scope="col" class="name">Reaction</th>
+								<th scope="col" class="num">Slots</th>
+								<th scope="col" class={['num', wide]}>Runs / slot</th>
+								<th scope="col" class={['num', wide]}>Runs</th>
+								<th scope="col" class="num">Job cost</th>
 							</tr>
 						</thead>
-						<tbody>
-							{#each cycle.jobs as job (job.blueprintTypeId)}
-								<tr class={row} data-stock-job={job.blueprintTypeId}>
-									<td class="px-3 py-1">
-										<span class="flex items-center gap-2 font-medium whitespace-nowrap" data-field="name">
-											<img
-												src={blueprintIconUrl(job.blueprintTypeId)}
-												alt=""
-												width="20"
-												height="20"
-												loading="lazy"
-												class="h-5 w-5 rounded"
-											/>
-											{job.name}
+						{#each shownCycles as cycle (cycle.cycle)}
+							<tbody data-stock-cycle={cycle.cycle}>
+								<tr class="border-t border-line bg-raised/50">
+									<th scope="rowgroup" colspan="5" class="py-0.5! text-xs font-medium text-ink-2">
+										Cycle {cycle.cycle}
+										<span class="font-normal text-muted">
+											· <span translate="no" data-field="slotsUsed">
+												{formatNumber(cycle.slotsUsed)} / {formatNumber(totalSlots)} slots · job costs
+												{formatIsk(cycle.jobCost)}
+											</span>
 										</span>
-									</td>
-									<td class={td} data-field="slots">{job.slots}</td>
-									<td class={td} title={runsPerSlotTitle(job.runsPerSlot)} data-field="runs">
-										{formatRunsPerSlot(job.runsPerSlot)}
-									</td>
-									<td class={td}>{formatNumber(job.runs)}</td>
-									<td class={td} title={formatIskFull(job.jobCost)}>{formatIsk(job.jobCost)}</td>
+									</th>
 								</tr>
-							{:else}
-								<tr class={row}>
-									<td colspan="5" class="px-3 py-1 text-gray-500 dark:text-gray-400">No jobs this cycle.</td>
-								</tr>
-							{/each}
-						</tbody>
+								{#each cycle.jobs as job (job.blueprintTypeId)}
+									<tr translate="no" data-stock-job={job.blueprintTypeId}>
+										<th scope="row" class="name">
+											<span class="flex items-center gap-2">
+												<img
+													src={typeIconUrl(products.get(job.blueprintTypeId)!)}
+													alt=""
+													width="20"
+													height="20"
+													loading="lazy"
+													class="h-5 w-5 rounded"
+												/>
+												<span class="min-w-0">
+													<span class="flex items-center font-medium text-ink">
+														<span class="@lg:truncate" title={job.name} data-field="name">{job.name}</span>
+														<!-- Lies over the cell padding: no taller row, no wrapped name. -->
+														<CopyName name={job.name} overlay />
+													</span>
+													<!-- Narrow: the hidden columns, under the name. -->
+													<span class="block text-xs text-muted tabular-nums @lg:hidden">
+														{formatRunsPerSlot(job.runsPerSlot)}
+														{Math.max(...job.runsPerSlot) === 1 ? 'run' : 'runs'} / slot
+													</span>
+												</span>
+											</span>
+										</th>
+										<td class="num font-medium text-ink" data-field="slots">{formatNumber(job.slots)}</td>
+										<td class={['num', wide]} title={runsPerSlotTitle(job.runsPerSlot)} data-field="runs">
+											{formatRunsPerSlot(job.runsPerSlot)}
+										</td>
+										<td class={['num', wide]}>{formatNumber(job.runs)}</td>
+										<td class="num" title={formatIskFull(job.jobCost)}>{formatIsk(job.jobCost)}</td>
+									</tr>
+								{:else}
+									<tr>
+										<td colspan="5" class="text-muted">No jobs this cycle.</td>
+									</tr>
+								{/each}
+							</tbody>
+						{/each}
 					</table>
 				</div>
 			</div>
-		{/each}
-	</section>
-
-	<section class="space-y-2" aria-labelledby="stock-fuel" data-stock-fuel>
-		<h3 id="stock-fuel" class={h3}>Fuel blocks to buy</h3>
-		{#each shownCycles as cycle (cycle.cycle)}
-			<div class="space-y-1" data-stock-fuel-cycle={cycle.cycle}>
-				<LineItemsTable
-					title="Cycle {cycle.cycle}"
-					items={cycle.fuel}
-					level={4}
-					emptyText="No fuel blocks to buy this cycle."
-					sources={false}
-				/>
-				<MultibuyButton text={lineItemsMultibuy(cycle.fuel)} />
-			</div>
-		{/each}
-		{#if shownCycles.length > 1 && plan.fuelToBuy.length > 0}
-			<div class="space-y-1" data-stock-fuel-all>
-				<LineItemsTable title="All cycles" items={plan.fuelToBuy} level={4} sources={false} />
-				<MultibuyButton text={lineItemsMultibuy(plan.fuelToBuy)} />
-			</div>
-		{/if}
-	</section>
-
-	{#if showFormulas}
-		<section class="space-y-1" aria-labelledby="stock-formulas" data-stock-formulas>
-			<h3 id="stock-formulas" class={h3}>Formulas to buy</h3>
-			<div class="overflow-x-auto">
-				<table class={table}>
-					<thead class={thead}>
-						<tr>
-							<th scope="col" class="px-3 py-1.5">Formula</th>
-							<th scope="col" class={th}>Count</th>
-							<th scope="col" class={th}>Unit price</th>
-							<th scope="col" class={th}>Total</th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each plan.formulasToBuy as f (f.blueprintTypeId)}
-							{const total = $derived(f.unitPrice === null ? null : f.unitPrice * f.count)}
-							<tr class={row} data-formula={f.blueprintTypeId}>
-								<td class="px-3 py-1">
-									<span class="flex items-center gap-2 whitespace-nowrap">
-										<img
-											src={blueprintIconUrl(f.blueprintTypeId)}
-											alt=""
-											width="20"
-											height="20"
-											loading="lazy"
-											class="h-5 w-5 rounded"
-										/>
-										{f.name}
-									</span>
-								</td>
-								<td class={td}>{f.count}</td>
-								<td class={td} title={formatIskFull(f.unitPrice)}>{formatIsk(f.unitPrice)}</td>
-								<td class={td} title={formatIskFull(total)}>{formatIsk(total)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
 		</section>
-	{/if}
 
-	<GroupedItemsTable
-		id="stock-consumed"
-		title="Consumed"
-		items={consumed}
-		{dataset}
-		marker="stock-consumed"
-	/>
-	<GroupedItemsTable
-		id="stock-produced"
-		title="Produced"
-		items={produced}
-		{dataset}
-		marker="stock-produced"
-	/>
-	{#if plan.leftover.length > 0}
-		<GroupedItemsTable
-			id="stock-leftover"
-			title="Held at the end"
-			items={plan.leftover}
-			{dataset}
-			marker="stock-leftover"
-		/>
-	{/if}
+		<div class="space-y-6">
+			<section class="space-y-2" aria-labelledby="stock-fuel" data-stock-fuel>
+				<div>
+					<h2 id="stock-fuel" class="title-2">Fuel blocks to buy</h2>
+					<p class="mt-0.5 text-[0.8125rem] text-muted" data-stock-note>
+						{#key listedBelow}
+							<span>
+								Nothing else is bought: the jobs use your stock and the products of earlier cycles{listedBelow
+									? `, plus the ${listedBelow} listed below`
+									: ''}. Job costs are paid as each job starts.
+							</span>
+						{/key}
+					</p>
+				</div>
+				{#if plan.fuelToBuy.length === 0}
+					<p class="card px-3 py-2 text-[0.8125rem] text-ink-2">
+						No fuel blocks to buy: your stock covers every cycle.
+					</p>
+				{:else}
+					{#if shownCycles.length > 1}
+						<div class="card overflow-hidden" data-stock-fuel-all>
+							{@render fuel('All cycles', plan.fuelToBuy)}
+						</div>
+					{/if}
+					<div class="card divide-y divide-line overflow-hidden">
+						{#each shownCycles as cycle (cycle.cycle)}
+							<div data-stock-fuel-cycle={cycle.cycle}>
+								{@render fuel(`Cycle ${cycle.cycle}`, cycle.fuel)}
+							</div>
+						{/each}
+					</div>
+				{/if}
+			</section>
+
+			{#if showFormulas}
+				<section class="space-y-2" aria-labelledby="stock-formulas" data-stock-formulas>
+					<h2 id="stock-formulas" class="title-2">Formulas to buy</h2>
+					<div class="@container card overflow-hidden">
+						<FormulasTable formulas={plan.formulasToBuy} />
+					</div>
+				</section>
+			{/if}
+		</div>
+	</div>
+
+	<section class="space-y-2" aria-labelledby="stock-materials">
+		<h2 id="stock-materials" class="title-2">Materials</h2>
+		<div class="grid items-start gap-x-5 gap-y-4 @2xl:grid-cols-2">
+			<div class="space-y-4">
+				<GroupedItemsTable
+					id="stock-consumed"
+					title="Consumed"
+					items={consumed}
+					{dataset}
+					marker="stock-consumed"
+				/>
+				<GroupedItemsTable
+					id="stock-produced"
+					title="Produced"
+					items={produced}
+					{dataset}
+					marker="stock-produced"
+				/>
+			</div>
+			{#if plan.leftover.length > 0}
+				<GroupedItemsTable
+					id="stock-leftover"
+					title="Held at the end"
+					items={plan.leftover}
+					{dataset}
+					marker="stock-leftover"
+				/>
+			{/if}
+		</div>
+	</section>
 </div>
+
+{#snippet fuel(title: string, items: LineItem[])}
+	<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-1.5">
+		<h3 class="title-3">{title}</h3>
+		{#if items.length === 0}
+			<p class="text-[0.8125rem] text-muted">No fuel blocks to buy this cycle.</p>
+		{:else}
+			<MultibuyButton text={lineItemsMultibuy(items)} />
+		{/if}
+	</div>
+	{#if items.length > 0}
+		<div class="border-t border-line">
+			<LineItemsTable {title} {items} hideTitle sources={false} />
+		</div>
+	{/if}
+{/snippet}

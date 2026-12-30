@@ -18,8 +18,6 @@ export const webAliases = [
  * Svelte component libraries ship `.svelte` sources and directory imports Node cannot load, so Vite must
  * transform them. Vitest 5 no longer infers this from vite-plugin-svelte's `ssr.noExternal`.
  */
-export const inlineDeps = [
-	/[\\/]node_modules[\\/](flowbite-svelte|flowbite-svelte-icons|@flowbite-svelte-plugins)[\\/]/
-];
+export const inlineDeps = [/[\\/]node_modules[\\/](flowbite-svelte-icons|@flowbite-svelte-plugins)[\\/]/];
 
 export const sveltePlugin = () => svelte({ configFile: false });
