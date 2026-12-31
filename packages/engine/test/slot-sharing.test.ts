@@ -73,6 +73,26 @@ describe('shared slots', () => {
 		expect(slot.idleSeconds).toBeCloseTo(CYCLE - 18 * RUN, 6);
 	});
 
+	it('reports the slots each reaction occupies, what it shares and the room left', () => {
+		// Alone: two slots each, idle for 252 − 130 (− 140) runs plus what no run fits in.
+		expect(reaction(own, CAESARIUM).occupancy).toEqual({
+			slots: 2,
+			sharedSlots: 0,
+			idleSeconds: expect.closeTo(2 * CYCLE - 130 * RUN, 6),
+			longestRuns: 65,
+			spareRuns: 2 * 126 - 130
+		});
+		// Shared: only the full job's slot idles for it. The shared slot has 518,952.96 s left: 108 runs.
+		expect(reaction(shared, CAESARIUM).occupancy).toEqual({
+			slots: 2,
+			sharedSlots: 1,
+			idleSeconds: expect.closeTo(CYCLE - 126 * RUN, 6),
+			longestRuns: 126,
+			spareRuns: 108
+		});
+		expect(reaction(shared, PLATINUM).occupancy).toMatchObject({ sharedSlots: 1, spareRuns: 108 });
+	});
+
 	it('changes slots only: same runs, outputs and job costs; utilisation over fewer slots', () => {
 		expect(shared.reactions.map((r) => [r.blueprintTypeId, r.totalRuns, r.jobCost])).toEqual(
 			own.reactions.map((r) => [r.blueprintTypeId, r.totalRuns, r.jobCost])
@@ -136,6 +156,14 @@ describe('shared slots', () => {
 		expect(reaction(plan, 90274)).toMatchObject({ slots: 2, runsPerSlot: [1000, 100], jobSlots: [1, 1] });
 		expect(reaction(plan, 90274).sharedRuns).toBeUndefined();
 		expect(plan.sharedSlots).toEqual([]);
+		// Two jobs, one slot: 1,100 runs in turn, and the 100-run job can grow to a full one.
+		expect(reaction(plan, 90274).occupancy).toEqual({
+			slots: 1,
+			sharedSlots: 0,
+			idleSeconds: expect.closeTo(CYCLE - 1100 * 158.976, 6),
+			longestRuns: 1100,
+			spareRuns: 900
+		});
 		// Both Tritanium jobs run one after another in slot 1: one formula serves them.
 		const formulas = (p: PlanResult) =>
 			Object.fromEntries(p.formulasToBuy.map((f) => [f.blueprintTypeId, f.count]));

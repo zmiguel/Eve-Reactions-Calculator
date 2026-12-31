@@ -27,6 +27,7 @@ import {
 	type InventorySourceListing
 } from './connections.ts';
 import { getDataset } from './data.ts';
+import { trackedRef } from './tracked-rows.ts';
 
 /** Buckets in display order. */
 export const INVENTORY_BUCKETS: readonly InventoryBucket[] = [
@@ -433,10 +434,10 @@ export async function inventoryPage(
 		places: places.get(s.sourceId) ?? []
 	}));
 
-	// Profit tracking: remaining FIFO lots per type (the rebuild only keeps tracking-on connections).
+	// Profit tracking: remaining FIFO lots per type.
 	const { results: lotRows } = await env.DB.prepare(
 		`SELECT type_id, SUM(remaining) AS remaining, SUM(remaining * unit_cost) AS cost
-		FROM ledger_lots WHERE user_id = ? GROUP BY type_id`
+		FROM ledger_lots WHERE user_id = ? AND remaining > 0 AND ${trackedRef('ledger_lots', 'origin_ref')} GROUP BY type_id`
 	)
 		.bind(userId)
 		.all<{ type_id: number; remaining: number; cost: number }>();

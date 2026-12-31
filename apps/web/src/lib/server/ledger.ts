@@ -19,40 +19,32 @@ import { LEDGER_PERIODS } from '#lib/ledger/types.js';
 import { pageParam, paginate, type Paged } from '#lib/paging.js';
 import { isUserJanice } from './contract-janice.ts';
 import { getDataset } from './data.ts';
-import { transferContractSql } from './ledger-item.ts';
 import { missingPriceCount } from './ledger-reconcile.ts';
+import { countedPrice, refIdSql, trackedSource } from './tracked-rows.ts';
 
 const DAY_MS = 86_400_000;
 
 /**
  * One row per ledger entry of the user (`?1`), from connections with Profit tracking on only:
  * - `market`: a priced trade (`ledger_prices` ref `transaction:<id>`);
- * - `contract` with prices: its `ledger_prices` rows (ref `contract:<id>`) folded into one entry;
- * - `contract` transfer: both sides are own parties ({@link transferContractSql}).
+ * - `contract`: its `ledger_prices` rows (ref `contract:<id>`) folded into one entry;
  * - `manual`: a purchase the user entered (`manual_entries`), with no connection.
  * `has_in`/`has_out`: an item came to / left the user outside a transfer; `review`: any price needs review.
  */
-const ENTRIES = `WITH src AS (
-	SELECT source_id FROM inventory_sources WHERE user_id = ?1 AND tracking_enabled = 1
-), entries AS (
+const ENTRIES = `WITH entries AS (
 	SELECT 'market' AS kind, t.transaction_id AS id, lp.at AS at, t.source_id AS source_id, lp.type_id AS type_id,
 		lp.needs_review AS review, lp.incoming = 1 AND lp.transfer = 0 AS has_in,
 		lp.incoming = 0 AND lp.transfer = 0 AS has_out, lp.transfer AS transfer
 	FROM ledger_prices lp
-	JOIN tracked_transactions t
-		ON t.user_id = lp.user_id AND t.transaction_id = CAST(substr(lp.ref, 13) AS INTEGER)
-	WHERE lp.user_id = ?1 AND lp.ref GLOB 'transaction:*' AND t.source_id IN (SELECT source_id FROM src)
+	JOIN tracked_transactions t ON t.user_id = lp.user_id AND t.transaction_id = ${refIdSql('lp.ref', 'transaction')}
+	WHERE lp.user_id = ?1 AND lp.ref GLOB 'transaction:*' AND ${trackedSource('t')}
 	UNION ALL
 	SELECT 'contract', c.contract_id, MAX(lp.at), c.source_id, NULL, MAX(lp.needs_review),
-		MAX(lp.incoming = 1 AND lp.transfer = 0), MAX(lp.incoming = 0 AND lp.transfer = 0), MIN(lp.transfer)
+		MAX(lp.incoming = 1 AND lp.transfer = 0), MAX(lp.incoming = 0 AND lp.transfer = 0), MAX(lp.transfer)
 	FROM tracked_contracts c
 	JOIN ledger_prices lp ON lp.user_id = c.user_id AND lp.ref = 'contract:' || c.contract_id
-	WHERE c.user_id = ?1 AND c.source_id IN (SELECT source_id FROM src)
+	WHERE c.user_id = ?1 AND ${trackedSource('c')}
 	GROUP BY c.contract_id
-	UNION ALL
-	SELECT 'contract', c.contract_id, COALESCE(c.date_completed, c.date_issued), c.source_id, NULL, 0, 0, 0, 1
-	FROM tracked_contracts c
-	WHERE c.user_id = ?1 AND c.source_id IN (SELECT source_id FROM src) AND ${transferContractSql('c', '?1')}
 	UNION ALL
 	SELECT 'manual', m.entry_id, m.date, NULL, m.type_id, 0, 1, 0, 0
 	FROM manual_entries m
@@ -81,46 +73,45 @@ const SQL = {
 	keys: `${ENTRIES} SELECT e.kind, e.id ${FILTERED} ORDER BY e.at DESC, e.kind DESC, e.id DESC`,
 	/**
 	 * Totals of the filtered entries' prices (only the filtered item's prices with an item filter) and
-	 * the contract fees of the filtered contracts. "Not tracked" prices (items no reaction or fuel block
-	 * uses) count nowhere, nor do the fees of a contract of only such items.
+	 * the contract fees of the filtered contracts, except of a contract of only "Not tracked" items.
+	 * `CROSS JOIN` keeps the entries outside: SQLite else reads every entry for each price.
 	 */
 	summary: `${ENTRIES}, f AS (SELECT e.kind, e.id, e.review ${FILTERED}),
 	p AS (
-		SELECT lp.incoming, lp.transfer, lp.unit_price * lp.quantity AS total, lp.tax, lp.tax_source,
+		SELECT lp.incoming, lp.unit_price * lp.quantity AS total, lp.tax, lp.tax_source,
 			lp.broker_fee, lp.broker_fee_source
-		FROM f JOIN ledger_prices lp ON lp.user_id = ?1
+		FROM f CROSS JOIN ledger_prices lp ON lp.user_id = ?1
 			AND lp.ref = (CASE f.kind WHEN 'market' THEN 'transaction:' ELSE 'contract:' END) || f.id
-		WHERE f.kind <> 'manual' AND (?2 IS NULL OR lp.type_id = ?2) AND lp.source_kind <> 'untracked'
+		WHERE f.kind <> 'manual' AND (?2 IS NULL OR lp.type_id = ?2) AND ${countedPrice('lp')}
 		UNION ALL
-		SELECT 1, 0, m.unit_price * m.quantity, NULL, NULL, NULL, NULL
+		SELECT 1, m.unit_price * m.quantity, NULL, NULL, NULL, NULL
 		FROM f JOIN manual_entries m ON m.user_id = ?1 AND m.entry_id = f.id
 		WHERE f.kind = 'manual'
 	)
 	SELECT
 		(SELECT COUNT(*) FROM f WHERE f.review = 1) AS review,
-		COALESCE(SUM(CASE WHEN p.incoming = 1 AND p.transfer = 0 THEN p.total END), 0) AS bought,
-		COALESCE(SUM(CASE WHEN p.incoming = 0 AND p.transfer = 0 THEN p.total END), 0) AS sold,
-		COALESCE(SUM(CASE WHEN p.transfer = 0 THEN p.broker_fee END), 0) AS broker,
-		COALESCE(SUM(CASE WHEN p.transfer = 0 THEN p.tax END), 0) AS tax,
-		COALESCE(MAX(p.transfer = 0 AND (p.tax_source = 'estimated' OR p.broker_fee_source = 'estimated')), 0)
+		COALESCE(SUM(CASE WHEN p.incoming = 1 THEN p.total END), 0) AS bought,
+		COALESCE(SUM(CASE WHEN p.incoming = 0 THEN p.total END), 0) AS sold,
+		COALESCE(SUM(p.broker_fee), 0) AS broker,
+		COALESCE(SUM(p.tax), 0) AS tax,
+		COALESCE(MAX(p.tax_source = 'estimated' OR p.broker_fee_source = 'estimated'), 0)
 			AS estimated,
 		(SELECT COALESCE(SUM(ABS(j.amount)), 0) FROM tracked_journal j
-			JOIN f ON f.kind = 'contract' AND j.context_id = f.id
 			WHERE j.user_id = ?1 AND j.context_id_type = 'contract_id' AND j.ref_type IN (${CONTRACT_FEES})
+				AND j.context_id IN (SELECT id FROM f WHERE kind = 'contract')
 				AND (SELECT MIN(lp.source_kind = 'untracked') FROM ledger_prices lp
-					WHERE lp.user_id = ?1 AND lp.ref = 'contract:' || f.id) IS NOT 1)
+					WHERE lp.user_id = ?1 AND lp.ref = 'contract:' || j.context_id) IS NOT 1)
 			AS contract_fees
 	FROM p`,
 	/** Market fees no order matched, of tracked connections; `?2` earliest date, `?3` connection. */
 	otherFees: `SELECT COALESCE(SUM(u.amount), 0) AS n FROM ledger_unallocated_fees u
 		JOIN tracked_journal j ON j.user_id = u.user_id AND j.ref_id = u.ref_id
-		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = u.user_id AND s.tracking_enabled = 1
-		WHERE u.user_id = ?1 AND (?2 IS NULL OR u.date >= ?2) AND (?3 IS NULL OR j.source_id = ?3)`,
+		WHERE u.user_id = ?1 AND ${trackedSource('j')} AND (?2 IS NULL OR u.date >= ?2) AND (?3 IS NULL OR j.source_id = ?3)`,
 	review: `${ENTRIES} SELECT COUNT(*) AS n FROM entries WHERE review = 1`,
-	/** The entries' types; one `NULL` row stands for contracts without items (any row = something tracked). */
+	/** The entries' types (any row = something tracked). */
 	types: `${ENTRIES} SELECT type_id FROM entries WHERE kind IN ('market', 'manual')
 		UNION SELECT i.type_id FROM entries e
-		LEFT JOIN tracked_contract_items i ON i.user_id = ?1 AND i.contract_id = e.id WHERE e.kind = 'contract'`,
+		JOIN tracked_contract_items i ON i.user_id = ?1 AND i.contract_id = e.id WHERE e.kind = 'contract'`,
 	sources: `SELECT source_id, kind, owner_name, wallet_names_json FROM inventory_sources
 		WHERE user_id = ?1 AND tracking_enabled = 1 ORDER BY owner_name, source_id`,
 	state: 'SELECT rebuilt_at, dirty FROM ledger_state WHERE user_id = ?1',
@@ -131,26 +122,26 @@ const SQL = {
 			pc.note AS correction_note, pc.target_ref AS correction_ref
 		FROM ledger_prices lp
 		JOIN tracked_transactions t
-			ON t.user_id = lp.user_id AND t.transaction_id = CAST(substr(lp.ref, 13) AS INTEGER)
+			ON t.user_id = lp.user_id AND t.transaction_id = ${refIdSql('lp.ref', 'transaction')}
 		LEFT JOIN price_corrections pc
 			ON pc.user_id = lp.user_id AND pc.target_kind = 'transaction' AND pc.target_ref = lp.ref
 		WHERE lp.user_id = ?1 AND lp.ref IN (SELECT 'transaction:' || value FROM json_each(?2))`,
 	/** `?2`: JSON array of contract ids. */
-	contracts: `SELECT contract_id, source_id, price, reward, title, janice_code,
-			COALESCE(date_completed, date_issued) AS at
-		FROM tracked_contracts
+	contracts: `SELECT contract_id, source_id, price, reward, title, janice_code FROM tracked_contracts
 		WHERE user_id = ?1 AND contract_id IN (SELECT value FROM json_each(?2))`,
-	contractPrices: `SELECT CAST(substr(lp.ref, 10) AS INTEGER) AS contract_id, lp.type_id, lp.incoming, lp.quantity,
-			lp.at, lp.unit_price, lp.source_kind, lp.source_text, lp.needs_review, pc.unit_price AS corrected_price,
+	contractPrices: `SELECT ${refIdSql('lp.ref', 'contract')} AS contract_id, lp.type_id, lp.incoming, lp.transfer,
+			lp.quantity, lp.at, lp.unit_price, lp.source_kind, lp.source_text, lp.needs_review, pc.unit_price AS corrected_price,
 			pc.note AS correction_note, pc.target_ref AS correction_ref
 		FROM ledger_prices lp
 		LEFT JOIN price_corrections pc ON pc.user_id = lp.user_id AND pc.target_kind = 'contract_item'
 			AND pc.target_ref = lp.ref || ':' || lp.type_id
 		WHERE lp.user_id = ?1 AND lp.ref IN (SELECT 'contract:' || value FROM json_each(?2))
 		ORDER BY lp.incoming DESC, lp.type_id`,
+	/** Every item of the transfers among the contracts `?2`: `ledger_prices` has only their tracked types. */
 	transferItems: `SELECT contract_id, type_id, SUM(quantity) AS quantity FROM tracked_contract_items
-		WHERE user_id = ?1 AND contract_id IN (SELECT value FROM json_each(?2))
-		GROUP BY contract_id, type_id ORDER BY type_id`,
+		WHERE user_id = ?1 AND contract_id IN (SELECT value FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM ledger_prices lp
+			WHERE lp.user_id = ?1 AND lp.ref = 'contract:' || value AND lp.transfer = 1))
+		GROUP BY contract_id, type_id ORDER BY contract_id, type_id`,
 	/** `?2`: JSON array of entry ids. */
 	manual: `SELECT entry_id, date, type_id, quantity, unit_price, note FROM manual_entries
 		WHERE user_id = ?1 AND entry_id IN (SELECT value FROM json_each(?2))`
@@ -172,6 +163,7 @@ interface PriceColumns {
 	source_text: string;
 	needs_review: number;
 	incoming: number;
+	transfer: number;
 	corrected_price: number | null;
 	correction_note: string | null;
 	correction_ref: string | null;
@@ -186,7 +178,6 @@ interface TradeRow extends PriceColumns {
 	tax_source: string | null;
 	broker_fee: number | null;
 	broker_fee_source: string | null;
-	transfer: number;
 }
 
 interface ContractRow {
@@ -196,7 +187,6 @@ interface ContractRow {
 	reward: number | null;
 	title: string | null;
 	janice_code: string | null;
-	at: number;
 }
 
 interface SummaryRow {
@@ -287,7 +277,7 @@ async function hydrate(
 	const tradeIds = JSON.stringify(entries.filter((e) => e.kind === 'market').map((e) => e.id));
 	const contractIds = JSON.stringify(entries.filter((e) => e.kind === 'contract').map((e) => e.id));
 	const manualIds = JSON.stringify(entries.filter((e) => e.kind === 'manual').map((e) => e.id));
-	const [[tradesRes, contractsRes, pricesRes, itemsRes, manualRes], dataset] = await Promise.all([
+	const [[tradesRes, contractsRes, pricesRes, transferRes, manualRes], dataset] = await Promise.all([
 		db.batch([
 			db.prepare(SQL.trades).bind(userId, tradeIds),
 			db.prepare(SQL.contracts).bind(userId, contractIds),
@@ -305,11 +295,10 @@ async function hydrate(
 	for (const p of pricesRes.results as unknown as (PriceColumns & { contract_id: number })[]) {
 		pricesByContract.set(p.contract_id, [...(pricesByContract.get(p.contract_id) ?? []), p]);
 	}
-	const itemsByContract = new Map<number, { type_id: number; quantity: number }[]>();
-	for (const i of itemsRes.results as { contract_id: number; type_id: number; quantity: number }[]) {
-		itemsByContract.set(i.contract_id, [...(itemsByContract.get(i.contract_id) ?? []), i]);
-	}
-
+	const moved = Map.groupBy(
+		transferRes.results as { contract_id: number; type_id: number; quantity: number }[],
+		(i) => i.contract_id
+	);
 	const trades = new Map(
 		(tradesRes.results as unknown as TradeRow[]).map((t): [number, LedgerTradeRow] => [
 			t.transaction_id,
@@ -341,10 +330,19 @@ async function hydrate(
 	);
 
 	const contracts = new Map(
-		(contractsRes.results as unknown as ContractRow[]).map((c): [number, LedgerContractRow] => {
-			const prices = pricesByContract.get(c.contract_id) ?? [];
-			const items: LedgerContractItemRow[] = prices.length
-				? prices.map((p) => ({
+		(contractsRes.results as unknown as ContractRow[]).flatMap((c): [number, LedgerContractRow][] => {
+			const prices = pricesByContract.get(c.contract_id);
+			if (!prices) return []; // rebuilt since the entries were read
+			const transfer = Boolean(prices[0].transfer);
+			const items = transfer
+				? (moved.get(c.contract_id) ?? []).map((i): LedgerContractItemRow => ({
+						...type(i.type_id),
+						quantity: i.quantity,
+						incoming: null,
+						price: null,
+						unlisted: !prices.some((p) => p.type_id === i.type_id)
+					}))
+				: prices.map((p): LedgerContractItemRow => ({
 						...type(p.type_id),
 						quantity: p.quantity,
 						incoming: Boolean(p.incoming),
@@ -358,33 +356,28 @@ async function hydrate(
 							needsReview: Boolean(p.needs_review),
 							correction: correctionOf(p)
 						}
-					}))
-				: (itemsByContract.get(c.contract_id) ?? []).map((i) => ({
-						...type(i.type_id),
-						quantity: i.quantity,
-						incoming: null,
-						price: null
 					}));
 			const hasIn = items.some((i) => i.incoming === true);
 			const hasOut = items.some((i) => i.incoming === false);
 			return [
-				c.contract_id,
-				{
-					kind: 'contract',
-					contractId: c.contract_id,
-					// Priced contracts are dated by the rebuild (as in `ENTRIES`), transfers by the contract.
-					at: prices.length ? Math.max(...prices.map((p) => p.at)) : c.at,
-					owner: ownerOf(sourceById.get(c.source_id), null),
-					direction: !prices.length ? 'transfer' : hasIn && hasOut ? 'swap' : hasIn ? 'buy' : 'sell',
-					title: c.title || null,
-					janiceCode: c.janice_code,
-					janiceOwn: isUserJanice(c.title, c.janice_code),
-					titleJanice: parseJaniceCodes(c.title).length > 0,
-					total: Math.abs((c.price ?? 0) - (c.reward ?? 0)),
-					itemCount: items.length,
-					needsReview: items.some((i) => i.price?.needsReview),
-					items
-				}
+				[
+					c.contract_id,
+					{
+						kind: 'contract',
+						contractId: c.contract_id,
+						at: Math.max(...prices.map((p) => p.at)),
+						owner: ownerOf(sourceById.get(c.source_id), null),
+						direction: transfer ? 'transfer' : hasIn && hasOut ? 'swap' : hasIn ? 'buy' : 'sell',
+						title: c.title || null,
+						janiceCode: c.janice_code,
+						janiceOwn: isUserJanice(c.title, c.janice_code),
+						titleJanice: parseJaniceCodes(c.title).length > 0,
+						total: Math.abs((c.price ?? 0) - (c.reward ?? 0)),
+						itemCount: items.length,
+						needsReview: items.some((i) => i.price?.needsReview),
+						items
+					}
+				]
 			];
 		})
 	);

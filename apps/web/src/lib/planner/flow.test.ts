@@ -13,6 +13,7 @@ const reaction = (r: Partial<PlanReaction> & Pick<PlanReaction, 'blueprintTypeId
 	({
 		totalRuns: 10,
 		slots: 1,
+		occupancy: { slots: 1, sharedSlots: 0, idleSeconds: 0, longestRuns: 10, spareRuns: 0 },
 		runsPerSlot: [10],
 		firstCycle: 1,
 		runTimeSeconds: 3600,

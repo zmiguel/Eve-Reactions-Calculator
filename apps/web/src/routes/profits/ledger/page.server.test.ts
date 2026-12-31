@@ -179,6 +179,7 @@ async function ledgerAccounts(extra: Record<string, unknown> = {}) {
 		dateCompleted: NOW - 4 * HOUR,
 		items: [[X, 10]]
 	});
+	insertTransfer(env, 'u1', 202, X, 10, NOW - 4 * HOUR);
 	insertContract(db, {
 		userId: 'u1',
 		sourceId: personal,
@@ -260,6 +261,28 @@ function insertJournal(
 			contractId,
 			contractId === null ? null : 'contract_id'
 		);
+}
+
+/** The `ledger_prices` row the rebuild writes for a transfer contract of one item type. */
+function insertTransfer(
+	env: FakeEnv,
+	userId: string,
+	contractId: number,
+	typeId: number,
+	quantity: number,
+	at: number
+) {
+	insertPrice(env.DB, {
+		userId,
+		ref: `contract:${contractId}`,
+		typeId,
+		quantity,
+		at,
+		incoming: false,
+		unitPrice: 0,
+		sourceKind: 'transfer',
+		transfer: true
+	});
 }
 
 /** A market fee no order matched (journal row `refId` of `sourceId`). */
@@ -464,7 +487,7 @@ describe('/profits/ledger load', () => {
 		});
 	});
 
-	it('describes contracts with their items, and transfers without ledger prices', async () => {
+	it('describes contracts with their items, and transfers without prices', async () => {
 		const { env, user } = await ledgerAccounts();
 		const rows = (await pageData(env, user, '?kind=contract')).rows.rows;
 		expect(rows[0]).toMatchObject({
@@ -509,7 +532,11 @@ describe('/profits/ledger load', () => {
 	it('lists a contract assigned to an own corporation and accepted by another member as a transfer', async () => {
 		const { env, user, corp } = await ledgerAccounts();
 		const own = { userId: 'u1', sourceId: corp, issuerId: alpha.characterId, assigneeId: CORP };
-		const items: [number, number][] = [[X, 5]];
+		// `ledger_prices` has only the tracked types of a transfer: the page shows every item.
+		const items: [number, number][] = [
+			[X, 5],
+			[Y, 3]
+		];
 		insertContract(env.DB, {
 			...own,
 			items,
@@ -517,10 +544,18 @@ describe('/profits/ledger load', () => {
 			acceptorId: OUTSIDER,
 			dateIssued: NOW - 6 * HOUR
 		});
-		// Not accepted yet: nobody received the items.
+		insertTransfer(env, 'u1', 204, X, 5, NOW - 6 * HOUR);
+		// Not priced by the rebuild (not accepted yet): not listed.
 		insertContract(env.DB, { ...own, items, contractId: 205, acceptorId: 0, dateIssued: NOW - 7 * HOUR });
 		const rows = (await pageData(env, user, '?kind=contract&direction=transfer')).rows.rows;
 		expect(rows.map((r) => r.kind === 'contract' && r.contractId)).toEqual([202, 204]);
+		expect(rows[1]).toMatchObject({
+			itemCount: 2,
+			items: [
+				{ typeId: X, quantity: 5, incoming: null, price: null, unlisted: false },
+				{ typeId: Y, quantity: 3, incoming: null, price: null, unlisted: true }
+			]
+		});
 	});
 
 	it.each([

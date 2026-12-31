@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
-import { getCoreDb, inventorySources, jsonInsertSql } from '@reactions/db';
+import { countedStreams, getCoreDb, inventorySources, jsonInsertSql } from '@reactions/db';
 import { trackedTypeIds } from '@reactions/engine';
 import {
 	collectWalletTransactions,
@@ -77,13 +77,7 @@ import {
 } from '../sync.ts';
 import type { Reader } from '../sync.ts';
 import { withRunTokens } from '../tokens.ts';
-import {
-	claimTrackingSource,
-	dueStreams,
-	failTrackingSync,
-	STALE_TRACKING_ERROR,
-	trackingStreamNames
-} from '../tracking.ts';
+import { claimTrackingSource, dueStreams, failTrackingSync, STALE_TRACKING_ERROR } from '../tracking.ts';
 
 export interface TrackingSyncParams {
 	sourceId: number;
@@ -116,7 +110,7 @@ export interface StreamOutcome {
 	status: 'ok' | 'denied' | 'error';
 	/** Rows fetched and stored (new or already stored). */
 	rows: number;
-	/** Rows the stream's writes inserted or changed (D1 `meta.changes`); any makes the ledger step rebuild. */
+	/** Rows the stream's writes inserted or changed (D1 `meta.changes`), for the sync's output only. */
 	changes: number;
 	/** The stream's `last_error`, null when ok. */
 	message: string | null;
@@ -416,7 +410,7 @@ export async function prepareTrackingSync(
 			return { ok: false, status: 'busy', message: `${source.runId} is still running` };
 		source = await ownedSource(env, sourceId, runId);
 	}
-	const names = trackingStreamNames(source.kind, source.walletDivisionsJson);
+	const names = countedStreams(source.kind, source.walletDivisionsJson);
 	const results = await env.DB.batch([
 		...names.map((name) =>
 			env.DB.prepare(
@@ -1156,8 +1150,8 @@ export async function lookUpTrackingFacilities(
 const LEDGER_MAX_AGE_MS = 24 * HOUR_MS;
 
 /**
- * Whether user `?1`'s ledger needs a rebuild at `?2` although no step stored a change: a change waits
- * (`dirty <> 0`), it was never rebuilt (no row, `rebuilt_at` NULL), the last rebuild is older than `?3`
+ * Whether user `?1`'s ledger needs a rebuild at `?2`: a change waits (`dirty <> 0`: every write that
+ * changed rows set it, `writeLedgerRows`), it was never rebuilt (no row, `rebuilt_at` NULL), the last rebuild is older than `?3`
  * ms, or an active/paused job ended since that rebuild (the engine's `isFinished` counts it finished
  * once `end_date <= now`).
  */
@@ -1170,14 +1164,8 @@ const LEDGER_DUE_SQL = `
 			AND j.end_date <= ?2
 	) AS due`;
 
-/** True when the ledger step rebuilds: a step stored `changes` rows, or `LEDGER_DUE_SQL` holds. */
-export async function ledgerRebuildDue(
-	env: Env,
-	userId: string,
-	changes: number,
-	now: number
-): Promise<boolean> {
-	if (changes > 0) return true;
+/** True when the ledger step rebuilds (`LEDGER_DUE_SQL`). */
+async function ledgerRebuildDue(env: Env, userId: string, now: number): Promise<boolean> {
 	const row = await env.DB.prepare(LEDGER_DUE_SQL)
 		.bind(userId, now, LEDGER_MAX_AGE_MS)
 		.first<{ due: number }>();
@@ -1185,8 +1173,7 @@ export async function ledgerRebuildDue(
 }
 
 /**
- * Step `ledger`: rebuilds the user's ledger when due (`ledgerRebuildDue`; `changes` = rows the earlier
- * steps inserted or changed; a failure marks it dirty for the cron and is logged), then ends the sync:
+ * Step `ledger`: rebuilds the user's ledger when due (`ledgerRebuildDue`; a failure marks it dirty for the cron and is logged), then ends the sync:
  * `ok` (with the reader note) unless every fetched stream failed (`error` with the first stream's
  * message), `tracking_synced_at` = now on `ok`. A sync the stale cleanup already marked as not finished
  * still records its outcome while the connection holds its run id (no newer sync claimed it).
@@ -1196,13 +1183,12 @@ export async function finishTrackingSync(
 	sourceId: number,
 	runId: string,
 	outcomes: StreamOutcome[],
-	changes: number,
 	note: string | null,
 	now: number
 ): Promise<TrackingFinished> {
 	const source = await ownedSource(env, sourceId, runId);
 	let ledger: TrackingFinished['ledger'] = 'skipped';
-	if (await ledgerRebuildDue(env, source.userId, changes, now)) {
+	if (await ledgerRebuildDue(env, source.userId, now)) {
 		try {
 			await rebuildLedger(env, source.userId, now);
 			ledger = 'rebuilt';
@@ -1258,8 +1244,6 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 		const runId = event.instanceId;
 		const env = this.env;
 		const steps = new StepTracker(env, step, runId);
-		// Rows the steps inserted or changed (step results replay, so this survives a restart).
-		let changes = 0;
 		try {
 			const prepared = await steps.do('prepare', STEP_CONFIG, () =>
 				prepareTrackingSync(env, sourceId, runId, Date.now())
@@ -1274,10 +1258,7 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 					const outcome = await steps.do(`stream-${stream}`, STEP_CONFIG, () =>
 						syncTrackingStream(env, sourceId, runId, prepared.readerId, stream, Date.now())
 					);
-					if (outcome) {
-						outcomes.push(outcome);
-						changes += outcome.changes;
-					}
+					if (outcome) outcomes.push(outcome);
 				} catch (error) {
 					// Still in the downtime after every wait: end the sync instead of waiting again per stream.
 					if (isEsiDowntime(error)) throw error;
@@ -1290,10 +1271,7 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 			}
 			if (janice) {
 				try {
-					const appraised = await steps.do('janice', STEP_CONFIG, () =>
-						fetchTrackingJanice(env, sourceId, runId, Date.now())
-					);
-					changes += appraised.fetched;
+					await steps.do('janice', STEP_CONFIG, () => fetchTrackingJanice(env, sourceId, runId, Date.now()));
 				} catch (error) {
 					console.error(`[${runId}] janice: ${errorMessage(error)}`);
 				}
@@ -1309,16 +1287,15 @@ export class TrackingSyncWorkflow extends WorkflowEntrypoint<Env, TrackingSyncPa
 				}
 			}
 			try {
-				const looked = await steps.do('facilities', STEP_CONFIG, () =>
+				await steps.do('facilities', STEP_CONFIG, () =>
 					lookUpTrackingFacilities(env, sourceId, runId, prepared.readerId, Date.now())
 				);
-				changes += looked.found + looked.failed;
 			} catch (error) {
 				if (isEsiDowntime(error)) throw error;
 				console.error(`[${runId}] facilities: ${errorMessage(error)}`);
 			}
 			return await steps.do('ledger', STEP_CONFIG, () =>
-				finishTrackingSync(env, sourceId, runId, outcomes, changes, prepared.note, Date.now())
+				finishTrackingSync(env, sourceId, runId, outcomes, prepared.note, Date.now())
 			);
 		} catch (error) {
 			// Rows stored before the sync stopped marked the ledger dirty: the cron rebuilds it.

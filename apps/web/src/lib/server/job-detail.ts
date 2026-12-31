@@ -38,9 +38,10 @@ import {
 	type ManufacturingSqlRow,
 	type RowContext
 } from './jobs.ts';
-import { isPositiveId, refId, trackedRef } from './ledger-item.ts';
+import { isPositiveId } from './ledger-item.ts';
 import { correctionRef } from './price-corrections.ts';
 import { resolveProfiles } from './profiles.ts';
+import { refId, trackedRef } from './tracked-rows.ts';
 import { getTrackingSettings } from './tracking-settings.ts';
 
 /**
@@ -140,7 +141,7 @@ export async function jobDetailPage(
 					eq(ledgerUses.userId, userId),
 					eq(ledgerUses.useKind, 'job'),
 					eq(ledgerUses.useRef, jobRef),
-					trackedRef(userId, ledgerLots.originRef)
+					sql.raw(trackedRef('ledger_lots', 'origin_ref'))
 				)
 			)
 			.orderBy(asc(ledgerLots.acquiredAt), asc(ledgerLots.lotId)),
@@ -173,7 +174,7 @@ export async function jobDetailPage(
 					eq(ledgerLots.origin, 'job'),
 					eq(ledgerLots.originRef, jobRef),
 					inArray(ledgerUses.useKind, ['job', 'sale']),
-					trackedRef(userId, ledgerUses.useRef)
+					sql.raw(trackedRef('ledger_uses', 'use_ref'))
 				)
 			)
 			.orderBy(asc(ledgerUses.useRef)),
@@ -193,11 +194,11 @@ export async function jobDetailPage(
 	// Formulas of the jobs before (made an input lot) and after (used the output).
 	const linkedIds = new Set<number>();
 	for (const l of inputRows) {
-		const maker = l.origin === 'job' ? refId(l.originRef, 'job:') : null;
+		const maker = l.origin === 'job' ? refId(l.originRef, 'job') : null;
 		if (maker !== null) linkedIds.add(maker);
 	}
 	for (const u of outputRows) {
-		const user = u.kind === 'job' ? refId(u.ref, 'job:') : null;
+		const user = u.kind === 'job' ? refId(u.ref, 'job') : null;
 		if (user !== null) linkedIds.add(user);
 	}
 	const linkedJobs = linkedIds.size
@@ -241,7 +242,7 @@ export async function jobDetailPage(
 	const inputs = new Map<number, JobInputView>();
 	const from = new Map<number, JobLink>();
 	for (const l of inputRows) {
-		const maker = l.origin === 'job' ? refId(l.originRef, 'job:') : null;
+		const maker = l.origin === 'job' ? refId(l.originRef, 'job') : null;
 		const madeBy = maker === null ? null : link(maker, l.quantity);
 		if (madeBy) {
 			const known = from.get(madeBy.jobId);
@@ -249,7 +250,7 @@ export async function jobDetailPage(
 			else from.set(madeBy.jobId, { ...madeBy });
 		}
 		const fallback =
-			(l.origin === 'market' || l.origin === 'correction') && refId(l.originRef, 'job:') === jobId;
+			(l.origin === 'market' || l.origin === 'correction') && refId(l.originRef, 'job') === jobId;
 		const ref = fallback ? correctionRef({ kind: 'job_input', jobId, typeId: l.typeId }) : null;
 		const corrected = fallback && l.origin === 'correction';
 		const lot: JobInputLot = {
@@ -284,7 +285,7 @@ export async function jobDetailPage(
 	const to = new Map<number, JobLink>();
 	for (const u of outputRows) {
 		if (u.kind === 'job') {
-			const used = refId(u.ref, 'job:');
+			const used = refId(u.ref, 'job');
 			const next = used === null ? null : link(used, u.quantity);
 			if (!next) continue;
 			const known = to.get(next.jobId);

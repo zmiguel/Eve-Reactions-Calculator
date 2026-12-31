@@ -25,8 +25,9 @@ import { loadCalc } from './context.ts';
 import { getDataset } from './data.ts';
 import { facilityPlaces, type FacilityPlace } from './facilities.ts';
 import { ledgerReviewCount } from './ledger.ts';
-import { ledgerJobName, ledgerJobSql, materialBlueprintIds } from './ledger-item.ts';
+import { ledgerJobName } from './ledger-item.ts';
 import type { SessionUser } from './session.ts';
+import { fuelBlockBlueprints, ledgerJob, reactionJob, trackedSource } from './tracked-rows.ts';
 import { getTrackingSettings } from './tracking-settings.ts';
 
 export const JOB_PERIODS: readonly JobPeriod[] = ['7', '30', '90', '365', 'all'];
@@ -39,12 +40,6 @@ export interface JobsLocals {
 	user: SessionUser;
 	settings: Settings;
 }
-
-/**
- * ESI `activity_id`s of reaction jobs. Manufacturing jobs (1) are tracked for what they use, and fuel
- * block jobs (1, a material-making blueprint) also for what they make; neither is a reaction job.
- */
-export const REACTION_ACTIVITIES = '(9, 11)';
 
 export const SQL = {
 	/**
@@ -61,7 +56,7 @@ export const SQL = {
 		FROM tracked_jobs j
 		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
 		LEFT JOIN job_results r ON r.user_id = j.user_id AND r.job_id = j.job_id
-		WHERE j.user_id = ?1 AND s.tracking_enabled = 1 AND j.activity_id IN (9, 11, ?6)
+		WHERE j.user_id = ?1 AND ${trackedSource('j')} AND (${reactionJob('j')} OR j.activity_id = ?6)
 			AND (?2 IS NULL OR CASE WHEN j.status IN ('cancelled', 'reverted')
 				THEN COALESCE(j.completed_date, j.end_date) ELSE j.end_date END >= ?2)
 			AND (?3 IS NULL OR j.blueprint_type_id = ?3)
@@ -69,8 +64,7 @@ export const SQL = {
 			AND (?5 IS NULL OR j.job_id = ?5)
 		ORDER BY j.end_date DESC, j.job_id DESC`,
 	formulas: `SELECT DISTINCT j.blueprint_type_id FROM tracked_jobs j
-		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
-		WHERE j.user_id = ?1 AND s.tracking_enabled = 1 AND j.activity_id IN ${REACTION_ACTIVITIES}`,
+		WHERE j.user_id = ?1 AND ${trackedSource('j')} AND ${reactionJob('j')}`,
 	sources: `SELECT source_id, kind, owner_name FROM inventory_sources
 		WHERE user_id = ?1 AND tracking_enabled = 1 ORDER BY owner_name, source_id`,
 	state: 'SELECT rebuilt_at, dirty FROM ledger_state WHERE user_id = ?1',
@@ -83,9 +77,8 @@ export const SQL = {
 		FROM ledger_uses u
 		JOIN ledger_lots l ON l.user_id = u.user_id AND l.lot_id = u.lot_id
 		JOIN tracked_jobs m ON m.user_id = u.user_id AND u.use_ref = 'job:' || m.job_id
-		JOIN inventory_sources s ON s.source_id = m.source_id AND s.user_id = m.user_id
 		WHERE u.user_id = ?1 AND u.use_kind = 'manufacturing' AND l.origin = 'job' AND l.origin_ref = ?2
-			AND m.activity_id = 1 AND s.tracking_enabled = 1
+			AND m.activity_id = 1 AND ${trackedSource('m')}
 		GROUP BY m.job_id, l.type_id
 		ORDER BY m.start_date, m.job_id, l.type_id`
 } as const;
@@ -566,10 +559,9 @@ export async function isTrackedJob(
 	const dataset = await getDataset(env);
 	const row = await env.DB.prepare(
 		`SELECT 1 AS found FROM tracked_jobs j
-		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
-		WHERE j.user_id = ?1 AND j.job_id = ?2 AND s.tracking_enabled = 1 AND ${ledgerJobSql('j', '?3')}`
+		WHERE j.user_id = ?1 AND j.job_id = ?2 AND ${trackedSource('j')} AND ${ledgerJob('j', '?3')}`
 	)
-		.bind(userId, jobId, materialBlueprintIds(dataset))
+		.bind(userId, jobId, fuelBlockBlueprints(dataset))
 		.first<{ found: number }>();
 	return row !== null;
 }

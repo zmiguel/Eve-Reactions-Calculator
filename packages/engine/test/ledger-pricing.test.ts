@@ -254,16 +254,23 @@ describe('priceContract direction', () => {
 			})
 		);
 		expect(c?.direction).toBe('transfer');
-		expect(c?.items).toEqual([]);
 	});
 
 	it('both sides own: a transfer with no ISK', () => {
 		const c = price(
-			contract({ issuerId: 1001, acceptorId: 1002, price: 1000, items: [item(TRITANIUM, 10, true)] })
+			contract({
+				issuerId: 1001,
+				acceptorId: 1002,
+				price: 1000,
+				items: [item(TRITANIUM, 10, true), item(TRITANIUM, 5, true)]
+			})
 		);
 		expect(c?.direction).toBe('transfer');
 		expect(c?.iskIn).toBe(0);
-		expect(c?.items).toEqual([]);
+		// One line per type, for the ledger page: no side and no price.
+		expect(c?.items).toMatchObject([
+			{ typeId: TRITANIUM, quantity: 15, unitPrice: 0, source: { kind: 'transfer', needsReview: false } }
+		]);
 		expect(c?.needsReview).toBe(false);
 	});
 
@@ -401,6 +408,15 @@ describe('priceContract splits', () => {
 });
 
 describe('priceContract with untracked items', () => {
+	it('a transfer records its tracked types only, or one item when it has none', () => {
+		const recorded = (...typeIds: number[]) =>
+			price(
+				contract({ issuerId: 1001, acceptorId: 1002, items: typeIds.map((typeId) => item(typeId, 1, true)) })
+			)?.items.map((i) => i.typeId);
+		expect(recorded(SHIP, TRITANIUM, DRONE)).toEqual([TRITANIUM]);
+		expect(recorded(SHIP, DRONE)).toEqual([SHIP]);
+	});
+
 	const pct90 = TrackingSettings.parse({ contractRule: { expectedPct: 90 } });
 
 	it('mixed: tracked lines at reference × expected %, untracked lines share the rest by reference', () => {

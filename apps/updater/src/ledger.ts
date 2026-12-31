@@ -1,4 +1,4 @@
-import { DATASET_KV_KEY } from '@reactions/db';
+import { DATASET_KV_KEY, countedDivisionSql } from '@reactions/db';
 import { runLedger, type Dataset } from '@reactions/engine';
 import { errorMessage } from './jobs.ts';
 import {
@@ -41,15 +41,14 @@ export interface LedgerRebuildSummary {
 const TRACKED_SOURCES = `source_id IN (SELECT source_id FROM inventory_sources WHERE user_id = ?1 AND tracking_enabled = 1)`;
 
 /**
- * Rows of `table` outside the corporation wallet divisions its connection counts are left out: a row
- * with a `division` is kept only when its connection's `wallet_divisions_json` is null (every division),
- * not a JSON array (unreadable counts as every division, like the sync) or lists it.
+ * Rows of wallet divisions their corporation connection does not count are left out (`countedDivisions`).
+ * Connections counting every division are listed once: D1 bills each row's own lookup as a row read.
  */
-const countedDivision = (table: string) => `(${table}.division IS NULL OR NOT EXISTS (
+const countedDivision = (table: string) => `(${table}.division IS NULL
+	OR ${table}.source_id IN (SELECT source_id FROM inventory_sources WHERE user_id = ?1 AND wallet_divisions_json IS NULL)
+	OR EXISTS (
 	SELECT 1 FROM inventory_sources s WHERE s.source_id = ${table}.source_id
-		AND CASE WHEN json_valid(s.wallet_divisions_json) THEN json_type(s.wallet_divisions_json) = 'array' ELSE 0 END
-		AND ${table}.division NOT IN (SELECT value FROM json_each(
-			CASE WHEN json_valid(s.wallet_divisions_json) THEN s.wallet_divisions_json ELSE '[]' END))))`;
+		AND ${countedDivisionSql('s', `${table}.division`)}))`;
 
 const LOAD_SQL = {
 	user: 'SELECT settings_json, tracking_json FROM users WHERE user_id = ?1',
@@ -71,8 +70,8 @@ const LOAD_SQL = {
 		FROM tracked_contracts WHERE user_id = ?1 AND ${TRACKED_SOURCES} ORDER BY contract_id`,
 	contractItems: `SELECT i.contract_id, i.record_id, i.type_id, i.quantity, i.is_included
 		FROM tracked_contract_items i
-		JOIN tracked_contracts c ON c.user_id = i.user_id AND c.contract_id = i.contract_id
-		WHERE i.user_id = ?1 AND c.${TRACKED_SOURCES} ORDER BY i.contract_id, i.record_id`,
+		WHERE i.user_id = ?1 AND i.contract_id IN (SELECT contract_id FROM tracked_contracts
+			WHERE user_id = ?1 AND ${TRACKED_SOURCES}) ORDER BY i.contract_id, i.record_id`,
 	/**
 	 * Reaction jobs and manufacturing jobs (`activity_id` 1: fuel block jobs, jobs taking reaction output
 	 * and jobs consuming other tracked materials).
@@ -313,13 +312,15 @@ export async function publishedDataset(env: Env): Promise<Dataset> {
 	return dataset;
 }
 
+/** Statement flagging the user's ledger for the next cron rebuild, to batch with the write it follows. */
+export const ledgerDirtyStatement = (env: Env, userId: string): D1PreparedStatement =>
+	env.DB.prepare(
+		`INSERT INTO ledger_state (user_id, dirty) VALUES (?1, 1) ON CONFLICT (user_id) DO UPDATE SET dirty = 1`
+	).bind(userId);
+
 /** Flags the user's ledger for the next cron rebuild (the rebuild RPC was unreachable). */
 export async function markLedgerDirty(env: Env, userId: string): Promise<void> {
-	await env.DB.prepare(
-		`INSERT INTO ledger_state (user_id, dirty) VALUES (?1, 1) ON CONFLICT (user_id) DO UPDATE SET dirty = 1`
-	)
-		.bind(userId)
-		.run();
+	await ledgerDirtyStatement(env, userId).run();
 }
 
 /**

@@ -6,25 +6,25 @@ import type {
 } from '#lib/ledger/types.js';
 import { paginate, type Paged } from '#lib/paging.js';
 import { getDataset } from './data.ts';
-import { ledgerJobName, ledgerJobSql, materialBlueprintIds } from './ledger-item.ts';
+import { ledgerJobName } from './ledger-item.ts';
 import { requestLedgerRebuild } from './ledger-rebuild.ts';
 import { saveCorrection, type CorrectionOutcome } from './price-corrections.ts';
+import { fuelBlockBlueprints, ledgerJob, refIdSql, trackedSource } from './tracked-rows.ts';
 
 /** Note of a correction made by "Use buy value": the estimate is kept as the confirmed price. */
 export const CONFIRMED_NOTE = 'Buy value at job start, confirmed';
 
 /**
  * Job inputs the rebuild had no purchase for (`ledger_lots` origin `market`, ref `job:<id>`) of the
- * user's reaction and fuel block jobs (`?1`; `?2` = `materialBlueprintIds`) on connections with Profit
+ * user's reaction and fuel block jobs (`?1`; `?2` = `fuelBlockBlueprints`) on connections with Profit
  * tracking on, with the user's saved price when the ledger was not recalculated since.
  */
-const INPUTS = `SELECT l.type_id, CAST(substr(l.origin_ref, 5) AS INTEGER) AS job_id, SUM(l.quantity) AS quantity,
+const INPUTS = `SELECT l.type_id, ${refIdSql('l.origin_ref', 'job')} AS job_id, SUM(l.quantity) AS quantity,
 		MAX(l.unit_cost) AS unit_cost, MAX(l.price_source) AS price_source, j.blueprint_type_id, j.start_date,
 		pc.unit_price AS saved_price, pc.note AS saved_note, pc.target_ref AS saved_ref
 	FROM ledger_lots l
-	JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = CAST(substr(l.origin_ref, 5) AS INTEGER)
-		AND ${ledgerJobSql('j', '?2')}
-	JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = l.user_id AND s.tracking_enabled = 1
+	JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = ${refIdSql('l.origin_ref', 'job')}
+		AND ${ledgerJob('j', '?2')} AND ${trackedSource('j')}
 	LEFT JOIN price_corrections pc ON pc.user_id = l.user_id AND pc.target_kind = 'job_input'
 		AND pc.target_ref = l.origin_ref || ':' || l.type_id
 	WHERE l.user_id = ?1 AND l.origin = 'market' AND l.origin_ref GLOB 'job:*'
@@ -34,8 +34,8 @@ const INPUTS = `SELECT l.type_id, CAST(substr(l.origin_ref, 5) AS INTEGER) AS jo
 const CONTRACTS = `SELECT c.contract_id, lp.type_id, lp.incoming, lp.quantity, lp.at, lp.unit_price, lp.source_text,
 		c.title, pc.unit_price AS saved_price, pc.note AS saved_note, pc.target_ref AS saved_ref
 	FROM ledger_prices lp
-	JOIN tracked_contracts c ON c.user_id = lp.user_id AND lp.ref = 'contract:' || c.contract_id
-	JOIN inventory_sources s ON s.source_id = c.source_id AND s.user_id = lp.user_id AND s.tracking_enabled = 1
+	JOIN tracked_contracts c ON c.user_id = lp.user_id AND c.contract_id = ${refIdSql('lp.ref', 'contract')}
+		AND ${trackedSource('c')}
 	LEFT JOIN price_corrections pc ON pc.user_id = lp.user_id AND pc.target_kind = 'contract_item'
 		AND pc.target_ref = lp.ref || ':' || lp.type_id
 	WHERE lp.user_id = ?1 AND lp.ref GLOB 'contract:*' AND lp.needs_review = 1
@@ -47,15 +47,14 @@ const MISSING = `SELECT (SELECT COUNT(*) FROM (${INPUTS}) WHERE saved_ref IS NUL
 
 /**
  * "Use buy value for all" of item `?2`: a correction equal to the estimate (note `?3`, time `?4`) for each
- * of the item's estimated inputs (`?5` = `materialBlueprintIds`); inputs the user already saved a price
+ * of the item's estimated inputs (`?5` = `fuelBlockBlueprints`); inputs the user already saved a price
  * for keep it.
  */
 const CONFIRM_ALL = `INSERT INTO price_corrections (user_id, target_kind, target_ref, unit_price, note, created_at)
 	SELECT l.user_id, 'job_input', l.origin_ref || ':' || l.type_id, MAX(l.unit_cost), ?3, ?4
 	FROM ledger_lots l
-	JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = CAST(substr(l.origin_ref, 5) AS INTEGER)
-		AND ${ledgerJobSql('j', '?5')}
-	JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = l.user_id AND s.tracking_enabled = 1
+	JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = ${refIdSql('l.origin_ref', 'job')}
+		AND ${ledgerJob('j', '?5')} AND ${trackedSource('j')}
 	WHERE l.user_id = ?1 AND l.type_id = ?2 AND l.origin = 'market' AND l.origin_ref GLOB 'job:*'
 		AND l.unit_cost > 0
 	GROUP BY l.origin_ref, l.type_id
@@ -94,9 +93,7 @@ type LoadedInput = Omit<ReconcileInputRow, 'first' | 'itemRows' | 'itemQuantity'
 /** Every job input of the user without a purchase, by item name then job start. */
 async function loadInputs(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<LoadedInput[]> {
 	const dataset = await getDataset(env);
-	const { results } = await env.DB.prepare(INPUTS)
-		.bind(userId, materialBlueprintIds(dataset))
-		.all<InputRow>();
+	const { results } = await env.DB.prepare(INPUTS).bind(userId, fuelBlockBlueprints(dataset)).all<InputRow>();
 	return results
 		.map((r): LoadedInput => {
 			const name = ledgerJobName(dataset, r.blueprint_type_id);
@@ -213,9 +210,7 @@ export async function reconcileContracts(
 /** How many prices `/profits/ledger/reconcile` still asks for: the ledger's "Missing prices (N)". */
 export async function missingPriceCount(env: Pick<Env, 'DB' | 'CACHE'>, userId: string): Promise<number> {
 	const dataset = await getDataset(env);
-	const row = await env.DB.prepare(MISSING)
-		.bind(userId, materialBlueprintIds(dataset))
-		.first<{ n: number }>();
+	const row = await env.DB.prepare(MISSING).bind(userId, fuelBlockBlueprints(dataset)).first<{ n: number }>();
 	return row?.n ?? 0;
 }
 
@@ -264,8 +259,7 @@ export async function confirmBuyValue(
 ): Promise<CorrectionOutcome> {
 	const lot = await env.DB.prepare(
 		`SELECT MAX(l.unit_cost) AS unit_cost FROM ledger_lots l
-		JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = ?2 AND ${ledgerJobSql('j', '?5')}
-		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = l.user_id AND s.tracking_enabled = 1
+		JOIN tracked_jobs j ON j.user_id = l.user_id AND j.job_id = ?2 AND ${ledgerJob('j', '?5')} AND ${trackedSource('j')}
 		WHERE l.user_id = ?1 AND l.origin = 'market' AND l.origin_ref = ?4 AND l.type_id = ?3`
 	)
 		.bind(
@@ -273,7 +267,7 @@ export async function confirmBuyValue(
 			target.jobId,
 			target.typeId,
 			`job:${target.jobId}`,
-			materialBlueprintIds(await getDataset(env))
+			fuelBlockBlueprints(await getDataset(env))
 		)
 		.first<{ unit_cost: number | null }>();
 	if (lot?.unit_cost == null) return { ok: false, status: 404, message: NOT_FOUND };
@@ -299,7 +293,7 @@ export async function confirmAllBuyValues(
 	now = Date.now()
 ): Promise<{ ok: true; count: number; rebuilt: boolean } | { ok: false; status: 404; message: string }> {
 	const result = await env.DB.prepare(CONFIRM_ALL)
-		.bind(userId, typeId, CONFIRMED_NOTE, now, materialBlueprintIds(await getDataset(env)))
+		.bind(userId, typeId, CONFIRMED_NOTE, now, fuelBlockBlueprints(await getDataset(env)))
 		.run();
 	const count = result.meta.changes ?? 0;
 	if (count === 0)

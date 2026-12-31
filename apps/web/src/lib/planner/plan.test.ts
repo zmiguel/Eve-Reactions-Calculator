@@ -6,14 +6,12 @@ import {
 	FILL_SCOPES,
 	FILL_SCOPE_IDS,
 	buildBuyItems,
-	dailyVolumes,
 	fillOptions,
 	hubDailyVolumes,
 	inputMarket,
-	inputVolumes,
 	ownRuns,
+	regionNames,
 	plannerContext,
-	productVolumes,
 	sharesSlots,
 	targetFootprint,
 	volumeTypes
@@ -21,10 +19,13 @@ import {
 
 const CRYSTALLINE_CARBONIDE = 46205;
 const TITANIUM_CARBIDE = 46204;
+const UNREFINED_TRITANIUM = 90274;
 const CARBON_POLYMERS = 16659;
 const CRYSTALLITE_ALLOY = 16655;
 
 const data = plannerData();
+const tritaniumPerRun = dataset.reactions.find((r) => r.blueprintTypeId === UNREFINED_TRITANIUM)!.product
+	.quantity;
 const input = (overrides: Partial<PlanInput> = {}): PlanInput => ({
 	ctx: plannerContext(data, 7),
 	totalSlots: 150,
@@ -54,46 +55,7 @@ describe('plannerContext', () => {
 	});
 });
 
-describe('productVolumes / dailyVolumes', () => {
-	it("takes each product's market from the region of its reactor's output hub", () => {
-		const volumes = { 10000002: { 16670: 900_000, 30306: 50 }, 10000043: { 16670: 1_234 } };
-		const forge = productVolumes(plannerData({ volumes }));
-		expect(forge[16670]).toEqual({ regionName: 'The Forge', volume: 900_000 });
-		expect(forge[16659]).toEqual({ regionName: 'The Forge', volume: null });
-		expect(dailyVolumes(forge)).toEqual({ 16670: 900_000, 30306: 50 });
-
-		const amarr = {
-			...data.profiles.composite,
-			market: { ...data.profiles.composite.market, outputHub: 'amarr' }
-		};
-		const perReactor = productVolumes(
-			plannerData({ volumes, profiles: { ...data.profiles, composite: amarr } })
-		);
-		expect(perReactor[16670]).toEqual({ regionName: 'Domain', volume: 1_234 });
-		expect(perReactor[30306]).toEqual({ regionName: 'The Forge', volume: 50 });
-		expect(dailyVolumes(perReactor)).toEqual({ 16670: 1_234, 30306: 50 });
-	});
-
-	it('leaves out products without statistics or a known output hub', () => {
-		expect(dailyVolumes(productVolumes(plannerData({ volumes: {} })))).toEqual({});
-		expect(productVolumes(plannerData({ hubs: [] }))).toEqual({});
-		const unnamed = plannerData({
-			hubs: [
-				{
-					hubId: 'jita',
-					name: 'Jita 4-4',
-					regionId: 10000002,
-					regionName: null,
-					private: false,
-					structure: false
-				}
-			]
-		});
-		expect(productVolumes(unnamed)[16670].regionName).toBe('Region 10000002');
-	});
-});
-
-describe('input volumes', () => {
+describe('hub markets', () => {
 	const structure = {
 		hubId: 'structure-1',
 		name: 'Seed Market',
@@ -117,20 +79,20 @@ describe('input volumes', () => {
 		expect(types.has(46205)).toBe(false);
 	});
 
-	it("takes each input's market from the region of the consuming reaction's input hub", () => {
+	it("gives every hub its region's volumes and name", () => {
+		const hubs = [...data.hubs, structure, { ...structure, hubId: 'unnamed', regionId: 7, regionName: null }];
 		const volumes = { 10000002: { 16640: 700 }, 10000043: { 16640: 70 } };
-		expect(inputVolumes(plannerData({ volumes }))[16640]).toEqual({ regionName: 'The Forge', volume: 700 });
-		const atStructure = plannerData({
-			volumes,
-			hubs: [...data.hubs, structure],
-			profiles: withInputHub('structure-1')
-		});
-		expect(inputVolumes(atStructure)[16640]).toEqual({ regionName: 'Domain', volume: 70 });
-		expect(inputVolumes(atStructure)[16633]).toEqual({ regionName: 'Domain', volume: null });
-		expect(hubDailyVolumes(atStructure)).toEqual({
+		expect(hubDailyVolumes({ volumes, hubs })).toEqual({
 			jita: { 16640: 700 },
 			amarr: { 16640: 70 },
-			'structure-1': { 16640: 70 }
+			'structure-1': { 16640: 70 },
+			unnamed: {}
+		});
+		expect(regionNames(hubs)).toEqual({
+			jita: 'The Forge',
+			amarr: 'Domain',
+			'structure-1': 'Domain',
+			unnamed: 'Region 7'
 		});
 	});
 
@@ -219,6 +181,13 @@ describe('targetFootprint', () => {
 		expect(
 			targetFootprint(input(), { blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, quantity: 35_280_000 })
 		).toEqual({ perLine: 3, total: 56, finalSlots: 28, unitsPerLine: 1_260_000 });
+	});
+
+	it('counts a slot once when jobs of the target take turns in it', () => {
+		// 1,100 runs of 158.976 s = jobs of 1,000 and 100 runs; both fit into one 7-day slot.
+		const target = { blueprintTypeId: UNREFINED_TRITANIUM, lines: 1, quantity: 1_100 * tritaniumPerRun };
+		expect(targetFootprint(input({ shareSlots: true }), target)).toMatchObject({ total: 1, finalSlots: 1 });
+		expect(targetFootprint(input(), target)).toMatchObject({ total: 2, finalSlots: 2 });
 	});
 
 	it('follows the build/buy choices', () => {

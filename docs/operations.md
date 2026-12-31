@@ -285,7 +285,7 @@ npx wrangler workflows instances terminate reactions-tracking-sync <instance id>
 
 ### D1 usage (rows read and written)
 
-Cloudflare includes 25 billion rows read and 50 million rows written per month across both databases, and bills more than that. Every row an `INSERT`, `UPDATE` or `DELETE` changes counts as one write, plus one per index entry. For example, a new row of a table with a primary key and one index costs 3. In November 2026, before 3.2.14, the measured usage was 81 billion reads and 157 million writes in a month. These points keep it low:
+Cloudflare includes 25 billion rows read and 50 million rows written per month across both databases, and bills more than that. Every row an `INSERT`, `UPDATE` or `DELETE` changes counts as one write, plus one per index entry. For example, a new row of a table with a primary key and one index costs 3. In November 2026, before 3.2.14, the measured usage was 81 billion reads and 157 million writes in a month. In December 2026 it was about 1.1 billion reads and 5.3 million writes in 31 days, with 70 accounts using Profit tracking. Ledger rebuilds made about 70 % of the reads of `reactions-core`. These points keep it low:
 
 - `price_snapshots` stores a (hub, type) row at the first refresh of each UTC day. Afterwards it stores one only when one of its values changed (about 6.5 % per refresh). A pair's price at a time is its latest row at or before that time, within 36 hours. The readers are:
   - `getPriceBookNear`, which looks up only the reaction's hubs and types through the primary key, about 3 rows per pair
@@ -300,6 +300,8 @@ Cloudflare includes 25 billion rows read and 50 million rows written per month a
   - The last rebuild is 24 hours old.
 - The cron's dirty-ledger rebuild skips accounts with a tracking sync running, because that sync rebuilds at its end.
 - A rebuild writes only the result rows whose values changed and deletes only rows that are gone.
+- A rebuild reads the result rows it stored before, several times each. So a transfer contract stores only its tracked item types: one account had 10,500 transfers with 120,000 item types.
+- A condition that looks up another row for each row (`EXISTS`, a join) doubles the rows read. The big queries of the rebuild use `IN (SELECT …)` lists instead, which are read once.
 - Upserts (`upsertClause`, inventory items, the SDE import, the history import, `cost_index_daily`) skip unchanged rows. Refresh times (`latest_prices.observed_at`, `cost_indices.updated_at`, `adjusted_prices.updated_at`, `market_stats.updated_at`) change only when the row changes.
 - A workflow run refreshes each character's access token once.
 

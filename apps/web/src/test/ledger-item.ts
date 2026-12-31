@@ -85,7 +85,7 @@ export const FOREIGN_JOB = 6001;
  * 4. corrected input of job 5002, 25 at 9, used by it;
  * 5. made by job 5003, 10 at 20, all left;
  * 6. from the tracking-off connection (`transaction:903`), also "used" by job 5002: left out.
- * Contract 802 is a transfer between u1's characters (no ledger price); 803 belongs to the tracking-off
+ * Contract 802 is a transfer between u1's characters; 803 belongs to the tracking-off
  * connection.
  */
 export async function ledgerItemScenario(env = fakeEnv()) {
@@ -170,6 +170,16 @@ export async function ledgerItemScenario(env = fakeEnv()) {
 		unitPrice: 13,
 		at: NOW - 9 * DAY,
 		needsReview: true
+	});
+	insertPrice(db, {
+		...price,
+		ref: 'contract:802',
+		incoming: false,
+		quantity: 5,
+		unitPrice: 0,
+		at: NOW - DAY,
+		sourceKind: 'transfer',
+		transfer: true
 	});
 	insertPrice(db, {
 		...price,

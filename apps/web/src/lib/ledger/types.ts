@@ -66,6 +66,8 @@ export interface LedgerContractItemRow extends LedgerItemType {
 	incoming: boolean | null;
 	/** Null for transfer contracts (no purchase or sale). */
 	price: LedgerPriceView | null;
+	/** A transferred item the rebuild stored no row of: its ledger page would be empty. */
+	unlisted?: boolean;
 }
 
 export interface LedgerContractRow {

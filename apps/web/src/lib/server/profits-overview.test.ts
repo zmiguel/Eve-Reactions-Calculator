@@ -2,8 +2,9 @@ import { TrackingSettings, stockUnitValue } from '@reactions/engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobFilters } from '#lib/jobs/types.js';
 import type { ProfitPeriod } from '#lib/profits/types.js';
-import { asEnv, type FakeEnv } from '../../test/fakes';
-import { NOW, defaults } from '../../test/fixtures';
+import { asEnv, fakeEnv, type FakeEnv } from '../../test/fakes';
+import { NOW, defaults, insertUser, loadSde, putKv } from '../../test/fixtures';
+import { insertSource, insertStream } from '../../test/inventory';
 import { ALPHA, FUEL, GAMMA, JOB, addFuelBlocks, addManufacturing, insertTrackedJob } from '../../test/jobs';
 import { DAY, insertLot, insertUse } from '../../test/ledger-item';
 import { insertManualEntry, insertPrice, insertTransaction } from '../../test/ledger';
@@ -201,6 +202,26 @@ describe('attention', () => {
 			{ kind: 'estimates', jobs: 1, share: 0.2 },
 			{ kind: 'streams', connections: 1 }
 		]);
+	});
+
+	it('counts a failing stream only when its connection counts it', async () => {
+		const env = fakeEnv();
+		await putKv(env, await loadSde());
+		insertUser(env.DB, { userId: 'u1' }, [{ characterId: 90000001, name: 'Alpha' }]);
+		const corp = insertSource(env.DB, {
+			userId: 'u1',
+			characterId: 90000001,
+			kind: 'corporation',
+			ownerId: 98000001,
+			trackingEnabled: true,
+			walletDivisions: [2]
+		});
+		const failing = async () =>
+			(await overview(env, '?period=7')).attention.filter((item) => item.kind === 'streams');
+		insertStream(env.DB, 'u1', corp, 'journal:1', 'error');
+		expect(await failing()).toEqual([]);
+		insertStream(env.DB, 'u1', corp, 'journal:2', 'denied');
+		expect(await failing()).toEqual([{ kind: 'streams', connections: 1 }]);
 	});
 });
 
