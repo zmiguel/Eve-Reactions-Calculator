@@ -118,6 +118,11 @@ const UNTRACKED_SOURCE: PriceSource = {
 	text: 'Not tracked: not used by any reaction or fuel block',
 	needsReview: false
 };
+const TRANSFER_SOURCE: PriceSource = {
+	kind: 'transfer',
+	text: 'Transfer between your own characters and corporations',
+	needsReview: false
+};
 const NO_REFERENCE_SOURCE: PriceSource = {
 	kind: 'review',
 	text: 'No reference price for this item: check',
@@ -259,6 +264,11 @@ export function priceContract(
 
 	const ref = `contract:${contract.contractId}`;
 	if (issuerOwn && acceptorOwn) {
+		const moved = new Map<number, number>();
+		for (const item of contract.items) moved.set(item.typeId, (moved.get(item.typeId) ?? 0) + item.quantity);
+		// The rebuild stores and re-reads every item here: corporations move thousands of other things.
+		const recorded = [...moved].filter(([typeId]) => tracked.has(typeId));
+		if (recorded.length === 0) recorded.push(...[...moved].slice(0, 1));
 		return {
 			ref,
 			contractId: contract.contractId,
@@ -266,7 +276,13 @@ export function priceContract(
 			direction: 'transfer',
 			iskIn: 0,
 			impliedPct: null,
-			items: [],
+			items: recorded.map(([typeId, quantity]) => ({
+				typeId,
+				quantity,
+				incoming: false,
+				unitPrice: 0,
+				source: TRANSFER_SOURCE
+			})),
 			needsReview: false
 		};
 	}

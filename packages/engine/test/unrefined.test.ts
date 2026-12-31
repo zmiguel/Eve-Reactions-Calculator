@@ -574,6 +574,14 @@ describe('unrefined routes in full chains', () => {
 			[D, 30 * T],
 			[F, 200 * T]
 		]);
+		// The sold byproduct has a market like any output.
+		const withVolumes = planReactions({
+			...planInput(c, { viaUnrefined: [X] }),
+			dailyVolumes: { jita: { [D]: 6 } }
+		});
+		const sold = withVolumes.outputsPerCycle.find((o) => o.typeId === D)!;
+		expect(sold).toMatchObject({ hubId: 'jita', dailyVolume: 6 });
+		expect(sold.dailyVolumeSharePct).toBeCloseTo((sold.quantity / c.settings.cycleDays / 6) * 100, 8);
 		// Cycle 1 runs only the unrefined jobs and buys all their D; cycle 2 lives on cycle 1's 150 T.
 		expect(plan.initialPurchases.find((p) => p.typeId === D)!.quantity).toBe(100 * T);
 		expect(plan.phases[0].purchases.find((p) => p.typeId === D)!.quantity).toBe(100 * T);

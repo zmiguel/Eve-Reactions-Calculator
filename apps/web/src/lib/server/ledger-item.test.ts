@@ -208,16 +208,19 @@ describe('ledgerItemTrades', () => {
 		expect(page.rows[1]).toMatchObject({ sourceKind: 'market', sourceText: 'Market trade' });
 	});
 
-	it('lists a contract without prices as a transfer only between own parties, as the ledger does', async () => {
+	it('lists contracts as the rebuild stored them: not one it wrote no rows for', async () => {
 		const { env, typeId } = await ledgerItemScenario();
 		const mine = env.DB.rows<{ source_id: number }>(
 			"SELECT source_id FROM inventory_sources WHERE user_id = 'u1' AND tracking_enabled = 1"
 		)[0].source_id;
-		const own = { userId: 'u1', sourceId: mine };
-		const items: [number, number][] = [[typeId, 1]];
-		// Neither was priced: one is still outstanding, the other came from an outsider.
-		insertContract(env.DB, { ...own, items, contractId: 804, issuerId: ALPHA.characterId, acceptorId: 0 });
-		insertContract(env.DB, { ...own, items, contractId: 805, acceptorId: ALPHA.characterId });
+		insertContract(env.DB, {
+			userId: 'u1',
+			sourceId: mine,
+			items: [[typeId, 1]],
+			contractId: 804,
+			issuerId: ALPHA.characterId,
+			acceptorId: 0
+		});
 		const refs = (await ledgerItemTrades(asEnv(env), 'u1', typeId, 1))!.rows.map((t) => t.ref);
 		expect(refs.filter((ref) => ref.startsWith('contract:'))).toEqual(['contract:802', 'contract:801']);
 	});

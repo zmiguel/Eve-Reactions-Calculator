@@ -8,7 +8,7 @@ import {
 	type PlanInput,
 	type PlanResult
 } from '../src/planner.ts';
-import { makeCtx } from './fixtures/context.ts';
+import { makeCtx, resolved } from './fixtures/context.ts';
 import { jitaPrices, priceBook } from './fixtures/dataset.ts';
 
 const input = (overrides: Partial<PlanInput> = {}): PlanInput => ({
@@ -38,6 +38,21 @@ describe('slot allocation (spreadsheet parity)', () => {
 		expect(plan.slotsUsed).toBe(4);
 		expect(reaction(plan, 46205)).toMatchObject({ totalRuns: 252, slots: 2, runsPerSlot: [126, 126] });
 		expect(reaction(plan, 46167)).toMatchObject({ totalRuns: 123, slots: 1 });
+	});
+
+	it('warns about the runs per job only when a job reaches the limit', () => {
+		const ctx = makeCtx();
+		ctx.dataset = {
+			...ctx.dataset,
+			reactions: ctx.dataset.reactions.map((r) => (r.blueprintTypeId === 46205 ? { ...r, maxRuns: 100 } : r))
+		};
+		const warnings = (runs: number) => {
+			const { product } = ctx.dataset.reactions.find((r) => r.blueprintTypeId === 46205)!;
+			const target = { blueprintTypeId: 46205, lines: 0, quantity: runs * product.quantity };
+			return planReactions(input({ ctx, targets: [target] })).warnings;
+		};
+		expect(warnings(1)).not.toContain('MAX_RUNS_PER_JOB');
+		expect(warnings(100)).toContain('MAX_RUNS_PER_JOB');
 	});
 
 	it('distributes runs evenly with the remainder on the first jobs', () => {
@@ -206,9 +221,28 @@ describe('purchases and investment', () => {
 
 	it('daily volume share', () => {
 		const plan = planReactions(
-			input({ targets: [{ blueprintTypeId: 46205, lines: 1 }], dailyVolumes: { 16670: 900_000 } })
+			input({ targets: [{ blueprintTypeId: 46205, lines: 1 }], dailyVolumes: { jita: { 16670: 900_000 } } })
 		);
+		expect(plan.outputsPerCycle[0]).toMatchObject({ hubId: 'jita', dailyVolume: 900_000 });
 		expect(plan.outputsPerCycle[0].dailyVolumeSharePct).toBeCloseTo((1_260_000 / 7 / 900_000) * 100, 8);
+	});
+
+	it("each line's market is the hub of the reaction that trades it", () => {
+		const composite = resolved({ market: { inputHub: 'amarr', outputHub: 'dodixie' } });
+		const hubs = { jita: jitaPrices, amarr: jitaPrices, dodixie: jitaPrices };
+		const ctx = makeCtx({ profiles: { composite }, inputPrices: priceBook(hubs) });
+		const dailyVolumes = { jita: { 16670: 1, 16640: 2 }, amarr: { 16640: 70_000 }, dodixie: { 16670: 5 } };
+		const plan = planReactions(input({ ctx, targets: [{ blueprintTypeId: 46205, lines: 1 }], dailyVolumes }));
+		expect(plan.outputsPerCycle[0]).toMatchObject({ typeId: 16670, hubId: 'dodixie', dailyVolume: 5 });
+		const cobalt = plan.purchasesPerCycle.find((p) => p.typeId === 16640)!;
+		expect(cobalt).toMatchObject({ hubId: 'amarr', dailyVolume: 70_000 });
+		expect(cobalt.dailyVolumeSharePct).toBeCloseTo((cobalt.quantity / 7 / 70_000) * 100, 8);
+		// No statistics for the others.
+		expect(plan.purchasesPerCycle.find((p) => p.typeId !== 16640)).toMatchObject({
+			hubId: 'amarr',
+			dailyVolume: null,
+			dailyVolumeSharePct: null
+		});
 	});
 });
 
@@ -579,8 +613,9 @@ describe('quantity targets', () => {
 });
 
 describe('suggestFillPlan options', () => {
-	const products = (volume: number) =>
-		Object.fromEntries(makeCtx().dataset.reactions.map((r) => [r.product.typeId, volume]));
+	const products = (volume: number) => ({
+		jita: Object.fromEntries(makeCtx().dataset.reactions.map((r) => [r.product.typeId, volume]))
+	});
 
 	it('without options behaves as before (best full chain repeated while it fits)', () => {
 		const base = input({ totalSlots: 150 });
@@ -744,7 +779,7 @@ describe('auto-fill top-ups', () => {
 
 	it('keeps the volume cap', () => {
 		// 1,000,000 a cycle = 142,857 a day = 9.5 % of 1.5 M; topped up to 1,260,000: 12 %.
-		const base = full({ dailyVolumes: { 16670: 1_500_000 } });
+		const base = full({ dailyVolumes: { jita: { 16670: 1_500_000 } } });
 		expect(autoOf(suggestFillPlan(base).targets, 46205)).toBeDefined();
 		expect(autoOf(suggestFillPlan(base, { maxVolumeSharePct: 10 }).targets, 46205)).toBeUndefined();
 	});

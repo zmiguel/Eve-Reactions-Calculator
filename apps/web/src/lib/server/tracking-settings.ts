@@ -45,6 +45,7 @@ import { getAccessibleHubs } from './hubs.ts';
 import { ledgerReviewCount } from './ledger.ts';
 import { resolveProfiles } from './profiles.ts';
 import { parseStoredSettings } from './settings.ts';
+import { reactionJob, trackedSource } from './tracked-rows.ts';
 
 export type FacilitySettings = TrackingSettings['facilities'][string];
 
@@ -181,9 +182,8 @@ export async function listFacilities(
 			`SELECT j.facility_id, j.activity_id, j.blueprint_type_id, j.product_type_id, COUNT(*) AS jobs,
 				b.product_type_id AS consumer_product_type_id, b.product_filters_json
 			FROM tracked_jobs j
-			JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
 			LEFT JOIN manufacturing_blueprints b ON j.activity_id = 1 AND b.blueprint_type_id = j.blueprint_type_id
-			WHERE j.user_id = ?1 AND s.tracking_enabled = 1 AND j.activity_id IN (1, 9, 11)
+			WHERE j.user_id = ?1 AND ${trackedSource('j')} AND (${reactionJob('j')} OR j.activity_id = 1)
 			GROUP BY j.facility_id, j.activity_id, j.blueprint_type_id, j.product_type_id`
 		)
 			.bind(userId)

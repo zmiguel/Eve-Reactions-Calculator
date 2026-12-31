@@ -628,7 +628,7 @@ export function planFromStock(input: StockPlanInput): StockPlan {
 				});
 				const detail = runsPerCycleDetail(c.reaction, c.profile, settings.cycleDays, constants);
 				if (!detail.fits) warnings.add('CYCLE_SHORTER_THAN_RUN');
-				if (detail.capped) warnings.add('MAX_RUNS_PER_JOB');
+				if (detail.capped && runs >= detail.runs) warnings.add('MAX_RUNS_PER_JOB');
 				if (c.profile.costIndexMissing) warnings.add('COST_INDEX_MISSING');
 				if (c.profile.reactionsSkill < c.reaction.requiredSkillLevel) warnings.add('SKILL_TOO_LOW');
 				if (estimate.missing.length > 0) warnings.add('MISSING_ADJUSTED_PRICE');

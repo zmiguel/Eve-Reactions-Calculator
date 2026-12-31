@@ -1,10 +1,11 @@
-import { planReactions, type PlanInput } from '@reactions/engine';
+import { planReactions, type PlanInput, type PlanResult } from '@reactions/engine';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { makeCtx } from '../../../../../../packages/engine/test/fixtures/context';
 import { jitaPrices, priceBook } from '../../../../../../packages/engine/test/fixtures/dataset';
 import { formatIsk, formatIskFull } from '#lib/format.js';
 import { ownRuns } from '#lib/planner/plan.js';
+import type { PlanView } from '#lib/planner/planSession.svelte.js';
 import PlannerResults from './PlannerResults.svelte';
 
 const CRYSTALLINE_CARBONIDE = 46205;
@@ -32,10 +33,28 @@ function plan(overrides: Partial<PlanInput> = {}) {
 	return planReactions(input(overrides));
 }
 
-function setup(overrides: Partial<PlanInput> = {}, extra: Record<string, unknown> = {}) {
-	const p = plan(overrides);
+/** What the page shows for `p`, as `PlanSession` gives it. */
+const viewOf = (p: PlanResult, extra: Partial<PlanView> = {}): PlanView => ({
+	plan: p,
+	shoppingPlan: p,
+	ownRuns: null,
+	hasStock: false,
+	useStock: true,
+	totalSlots: 150,
+	cycleDays: 7,
+	dataset,
+	formulaNames,
+	missing: [],
+	profileWarnings: [],
+	regions: { jita: 'The Forge', local: 'The Forge' },
+	inputMarket: null,
+	fuelTypeIds: new Set(),
+	...extra
+});
+
+function setup(overrides: Partial<PlanInput> = {}, extra: Partial<PlanView> = {}) {
 	return render(PlannerResults, {
-		props: { plan: p, dataset, totalSlots: overrides.totalSlots ?? 150, cycleDays: 7, formulaNames, ...extra }
+		props: { view: viewOf(plan(overrides), { totalSlots: overrides.totalSlots ?? 150, ...extra }) }
 	});
 }
 
@@ -109,8 +128,7 @@ describe('PlannerResults', () => {
 
 	it("shows sold per day, the region's daily volume and the share, flagging shares above 20 %", () => {
 		// 2 lines × 126 runs × 10,000 units = 2,520,000 per cycle ÷ 7 days = 360,000 per day.
-		const volumes = { 16670: { regionName: 'The Forge', volume: 1_000_000 } };
-		const high = setup({ dailyVolumes: { 16670: 1_000_000 } }, { volumes });
+		const high = setup({ dailyVolumes: { jita: { 16670: 1_000_000 } } });
 		const cell = (field: string) =>
 			text(high.container.querySelector(`[data-output="16670"] [data-field="${field}"]`));
 		expect(
@@ -131,19 +149,24 @@ describe('PlannerResults', () => {
 		);
 		high.unmount();
 
-		const low = setup({ dailyVolumes: { 16670: 9_000_000 } });
+		const low = setup({ dailyVolumes: { jita: { 16670: 9_000_000 } } });
 		const lowShare = low.container.querySelector('[data-output="16670"] [data-field="volumeShare"]')!;
 		expect(text(lowShare)).toBe('4.0%');
 		expect(lowShare.className).not.toContain('text-loss');
-		expect(text(cellOf(low.container, 'regionVolume'))).toBe('n/a');
 		expect(warnings(low.container)).toEqual([]);
+		low.unmount();
+
+		expect(text(cellOf(setup().container, 'regionVolume'))).toBe('n/a The Forge');
 	});
 
 	it('divides by the locally edited cycle length', () => {
 		// 3.5-day cycle: 63 runs per line → 2 × 63 × 10,000 = 1,260,000 per cycle = 360,000 per day.
-		const p = plan({ ctx: makeCtx({ settings: { cycleDays: 3.5 } }), dailyVolumes: { 16670: 3_600_000 } });
+		const p = plan({
+			ctx: makeCtx({ settings: { cycleDays: 3.5 } }),
+			dailyVolumes: { jita: { 16670: 3_600_000 } }
+		});
 		const { container } = render(PlannerResults, {
-			props: { plan: p, dataset, totalSlots: 150, cycleDays: 3.5, formulaNames }
+			props: { view: viewOf(p, { cycleDays: 3.5 }) }
 		});
 		const cell = (field: string) =>
 			text(container.querySelector(`[data-output="16670"] [data-field="${field}"]`));
@@ -179,16 +202,14 @@ describe('PlannerResults', () => {
 		it("shows the product's total and auto-fill's part of it", () => {
 			const { container } = render(PlannerResults, {
 				props: {
-					plan: plan({
-						targets: [
-							{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 2 },
-							{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, auto: true }
-						]
-					}),
-					dataset,
-					totalSlots: 150,
-					cycleDays: 7,
-					formulaNames
+					view: viewOf(
+						plan({
+							targets: [
+								{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 2 },
+								{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, auto: true }
+							]
+						})
+					)
 				}
 			});
 			// 3 lines × 126 runs × 10,000 = 3,780,000 made in total; auto-fill's line is 1,260,000 of it.
@@ -200,13 +221,11 @@ describe('PlannerResults', () => {
 		it('lists a product only auto-fill makes as an output, and has no such column without auto-fill', () => {
 			const { container, unmount } = render(PlannerResults, {
 				props: {
-					plan: plan({
-						targets: [{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, quantity: 12_300, auto: true }]
-					}),
-					dataset,
-					totalSlots: 150,
-					cycleDays: 7,
-					formulaNames
+					view: viewOf(
+						plan({
+							targets: [{ blueprintTypeId: CRYSTALLINE_CARBONIDE, lines: 1, quantity: 12_300, auto: true }]
+						})
+					)
 				}
 			});
 			// 12,300 ÷ 10,000 per run → 2 runs: 20,000 made, all of it auto-fill's; nothing "asked".
@@ -229,9 +248,8 @@ describe('PlannerResults', () => {
 			outputPrices: priceBook()
 		});
 		const { container } = setup(
-			{ ctx, inputDailyVolumes: { local: { 16640: 5_000 } } },
+			{ ctx, dailyVolumes: { local: { 16640: 5_000 } } },
 			{
-				purchaseVolumes: { 16640: { regionName: 'The Forge', volume: 5_000 } },
 				inputMarket: { name: 'Seed Market', fallbackName: 'Jita 4-4', structure: true }
 			}
 		);
@@ -405,7 +423,7 @@ describe('PlannerResults', () => {
 			}
 		};
 		const { container } = render(PlannerResults, {
-			props: { plan: withRoutes, dataset, totalSlots: 150, cycleDays: 7, formulaNames }
+			props: { view: viewOf(withRoutes) }
 		});
 		const route = container.querySelector(
 			`[data-unrefined-routes] [data-unrefined-route="${alloy.blueprintTypeId}"]`
@@ -438,11 +456,7 @@ describe('PlannerResults', () => {
 		const toggles: boolean[] = [];
 		const { container, rerender } = render(PlannerResults, {
 			props: {
-				plan: p,
-				dataset,
-				totalSlots: 150,
-				cycleDays: 7,
-				formulaNames,
+				view: viewOf(p),
 				oncycles: (n: number) => cycles.push(n),
 				onusestock: (on: boolean) => toggles.push(on)
 			}
@@ -468,7 +482,7 @@ describe('PlannerResults', () => {
 
 		// One cycle of the plan without stock, with the toggle.
 		const one = plan({ horizonCycles: 1 });
-		await rerender({ shoppingPlan: one, hasStock: true, useStock: false });
+		await rerender({ view: viewOf(p, { shoppingPlan: one, hasStock: true, useStock: false }) });
 		expect(text(section.querySelector('h3'))).toBe('Shopping list for 1 cycle');
 		expect(text(section.querySelector('[data-shopping-note]'))).toBe('Covers build-up cycle 1.');
 		const toggle = screen.getByRole('checkbox', { name: 'Subtract my stock' }) as HTMLInputElement;
@@ -489,7 +503,7 @@ describe('PlannerResults', () => {
 			]
 		};
 		const { container } = render(PlannerResults, {
-			props: { plan: withUnused, dataset, totalSlots: 150, cycleDays: 7, formulaNames }
+			props: { view: viewOf(withUnused) }
 		});
 		const section = container.querySelector('[data-unused-stock]')!;
 		expect(text(section.querySelector('h3'))).toBe('Stock not used');

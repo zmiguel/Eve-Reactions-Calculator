@@ -1,3 +1,4 @@
+import { countedStreams } from '@reactions/db';
 import { ERROR_INTERNAL } from '@reactions/eve';
 import { TRACKING_RUN_STALE_MINUTES } from './config.ts';
 import { esiActiveCutoff } from './esi-downtime.ts';
@@ -9,37 +10,6 @@ import type { TrackingSyncParams } from './workflows/tracking-sync.ts';
 export const STALE_TRACKING_ERROR = 'sync did not finish';
 /** `tracking_last_error` of a claimed sync whose workflow instance id was already used. */
 export const TRACKING_ALREADY_RAN = 'This sync had already run. The next sync tries again.';
-
-/** Every wallet division of a corporation. */
-const ALL_DIVISIONS = [1, 2, 3, 4, 5, 6, 7];
-
-/**
- * The corporation wallet divisions a connection counts: `wallet_divisions_json` (`[1,3]`), null or
- * unreadable = every division.
- */
-export function walletDivisions(json: string | null): number[] {
-	if (json === null) return ALL_DIVISIONS;
-	try {
-		const parsed: unknown = JSON.parse(json);
-		if (!Array.isArray(parsed)) return ALL_DIVISIONS;
-		return ALL_DIVISIONS.filter((d) => parsed.includes(d));
-	} catch {
-		return ALL_DIVISIONS;
-	}
-}
-
-/**
- * Stream names of a connection: personal `jobs`, `transactions`, `journal`, `orders`, `contracts`;
- * corporation `jobs`, `orders`, `contracts` plus `transactions:<n>` and `journal:<n>` per counted wallet
- * division n. Not listed: `blueprints`, read only while manufacturing jobs wait for their blueprint's
- * ME (`prepareTrackingSync`); it never makes a connection due on its own.
- */
-export function trackingStreamNames(kind: string, walletDivisionsJson: string | null): string[] {
-	if (kind !== 'corporation') return ['jobs', 'transactions', 'journal', 'orders', 'contracts'];
-	const names = ['jobs', 'orders', 'contracts'];
-	for (const n of walletDivisions(walletDivisionsJson)) names.push(`transactions:${n}`, `journal:${n}`);
-	return names;
-}
 
 /** A stored stream's freshness (`tracking_streams` columns). */
 interface StreamExpiry {
@@ -140,7 +110,7 @@ export async function claimTrackingSource(
 	if (!row || !row.tracking_enabled) return 'missing';
 	if (row.tracking_status === 'running') return 'busy';
 	if (respectExpiry) {
-		const names = trackingStreamNames(row.kind, row.wallet_divisions_json);
+		const names = countedStreams(row.kind, row.wallet_divisions_json);
 		const { notBefore } = dueStreams(names, streams!.results as StreamExpiry[], now);
 		if (notBefore !== null) return { notBefore };
 	}

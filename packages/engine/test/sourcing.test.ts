@@ -227,7 +227,7 @@ describe('planner', () => {
 	});
 
 	it('purchase volume share against the input hub region (market purchases only)', () => {
-		const volumes = { inputDailyVolumes: { local: { 4312: 870 } } };
+		const volumes = { dailyVolumes: { local: { 4312: 870 } } };
 		const share = plan(ctxWith(), volumes).purchasesPerCycle.find((i) => i.typeId === 4312)!;
 		// 1,218 per 7-day cycle = 174 per day = 20 % of 870.
 		expect(share.dailyVolumeSharePct).toBeCloseTo(20, 10);
@@ -235,7 +235,10 @@ describe('planner', () => {
 			plan(ctxWith(), volumes).purchasesPerCycle.find((i) => i.typeId === 16638)!.dailyVolumeSharePct
 		).toBeNull();
 		const contract = plan(ctxWith({ inputMethod: 'contract' }), volumes);
-		expect(contract.purchasesPerCycle.find((i) => i.typeId === 4312)!.dailyVolumeSharePct).toBeNull();
+		expect(contract.purchasesPerCycle.find((i) => i.typeId === 4312)).toMatchObject({
+			hubId: null,
+			dailyVolumeSharePct: null
+		});
 		expect(contract.warnings).not.toContain('INPUT_VOLUME_SHORT');
 	});
 

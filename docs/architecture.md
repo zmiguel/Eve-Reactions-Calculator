@@ -193,7 +193,7 @@ Each step runs in isolation and logs one line `[scheduled] <step>: <outcome>`. J
 8. `tracking` (`apps/updater/src/cron/tracking.ts`): on every tick, the step marks tracking syncs `running` for more than 15 minutes (`TRACKING_RUN_STALE_MINUTES`) as `error` ("sync did not finish").
    - Then it starts up to 100 syncs (`TRACKING_SYNCS_PER_TICK`), least recently attempted first. They are `reactions-tracking-sync` instances `tracking-<sourceId>-<ms>`.
    - It picks connections with tracking on that are not `running` or `denied`, whose account was seen in the last 30 days (`PRIVATE_HUB_ACTIVE_DAYS`) and that were last attempted at least 60 minutes ago (`TRACKING_MIN_INTERVAL_MINUTES`). The connection must also have a counted stream whose `expires_at` is empty or past, or no stream yet.
-   - Counted streams are the personal ones. For a corporation they are `jobs`, `orders`, `contracts` and the `transactions:<n>`/`journal:<n>` of its counted wallet divisions. `blueprints`, `divisions` and `affiliations` never make a connection due.
+   - Counted streams (`countedStreams` in `packages/db/src/tracking-streams.ts`, which also has the rule as SQL and the rule for wallet divisions; both apps use it) are the personal ones. For a corporation they are `jobs`, `orders`, `contracts` and the `transactions:<n>`/`journal:<n>` of its counted wallet divisions. `blueprints`, `divisions` and `affiliations` never make a connection due.
    - Then it rebuilds up to 10 dirty ledgers (`TRACKING_LEDGERS_PER_TICK`).
    - A tick that found due connections or rebuilt ledgers records one `job_runs` row (kind `tracking`, counts `started`, `skipped`, `busy`, `ledgersRebuilt`, `ledgersFailed`). The row is `partial` when a rebuild failed. The syncs themselves are not job runs. Their outcome is stored on the connection and its streams.
 
@@ -355,7 +355,7 @@ This workflow (`apps/updater/src/workflows/tracking-sync.ts`) reads one profit t
   - `busy`: a sync is running.
   - `missing`: no such connection exists, or tracking is off.
   - `{ notBefore }`: every stream is still fresh. The value is the earliest stream `expires_at`. Only the RPC and the cron get this answer. The updater must not ask ESI before its `Expires`.
-- Streams (`trackingStreamNames`): each stream has a `tracking_streams` row (status, cursor, `expires_at`, `last_synced_at`, `last_error`).
+- Streams (`countedStreams`): each stream has a `tracking_streams` row (status, cursor, `expires_at`, `last_synced_at`, `last_error`).
   - A personal connection has `jobs`, `transactions`, `journal`, `orders` and `contracts`.
   - A corporation has `jobs`, `orders` and `contracts`, plus `transactions:<n>` and `journal:<n>` for each counted wallet division n (`wallet_divisions_json`, null means all seven).
   - The `blueprints` stream is not among them. Its row exists only after a sync has read it once. It is due only with `jobs` or while a manufacturing job waits for its blueprint's ME. It never makes a connection due for the cron or the claim on its own.
@@ -401,7 +401,7 @@ The RPC `triggerTrackingSync(sourceId)` answers `{ instanceId }`, `{ busy: true 
 
 ### Ledger rebuild
 
-`rebuildLedger(env, userId, now)` (`apps/updater/src/ledger.ts`, row mapping in `ledger-rows.ts`) rebuilds one account's ledger from scratch. The same input always gives the same result. It runs for dirty ledgers in cron step 8, through RPC `rebuildLedger(userId)` after a correction or a settings change, and at the end of a tracking sync when a rebuild is due. A rebuild is due when the sync stored changes, the ledger is dirty or was never rebuilt, the last rebuild is 24 hours old, or an active or paused job ended since then. The web's `requestLedgerRebuild` marks the ledger dirty before calling the RPC, so the cron rebuilds the ledger after a failed or lost call. A failure answers `{ error: 'unavailable' }`.
+`rebuildLedger(env, userId, now)` (`apps/updater/src/ledger.ts`, row mapping in `ledger-rows.ts`) rebuilds one account's ledger from scratch. The same input always gives the same result. It runs for dirty ledgers in cron step 8, through RPC `rebuildLedger(userId)` after a correction or a settings change, and at the end of a tracking sync when a rebuild is due. A rebuild is due when the ledger is dirty (every write of a sync that changed rows marks it in the same batch) or was never rebuilt, the last rebuild is 24 hours old, or an active or paused job ended since then. The web's `requestLedgerRebuild` marks the ledger dirty before calling the RPC, so the cron rebuilds the ledger after a failed or lost call. A failure answers `{ error: 'unavailable' }`.
 
 - Inputs: all are scoped to the user.
   - The raw `tracked_*` rows of connections with Profit tracking on.
@@ -440,7 +440,7 @@ The RPC `triggerTrackingSync(sourceId)` answers `{ instanceId }`, `{ busy: true 
   - Fee rows that no matched order uses go to `ledger_unallocated_fees` (the Ledger's "Other market fees"). The exception is a row where every order of that wallet issued within 1 s of it is of an untracked type. That is a fee of something the ledger does not track, and it counts nowhere.
   - Example of a source text: "Market sale on <time>: broker fee from the order, sales tax from the journal".
 - Contracts: engine `priceContract`, from the user's side.
-  - When both sides are own parties, the contract is a transfer.
+  - When both sides are own parties, the contract is a transfer. It gets one `ledger_prices` row per tracked item type (or a single row when it moved none) with `transfer` 1, source kind `transfer` and no price. The ledger page reads the other items from `tracked_contract_items`, for the entries it shows: corporations transfer thousands of things no reaction uses, and every row stored here is read again at each rebuild. It makes no lot or sale. A transfer without items gets no row, so the ledger does not list it.
   - ISK in is price − reward when an own party issued it (also as `for_corporation` of an own corporation), and the negative of that when an own party accepted it.
   - Items in only is a purchase. Items out only is a sale. With both, the engine values tracked items at reference prices and marks them for review ("Items went both ways: valued at <label>, check"). It values untracked items at reference prices without review.
   - The engine splits the total over the items (`allocateTotal`, whole cents summing to the total) by the first rule that applies:
@@ -474,6 +474,7 @@ The RPC `triggerTrackingSync(sourceId)` answers `{ instanceId }`, `{ busy: true 
   - The rebuild's load batch turns 1 into 2, and its final upsert clears only 2. A change marked while a rebuild runs therefore stays 1.
   - `rebuildDirtyLedgers` (cron step 8) rebuilds up to 10 per tick with `dirty <> 0`. Waiting changes (1) come before rebuilds that did not finish (2), so a ledger whose rebuild keeps failing never delays the others. Within each group, ledgers never rebuilt come first, then the least recently rebuilt. It skips accounts with a running tracking sync, because that sync rebuilds the ledger at its end.
   - The cron logs a failure, and the ledger stays dirty.
+- Which rows count on the web (`apps/web/src/lib/server/tracked-rows.ts`): results stay until the next rebuild, so every query on them applies the conditions of this module. They cover tracking switched on (`trackedSource`, `trackedRef`), prices that count (`countedPrice`: no transfer, no untracked item) and the job kinds (`reactionJob`, `fuelBlockJob`, `ledgerJob`, `fuelBlockLot`).
 
 ## Settings model
 
@@ -625,6 +626,9 @@ A settings profile that names a hub the visitor cannot access falls back to Jita
 - Listing (`listing.ts`): the listing pages, the home boards and the API use `listReactions` and `rankRows`. `listReactions(ctx, filter, allocation, { unrefined })` computes the Using unrefined variant unless `unrefined: false`. The home boards pass `unrefinedInChains === 'best'`, because they show no such tab and rank with it only when the setting is on. This halves their composite work for default visitors.
 - Planner (`planner.ts`): `planReactions` turns slot targets (lines or quantities per cycle) into reactions to run, shopping lists, initial investment and phases. `suggestFillPlan` fills free slots with the best candidates, optionally capped by a share of daily volume.
   - Each `PlanReaction` has `product` and `materials`. `materials` is one cycle's consumption per material. Its `producer` is the plan reaction building the material, or null when the plan buys it.
+  - `slots` counts its jobs. `occupancy` says what they take up: the slots they run in, how many of those other reactions share, the idle time and the runs that still fit.
+  - Each line of `purchasesPerCycle` and `outputsPerCycle` names its market: `hubId`, that region's `dailyVolume` and the line's share of it. `PlanInput.dailyVolumes` has the volumes by hub id.
+  - On the page, `PlanSession` (`apps/web/src/lib/planner/planSession.svelte.ts`) holds the rules of a saved plan: what its absent fields mean, which stock it uses, the plans computed from it and auto-fill. `Planner.svelte` has the form, sharing and saving.
   - The planner's material flow draws these per steady cycle (`layoutPlanFlow` in `apps/web/src/lib/planner/flow.ts`, the shared `layoutFlow` and `FlowDiagram.svelte`). It shows bought materials first, then reactions by depth, and targets last.
   - A back edge goes from each unrefined job to the bought material its byproduct replaces next cycle (`reprocess.byproducts[].used`). The back edges are in a lane below the diagram. Material boxes show bought and reused amounts.
 - Start-up (planner and optimal slots): the planner itemises every one-time cycle until the first steady one (`PlanPhase` `{ cycle, label: 'step_0' | 'build_up' | 'steady', blueprintTypeIds, slots, purchases, jobCost }`). The phases' purchases add up to `initialPurchases`.

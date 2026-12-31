@@ -711,6 +711,14 @@ Until this release the updater did not store manufacturing jobs of blueprints th
 5. After that resync, mark every ledger for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick. Then check that `SELECT COUNT(*) FROM ledger_uses WHERE use_kind = 'consumed'` is above 0 when users built ships, modules or ammunition from tracked materials.
 6. Build and deploy the web preview. Check the item page of a mineral or moon material a manufacturing job used. The batch shows "Used in manufacturing: <product>" without a value, and fewer remaining units. The Overview and Jobs figures are as before. Then deploy the web production.
 
+### 3.3.2 (transfer contracts in the ledger) release order
+
+The rebuild now stores the contracts between a user's own characters and corporations, and the ledger pages list only what it stored.
+
+1. Deploy the updater.
+2. Mark every ledger for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick. Wait until `SELECT COUNT(*) FROM ledger_state WHERE dirty <> 0` is near 0.
+3. Build and deploy the web preview, then the web production. With the web deployed first, a ledger does not list its transfer contracts until its rebuild.
+
 ### Rotating secrets
 
 | Secret                                                  | How                                                                                                                                                                                                                                                                                                                  | Effect                                                                                                                                      |

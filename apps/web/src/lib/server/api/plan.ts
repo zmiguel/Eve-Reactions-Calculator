@@ -1,6 +1,6 @@
 import { runsPerCycleDetail, type CalcContext, type PlanInput, type PlanTarget } from '@reactions/engine';
 import type { z } from 'zod';
-import { dailyVolumes, hubDailyVolumes, productVolumes, volumeTypes } from '#lib/planner/plan.js';
+import { hubDailyVolumes, volumeTypes } from '#lib/planner/plan.js';
 import type { HubInfo } from '../hubs.ts';
 import { getRegionVolumes } from '../planner.ts';
 import { ApiError, invalidParam } from './http.ts';
@@ -42,8 +42,7 @@ export function resolveTargets(ctx: CalcContext, targets: Body['targets']): Plan
 
 /**
  * Planner input of a `POST /plan` body: `dailyVolumes` are the 30-day average daily volumes from
- * `market_stats` in the region of each product's output hub and `inputDailyVolumes` those of each input
- * hub's region (as on `/planner`).
+ * `market_stats` in each hub's region (as on `/planner`), read for the regions the profiles trade in.
  */
 export async function buildPlanInput(
 	env: Pick<Env, 'DB'>,
@@ -57,7 +56,6 @@ export async function buildPlanInput(
 		[p.market.outputHub, p.market.inputHub].flatMap((hubId) => regionOf.get(hubId) ?? [])
 	);
 	const volumes = await getRegionVolumes(env, regionIds, volumeTypes(ctx.dataset));
-	const regionHubs = hubs.map((h) => ({ hubId: h.hubId, regionId: h.regionId, regionName: null }));
 	return {
 		ctx,
 		totalSlots: body.totalSlots,
@@ -65,10 +63,7 @@ export async function buildPlanInput(
 		buyInsteadOfBuild: body.buyInsteadOfBuild,
 		stock: body.stock,
 		ownedFormulas: body.ownedFormulas,
-		dailyVolumes: dailyVolumes(
-			productVolumes({ dataset: ctx.dataset, profiles: ctx.profiles, volumes, hubs: regionHubs })
-		),
-		inputDailyVolumes: hubDailyVolumes({ volumes, hubs: regionHubs }),
+		dailyVolumes: hubDailyVolumes({ volumes, hubs }),
 		shareSlots: body.shareSlots
 	};
 }

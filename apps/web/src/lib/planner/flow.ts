@@ -33,8 +33,7 @@ export function layoutPlanFlow(
 			quantity: r.product.quantity,
 			reused: null,
 			runs: r.totalRuns,
-			// Jobs of its own that take turns in a slot count once, as in "Reactions to run".
-			slots: r.jobSlots ? new Set(r.jobSlots).size : r.slots,
+			slots: r.occupancy.slots,
 			reprocessedInto: r.reprocess ? r.reprocess.replaces.map((x) => x.name).join(', ') : null,
 			unpriced: false,
 			column: plan.maxDepth - r.depth + 1

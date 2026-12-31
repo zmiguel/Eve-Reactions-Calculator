@@ -55,7 +55,7 @@ describe('resolveTargets', () => {
 });
 
 describe('buildPlanInput', () => {
-	it('takes daily volumes from market_stats of each product output hub region', async () => {
+	it("takes daily volumes from market_stats of each hub's region", async () => {
 		clearDataMemo();
 		const env = fakeEnv();
 		insertSystems(env.DB);
@@ -65,8 +65,8 @@ describe('buildPlanInput', () => {
 			VALUES (?, ?, ?, 1, 1, '2026-10-05', ?)`
 		);
 		insert.run(10000002, 16670, 1234, NOW);
-		insert.run(10000043, 16671, 99, NOW); // Amarr's region: not an output hub
-		insert.run(10000002, 34, 5, NOW); // not a reaction product
+		insert.run(10000043, 16671, 99, NOW); // Amarr's region
+		insert.run(10000002, 34, 5, NOW); // a reaction input
 		const settings = defaults();
 		const hubs = await publicHubs(asEnv(env));
 		const { ctx } = (await loadCalc(asEnv(env), { settings, user: null }))!;
@@ -81,8 +81,9 @@ describe('buildPlanInput', () => {
 			targets: [{ blueprintTypeId: 46205, lines: 1 }],
 			buyInsteadOfBuild: [],
 			stock: { 34: 10 },
-			ownedFormulas: {},
-			dailyVolumes: { 16670: 1234 }
+			ownedFormulas: {}
 		});
+		// Only the regions the profiles trade in are read.
+		expect(input.dailyVolumes).toEqual({ ...input.dailyVolumes, jita: { 34: 5, 16670: 1234 }, amarr: {} });
 	});
 });

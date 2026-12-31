@@ -632,6 +632,15 @@ export const ReactionResultResponse = z
 	})
 	.register(responseRegistry, { id: 'ReactionResult' });
 
+const planMarket = {
+	hubId: z.string().nullable().meta({
+		description: 'Hub the line trades at. null when a contract prices it.'
+	}),
+	dailyVolume: z.number().nullable().meta({
+		description: "30-day average daily volume of the hub's region. null without volume data."
+	})
+};
+
 export const PlanResultResponse = z
 	.object({
 		reactions: z.array(
@@ -640,7 +649,28 @@ export const PlanResultResponse = z
 				name: z.string(),
 				depth: z.number().int(),
 				totalRuns: z.number().int(),
-				slots: z.number().int(),
+				slots: z.number().int().meta({
+					description:
+						'Jobs per cycle. With shareSlots several of them can run in one slot: occupancy.slots counts the slots.'
+				}),
+				occupancy: z
+					.object({
+						slots: z.number().int().meta({ description: 'Slots its jobs run in.' }),
+						sharedSlots: z
+							.number()
+							.int()
+							.meta({ description: 'Those of its slots that also run jobs of other reactions.' }),
+						idleSeconds: z.number().meta({
+							description: 'Slot time per cycle left in the slots only it uses.'
+						}),
+						longestRuns: z.number().int().meta({
+							description: 'The most runs one of its slots makes, one job after the other.'
+						}),
+						spareRuns: z.number().int().meta({
+							description: 'Runs it can add without another slot.'
+						})
+					})
+					.meta({ description: 'What its jobs take up in one cycle.' }),
 				runsPerSlot: z.array(z.number().int()).meta({
 					description:
 						'Runs of each of its jobs in one cycle. With shareSlots: full jobs first, then the job of the remaining runs.'
@@ -723,6 +753,7 @@ export const PlanResultResponse = z
 			}),
 		purchasesPerCycle: z.array(
 			LineItem.extend({
+				...planMarket,
 				dailyVolumeSharePct: z.number().nullable().meta({
 					description:
 						"Bought per day (per cycle ÷ cycleDays) as a percentage of the input hub region's 30-day average daily volume. null for contracts or without volume data."
@@ -743,7 +774,11 @@ export const PlanResultResponse = z
 		),
 		outputsPerCycle: z.array(
 			LineItem.extend({
-				dailyVolumeSharePct: z.number().nullable(),
+				...planMarket,
+				dailyVolumeSharePct: z.number().nullable().meta({
+					description:
+						"Sold per day (per cycle ÷ cycleDays) as a percentage of the hub region's 30-day average daily volume. null without volume data."
+				}),
 				requested: z.number().optional().meta({
 					description:
 						'Units per cycle the quantity targets (not auto) of this product asked for. Absent without one. quantity can exceed it, because the rest of the last run is sold with the outputs.'

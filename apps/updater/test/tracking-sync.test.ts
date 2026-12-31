@@ -1282,7 +1282,7 @@ describe('tracking ledger step', () => {
 
 		expect(retried).toMatchObject({ status: 'ok', changes: 0 });
 		expect((await ledgerState())?.dirty).toBe(1);
-		expect(await finishTrackingSync(env, 1, 'r', [retried!], 0, null, Date.now())).toMatchObject({
+		expect(await finishTrackingSync(env, 1, 'r', [retried!], null, Date.now())).toMatchObject({
 			ledger: 'rebuilt'
 		});
 		expect((await ledgerState())?.dirty).toBe(0);
@@ -1361,7 +1361,7 @@ describe('tracking ledger step', () => {
 		const ok = [{ stream: 'wallet', status: 'ok' as const, rows: 0, changes: 0, message: null }];
 
 		await holds('tracking-1-1', STALE_TRACKING_ERROR);
-		await finishTrackingSync(env, 1, 'tracking-1-1', ok, 0, null, 5000);
+		await finishTrackingSync(env, 1, 'tracking-1-1', ok, null, 5000);
 		expect(await connection(1)).toMatchObject({
 			tracking_status: 'ok',
 			tracking_last_error: null,
@@ -1370,12 +1370,12 @@ describe('tracking ledger step', () => {
 
 		// Another failure of the run is its real outcome: kept.
 		await holds('tracking-1-2', 'ESI answered HTTP 500 for wallet. The next sync tries again.');
-		await finishTrackingSync(env, 1, 'tracking-1-2', ok, 0, null, 6000);
+		await finishTrackingSync(env, 1, 'tracking-1-2', ok, null, 6000);
 		expect(await connection(1)).toMatchObject({ tracking_status: 'error', tracking_synced_at: 5000 });
 
 		// A newer sync claimed the connection and went stale too: the old run must not touch it.
 		await holds('tracking-1-3', STALE_TRACKING_ERROR);
-		await expect(finishTrackingSync(env, 1, 'tracking-1-1', ok, 0, null, 7000)).rejects.toThrow(
+		await expect(finishTrackingSync(env, 1, 'tracking-1-1', ok, null, 7000)).rejects.toThrow(
 			'is synced by tracking-1-3 now'
 		);
 		expect(await connection(1)).toMatchObject({
