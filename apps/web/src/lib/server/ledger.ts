@@ -339,7 +339,8 @@ async function hydrate(
 						...type(i.type_id),
 						quantity: i.quantity,
 						incoming: null,
-						price: null
+						price: null,
+						unlisted: !prices.some((p) => p.type_id === i.type_id)
 					}))
 				: prices.map((p): LedgerContractItemRow => ({
 						...type(p.type_id),

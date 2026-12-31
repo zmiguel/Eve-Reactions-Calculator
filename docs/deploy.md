@@ -713,11 +713,11 @@ Until this release the updater did not store manufacturing jobs of blueprints th
 
 ### 3.3.2 (transfer contracts in the ledger) release order
 
-The rebuild now stores the contracts between a user's own characters and corporations, and the ledger pages list only what it stored.
+The rebuild now stores the contracts between a user's own characters and corporations, and the ledger pages list only what it stored. Keep steps 2 and 3 close together: the 3.3.1 web shows the stored transfers as sales for 0 ISK. The totals are not affected.
 
-1. Deploy the updater.
-2. Mark every ledger for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick. Wait until `SELECT COUNT(*) FROM ledger_state WHERE dirty <> 0` is near 0.
-3. Build and deploy the web preview, then the web production. With the web deployed first, a ledger does not list its transfer contracts until its rebuild.
+1. Build and deploy the web preview and check it. A ledger does not list its transfer contracts until its rebuild.
+2. Deploy the updater, then mark the ledgers with contracts for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1 WHERE user_id IN (SELECT user_id FROM tracked_contracts)"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick.
+3. When the first tick has rebuilt its ledgers without errors, deploy the web production. The other ledgers follow by themselves. `SELECT COUNT(*) FROM ledger_state WHERE dirty <> 0` is then near 0.
 
 ### Rotating secrets
 

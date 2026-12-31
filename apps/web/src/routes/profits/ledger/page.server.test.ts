@@ -552,8 +552,8 @@ describe('/profits/ledger load', () => {
 		expect(rows[1]).toMatchObject({
 			itemCount: 2,
 			items: [
-				{ typeId: X, quantity: 5, incoming: null, price: null },
-				{ typeId: Y, quantity: 3, incoming: null, price: null }
+				{ typeId: X, quantity: 5, incoming: null, price: null, unlisted: false },
+				{ typeId: Y, quantity: 3, incoming: null, price: null, unlisted: true }
 			]
 		});
 	});
