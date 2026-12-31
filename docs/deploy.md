@@ -109,7 +109,7 @@ Note the printed ids:
 - `reactions-history` database id: `<FILL: history database_id>`
 - `reactions-cache` KV id: `<FILL: KV namespace id>`
 
-## 2. Write the ids into the wrangler.jsonc files
+## 2. Write the ids into the config files
 
 Replace the placeholder ids everywhere they occur:
 
@@ -150,7 +150,7 @@ Confirm the prompts. The migrations contain schema only, plus the six NPC hubs i
 Check:
 
 ```bash
-cd apps/web
+cd apps/updater
 npx wrangler d1 migrations list reactions-core --remote
 npx wrangler d1 migrations list reactions-history --remote
 cd ../..
@@ -396,7 +396,7 @@ After the first daily run, click Market history import **Import now**. The impor
 The remote databases must contain only live data. Every count must be `0`:
 
 ```bash
-cd apps/web
+cd apps/updater
 npx wrangler d1 execute reactions-core --remote --command "SELECT (SELECT COUNT(*) FROM users WHERE user_id = 'seed-user') AS seed_users, (SELECT COUNT(*) FROM characters WHERE character_id IN (90000001, 90000002)) AS seed_characters, (SELECT COUNT(*) FROM market_hubs WHERE hub_id IN ('structure-1044752365771', 'structure-1042508032148')) AS seed_hubs, (SELECT COUNT(*) FROM job_runs WHERE detail_json LIKE '%\"seed\":true%') AS seed_jobs"
 cd ../..
 ```
