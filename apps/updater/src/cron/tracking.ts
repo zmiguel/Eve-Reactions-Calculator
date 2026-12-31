@@ -1,3 +1,4 @@
+import { countedStreamSql } from '@reactions/db';
 import {
 	PRIVATE_HUB_ACTIVE_DAYS,
 	TRACKING_LEDGERS_PER_TICK,
@@ -11,13 +12,9 @@ import { settleStaleTrackingSyncs, startTrackingSync } from '../tracking.ts';
 
 /**
  * Connections due for a tracking sync: tracking on, not `running`/`denied`, user seen after `?1`, last
- * attempt before `?2` (or never), and a counted stream (`trackingStreamNames`: the personal streams,
- * or `jobs`/`orders`/`contracts` and the wallet streams of the divisions the corporation connection
- * counts) whose `expires_at` is null or ≤ `?3` (or no stream yet, expiry rows aside: the inventory
- * sync stores `affiliations` too); least recently attempted first, at
- * most `?4`. Rows of divisions no longer counted, `blueprints` (read along with the others, see
- * `prepareTrackingSync`) and the expiry rows of `divisions`/`affiliations` never make a connection
- * due. Divisions newly selected (no stream row yet) are caught by `startTrackingSync`'s own check once
+ * attempt before `?2` (or never), and a counted stream (`countedStreams`) whose `expires_at` is null or
+ * ≤ `?3` (or no stream yet, expiry rows aside: the inventory sync stores `affiliations` too); least
+ * recently attempted first, at most `?4`. Divisions newly selected (no stream row yet) are caught by `startTrackingSync`'s own check once
  * any other stream expires.
  */
 const DUE_SQL = `
@@ -33,17 +30,7 @@ const DUE_SQL = `
 			OR EXISTS (
 				SELECT 1 FROM tracking_streams t
 				WHERE t.source_id = s.source_id AND (t.expires_at IS NULL OR t.expires_at <= ?3)
-					AND (
-						t.stream IN ('jobs', 'orders', 'contracts')
-						OR (s.kind <> 'corporation' AND t.stream IN ('transactions', 'journal'))
-						OR (s.kind = 'corporation' AND (t.stream LIKE 'transactions:_' OR t.stream LIKE 'journal:_')
-							AND NOT (
-								CASE WHEN json_valid(s.wallet_divisions_json)
-									THEN json_type(s.wallet_divisions_json) = 'array' ELSE 0 END
-								AND CAST(substr(t.stream, instr(t.stream, ':') + 1) AS INTEGER) NOT IN (
-									SELECT value FROM json_each(CASE WHEN json_valid(s.wallet_divisions_json)
-										THEN s.wallet_divisions_json ELSE '[]' END))))
-					)
+					AND ${countedStreamSql('s', 't.stream')}
 			)
 		)
 	ORDER BY s.tracking_last_attempt_at, s.source_id

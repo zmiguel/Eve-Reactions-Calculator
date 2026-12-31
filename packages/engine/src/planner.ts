@@ -68,13 +68,11 @@ export interface PlanInput {
 	 */
 	stock: Record<number, number>;
 	ownedFormulas: Record<number, number>;
-	/** 30-day average daily volume in the output hub's region, per type id. */
-	dailyVolumes: Record<number, number>;
 	/**
-	 * 30-day average daily volume in each input hub's region, in units per day, by hub id, then by type id.
-	 * Gives the purchases' `dailyVolumeSharePct` (market purchases only).
+	 * 30-day average daily volume in each hub's region, in units per day, by hub id, then by type id. The
+	 * plan picks the hub each output and purchase trades at ({@link PlanMarket}).
 	 */
-	inputDailyVolumes?: Record<string, Record<number, number>>;
+	dailyVolumes: Record<string, Record<number, number>>;
 	/**
 	 * Product type ids built through their unrefined reaction, whose product is reprocessed, instead of
 	 * their regular reaction (`buyInsteadOfBuild` wins). Default: with `settings.unrefinedInChains: best`,
@@ -118,12 +116,42 @@ export interface PlanMaterial extends PlanItem {
 	producer: number | null;
 }
 
+/** The steady-cycle slots a plan reaction's jobs sit in. */
+export interface PlanOccupancy {
+	/** Slots its jobs sit in; jobs taking turns in one slot count once (`shareSlots`). */
+	slots: number;
+	/** Of `slots`, the ones another reaction's jobs also sit in. */
+	sharedSlots: number;
+	/**
+	 * Idle seconds per cycle of the slots only it uses. The idle time of a shared slot belongs to no one
+	 * reaction (`PlanSharedSlot.idleSeconds`).
+	 */
+	idleSeconds: number;
+	/** Most runs one of its slots makes in a cycle, one job after the other. */
+	longestRuns: number;
+	/**
+	 * Runs it can add without another slot. With `shareSlots` only its last job can grow, up to a full job,
+	 * in the idle time of the slot it sits in.
+	 */
+	spareRuns: number;
+}
+
+/** Where a line of the plan trades, and how much of that market it takes. */
+export interface PlanMarket {
+	/** Hub it is sold or bought at; `null` for contract purchases. */
+	hubId: string | null;
+	/** 30-day average units traded per day in that hub's region; `null` without volume data. */
+	dailyVolume: number | null;
+	/** Units per day (per cycle ÷ cycle days) as a percentage of `dailyVolume`; `null` without it. */
+	dailyVolumeSharePct: number | null;
+}
+
 export interface PlanReaction {
 	blueprintTypeId: number;
 	name: string;
 	depth: number;
 	totalRuns: number;
-	/** Its jobs in one cycle (one slot each without `shareSlots`). */
+	/** Its jobs in one cycle, not the slots they take: those are `occupancy.slots`. */
 	slots: number;
 	/** Runs of each job; with `shareSlots` the full jobs first, then the remainder. */
 	runsPerSlot: number[];
@@ -134,6 +162,7 @@ export interface PlanReaction {
 	 * `PlanSharedSlot.slot`), same order as `runsPerSlot`.
 	 */
 	jobSlots?: number[];
+	occupancy: PlanOccupancy;
 	/** First cycle its jobs run in (1 = first start-up cycle, as `PlanPhase.cycle`). */
 	firstCycle: number;
 	/** Seconds per run with the reaction's own profile. */
@@ -232,11 +261,8 @@ export interface PlanResult {
 	 */
 	sharedSlots: PlanSharedSlot[];
 	startup: PlanStartup;
-	/**
-	 * Steady-cycle purchases; `dailyVolumeSharePct` = units per day (per cycle ÷ cycle days) as a share of
-	 * the input hub region's average daily volume, `null` for contracts or without volume data.
-	 */
-	purchasesPerCycle: (LineItem & { dailyVolumeSharePct: number | null })[];
+	/** Steady-cycle purchases, each with the input hub's market. */
+	purchasesPerCycle: (LineItem & PlanMarket)[];
 	/** Purchases of every phase up to and including the first steady cycle, minus stock. */
 	initialPurchases: LineItem[];
 	/**
@@ -264,7 +290,7 @@ export interface PlanResult {
 	 * Products sold per cycle: every unit the target runs make, and the sold byproducts. `requested`: the
 	 * units the non-auto quantity targets of the product ask for (⌈quantity⌉ each), only when it has one.
 	 */
-	outputsPerCycle: (LineItem & { dailyVolumeSharePct: number | null; requested?: number })[];
+	outputsPerCycle: (LineItem & PlanMarket & { requested?: number })[];
 	surplusPerCycle: LineItem[];
 	/**
 	 * Per reaction with auto targets (`PlanTarget.auto`), in material order: the units per cycle of its
@@ -457,7 +483,6 @@ export function planReactions(input: PlanInput): PlanResult {
 			constants
 		);
 		if (!detail.fits) warnings.add('CYCLE_SHORTER_THAN_RUN');
-		if (detail.capped) warnings.add('MAX_RUNS_PER_JOB');
 		const runs = Math.min(
 			byQuantity ? Math.ceil(t.quantity! / reaction.product.quantity) : detail.runs * t.lines,
 			PLAN_MAX_SLOTS * detail.runs
@@ -510,7 +535,8 @@ export function planReactions(input: PlanInput): PlanResult {
 		const buildRuns = productRuns + reprocessRuns;
 		const totalRuns = fromTarget + buildRuns;
 		if (totalRuns === 0) continue;
-		const capacity = runsPerCycleDetail(reaction, profile, settings.cycleDays, constants).runs;
+		const { runs: capacity, capped } = runsPerCycleDetail(reaction, profile, settings.cycleDays, constants);
+		if (capped && totalRuns >= capacity) warnings.add('MAX_RUNS_PER_JOB');
 		const runsPerSlot = splitJobs(totalRuns, capacity);
 		const slots = runsPerSlot.length;
 		const mm = materialModifier(profile, constants);
@@ -771,10 +797,42 @@ export function planReactions(input: PlanInput): PlanResult {
 			jobSlots.set(j.node, list);
 		}
 	});
+	const occupancyOf = (n: NodeState): PlanOccupancy => {
+		const busy = n.totalRuns * n.runTimeSeconds;
+		if (!share)
+			return {
+				slots: n.slots,
+				sharedSlots: 0,
+				idleSeconds: Math.max(0, n.slots * cycleSeconds - busy),
+				longestRuns: Math.max(...n.runsPerSlot),
+				spareRuns: n.slots * n.capacity - n.totalRuns
+			};
+		const own = [...new Set(jobSlots.get(n)!)].map((slot) => {
+			const { jobs, seconds } = steadySlots[slot];
+			return {
+				seconds,
+				shared: jobs.some((j) => j.node !== n),
+				runs: jobs.reduce((acc, j) => (j.node === n ? acc + j.runs : acc), 0)
+			};
+		});
+		const lastRuns = n.runsPerSlot.at(-1)!;
+		const lastIdle = cycleSeconds - steadySlots[jobSlots.get(n)!.at(-1)!].seconds;
+		return {
+			slots: own.length,
+			sharedSlots: own.filter((s) => s.shared).length,
+			idleSeconds: own.reduce((acc, s) => (s.shared ? acc : acc + Math.max(0, cycleSeconds - s.seconds)), 0),
+			longestRuns: Math.max(...own.map((s) => s.runs)),
+			spareRuns: Math.max(
+				0,
+				Math.min(n.capacity - lastRuns, Math.floor((lastIdle + PACK_EPSILON_SECONDS) / n.runTimeSeconds))
+			)
+		};
+	};
+	const occupancy = new Map(nodes.map((n) => [n, occupancyOf(n)]));
 	const formulasToBuy = nodes
 		.map((n) => {
 			// One formula serves every job that runs one after another in the same slot.
-			const slots = share ? new Set(jobSlots.get(n)).size : n.slots;
+			const { slots } = occupancy.get(n)!;
 			const count = Math.max(0, slots - (input.ownedFormulas[n.reaction.blueprintTypeId] ?? 0));
 			const hub = ctx.outputPrices.hubs[n.profile.market.outputHub];
 			return {
@@ -1041,13 +1099,26 @@ export function planReactions(input: PlanInput): PlanResult {
 		})
 	});
 
+	/** The market of `item` at `hubId` (`null`: not bought on a market). */
+	const marketOf = (item: LineItem, hubId: string | null): PlanMarket => {
+		const dailyVolume = (hubId !== null && input.dailyVolumes[hubId]?.[item.typeId]) || null;
+		return {
+			hubId,
+			dailyVolume,
+			dailyVolumeSharePct:
+				dailyVolume === null ? null : (item.quantity / settings.cycleDays / dailyVolume) * 100
+		};
+	};
 	const outputs = new LineItemBag();
+	/** The profile selling each output (a target's own before an unrefined job's byproduct). */
+	const outputProfile = new Map(byproductProfile);
 	const surplus = new LineItemBag();
 	let jobCostTotal = ZERO_JOB_COST;
 	for (const n of nodes) {
 		jobCostTotal = addJobCosts(jobCostTotal, n.jobCost);
 		const product = n.reaction.product;
 		if (n.targetRuns > 0) {
+			outputProfile.set(product.typeId, n.profile);
 			sellLine(outputs, pc, n.profile, product.typeId, n.targetRuns * product.quantity, {
 				countMissing: true,
 				withCosts: true
@@ -1068,14 +1139,11 @@ export function planReactions(input: PlanInput): PlanResult {
 			countMissing: true,
 			withCosts: true
 		});
-	const outputsPerCycle = sortMaterials(outputs.list(), dataset).map((o) => {
-		const daily = input.dailyVolumes[o.typeId];
-		return {
-			...o,
-			dailyVolumeSharePct: daily ? (o.quantity / settings.cycleDays / daily) * 100 : null,
-			...(requested.has(o.typeId) ? { requested: requested.get(o.typeId)! } : {})
-		};
-	});
+	const outputsPerCycle = sortMaterials(outputs.list(), dataset).map((o) => ({
+		...o,
+		...marketOf(o, outputProfile.get(o.typeId)!.market.outputHub),
+		...(requested.has(o.typeId) ? { requested: requested.get(o.typeId)! } : {})
+	}));
 	const autoFilled: PlanResult['autoFilled'] = sortMaterials(
 		[...autoUnits].map(([blueprintTypeId, units]) => {
 			const typeId = byId.get(blueprintTypeId)!.product.typeId;
@@ -1095,12 +1163,7 @@ export function planReactions(input: PlanInput): PlanResult {
 	);
 	const purchasesPerCycle = steadySourcing.annotate(purchases.list()).map((item) => {
 		const m = purchaseProfile.get(item.typeId)!.market;
-		const daily =
-			m.inputMethod === 'contract' ? undefined : input.inputDailyVolumes?.[m.inputHub]?.[item.typeId];
-		return {
-			...item,
-			dailyVolumeSharePct: daily ? (item.quantity / settings.cycleDays / daily) * 100 : null
-		};
+		return { ...item, ...marketOf(item, m.inputMethod === 'contract' ? null : m.inputHub) };
 	});
 
 	/** Steady slots holding jobs of two or more reactions, with their index. */
@@ -1153,6 +1216,7 @@ export function planReactions(input: PlanInput): PlanResult {
 			runsPerSlot: n.runsPerSlot,
 			...(share ? { jobSlots: jobSlots.get(n)! } : {}),
 			...(sharedRuns.has(n) ? { sharedRuns: sharedRuns.get(n)! } : {}),
+			occupancy: occupancy.get(n)!,
 			firstCycle: firstCycleOf(n),
 			runTimeSeconds: n.runTimeSeconds,
 			jobCost: n.jobCost.total,
@@ -1240,8 +1304,7 @@ const TOP_UP_SEARCH_STEPS = 8;
  * - Top-ups: the idle runs of each allowed plan reaction (unrefined jobs excepted), final products
  *   first, then most idle time first, go to its auto quantity entry when the plan still fits
  *   `totalSlots` (else the most runs that fit), its profit per cycle rises and the product stays within
- *   `maxVolumeSharePct`. Idle runs: slots × runs per cycle − runs; with `shareSlots` the runs its
- *   remainder job can add in the idle time of the slot it sits in, up to a full job.
+ *   `maxVolumeSharePct`. Idle runs: `PlanOccupancy.spareRuns`.
  * - Lines: greedily adds whole lines to the auto lines entries, best profit per slot-day first (full
  *   chain, or buy inputs with `buyIntermediates`), while the plan fits `totalSlots` and each product
  *   stays within `maxVolumeSharePct`. A candidate that no longer fits never fits again (slots and sold
@@ -1285,34 +1348,6 @@ export function suggestFillPlan(input: PlanInput, opts: FillOptions = {}): FillR
 		const share = result.outputsPerCycle.find((o) => o.typeId === typeId)?.dailyVolumeSharePct;
 		return share === null || share === undefined ? unknownOk : share <= opts.maxVolumeSharePct;
 	};
-	const cycleSeconds = settings.cycleDays * SECONDS_PER_DAY;
-	/**
-	 * Runs a reaction of the current plan still has room for this cycle. Own slots: slots × runs per
-	 * cycle − runs. Shared slots (`shareSlots`): only its remainder job can grow, by the runs that fit the
-	 * idle time of the slot it sits in, up to a full job.
-	 */
-	const idleRuns = (r: PlanReaction) => {
-		const reaction = byId.get(r.blueprintTypeId)!;
-		const capacity = runsPerCycleDetail(
-			reaction,
-			ctx.profiles[reaction.reactor],
-			settings.cycleDays,
-			dataset.constants
-		).runs;
-		if (!input.shareSlots) return r.slots * capacity - r.totalRuns;
-		const last = r.runsPerSlot.at(-1) ?? capacity;
-		if (last >= capacity) return 0;
-		// Every job of the current plan in the remainder's slot (its own full jobs included).
-		const slot = r.jobSlots!.at(-1)!;
-		const busy = current.reactions.reduce(
-			(acc, x) =>
-				acc +
-				x.runsPerSlot.reduce((s, runs, i) => (x.jobSlots![i] === slot ? s + runs * x.runTimeSeconds : s), 0),
-			0
-		);
-		const idle = cycleSeconds - busy;
-		return Math.min(capacity - last, Math.floor((idle + PACK_EPSILON_SECONDS) / r.runTimeSeconds));
-	};
 	/** `targets` with `runs` more runs on the auto quantity entry of `id`. */
 	const toppedUp = (id: number, runs: number): PlanTarget[] => {
 		const units = runs * byId.get(id)!.product.quantity;
@@ -1325,7 +1360,7 @@ export function suggestFillPlan(input: PlanInput, opts: FillOptions = {}): FillR
 	const topUp = () => {
 		const order = current.reactions
 			.filter((r) => !r.reprocess && allowed(byId.get(r.blueprintTypeId)!))
-			.map((r) => ({ id: r.blueprintTypeId, depth: r.depth, idle: idleRuns(r) * r.runTimeSeconds }))
+			.map((r) => ({ id: r.blueprintTypeId, depth: r.depth, idle: r.occupancy.spareRuns * r.runTimeSeconds }))
 			.filter((c) => c.idle > 0)
 			.sort((a, b) => a.depth - b.depth || b.idle - a.idle || a.id - b.id);
 		for (const { id } of order) {
@@ -1333,7 +1368,7 @@ export function suggestFillPlan(input: PlanInput, opts: FillOptions = {}): FillR
 			// Earlier top-ups change the demand on this reaction: its idle runs are read again.
 			const r = current.reactions.find((x) => x.blueprintTypeId === id);
 			if (profit === null || !r || r.reprocess) continue;
-			const free = idleRuns(r);
+			const free = r.occupancy.spareRuns;
 			if (free <= 0) continue;
 			const attempt = (runs: number): { targets: PlanTarget[]; result: PlanResult } => {
 				const t = toppedUp(id, runs);

@@ -1,14 +1,5 @@
 <script lang="ts">
-	import {
-		STOCK_PLAN_DEFAULT_MAX_CYCLES,
-		STOCK_PLAN_MAX_CYCLES,
-		isFuelBlock,
-		planReactions,
-		suggestFillPlan,
-		type PlanInput,
-		type StockPlan,
-		type StockPlanInput
-	} from '@reactions/engine';
+	import { STOCK_PLAN_DEFAULT_MAX_CYCLES, STOCK_PLAN_MAX_CYCLES, type StockPlan } from '@reactions/engine';
 	import { ArrowDownOutline, ChevronDownOutline } from 'flowbite-svelte-icons';
 	import { onMount, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
@@ -17,25 +8,10 @@
 	import InfoNote from '#lib/components/InfoNote.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import { formatIsk, formatNumber, toneClass } from '#lib/format.js';
-	import { formulaNameIndex, parsePaste, typeNameIndex } from '#lib/planner/parsePaste.js';
-	import {
-		buildBuyItems,
-		dailyVolumes,
-		fillOptions,
-		hubDailyVolumes,
-		inputMarket,
-		inputVolumes,
-		ownRuns,
-		plannerContext,
-		productVolumes,
-		sharesSlots,
-		targetFootprint,
-		type PlannerData,
-		type SlotSharing
-	} from '#lib/planner/plan.js';
+	import type { PlannerData, SlotSharing } from '#lib/planner/plan.js';
+	import { PlanSession } from '#lib/planner/planSession.svelte.js';
 	import { reactionSlots, MAX_SKILL_LEVEL } from '#lib/planner/slots.js';
 	import {
-		DEFAULT_STOCK_SEARCH_SECONDS,
 		MAX_STOCK_SEARCH_SECONDS,
 		MIN_STOCK_SEARCH_SECONDS,
 		MAX_SLOTS,
@@ -71,6 +47,11 @@
 	const book = new PlanBook();
 	/** The plan shown; its fields are edited in place and saved by the effect below. */
 	const setup = $derived(book.active.state);
+	const session = new PlanSession(
+		() => data,
+		() => setup
+	);
+	const { mode, cycleDays, plan, stockSource, stockSearchSeconds, fillResult } = $derived(session);
 	/** The plan of the opened share link: kept nowhere (and `?s=` stays) until its first edit. */
 	const fromShare = $derived(book.active.place === 'shared');
 	let ready = $state(false);
@@ -145,67 +126,6 @@
 		}
 	});
 
-	const cycleDays = $derived(setup.cycleDays ?? data.settings.cycleDays);
-	const ctx = $derived(plannerContext(data, cycleDays));
-	const typeIndex = $derived(typeNameIndex(data.dataset));
-	const formulaIndex = $derived(formulaNameIndex(data.dataset));
-	const stock = $derived(parsePaste(setup.stockText, typeIndex));
-	const owned = $derived(parsePaste(setup.formulasText, formulaIndex));
-	// No choice stored: the account's inventory when there is one. A plan set to the inventory opened
-	// without one (a share link, another browser) falls back to the pasted lists.
-	const stockSource = $derived(setup.stockSource ?? (data.inventory ? 'account' : 'paste'));
-	const inventory = $derived(stockSource === 'account' ? data.inventory : null);
-	const inventoryMissing = $derived(stockSource === 'account' && !data.inventory);
-	const volumes = $derived(productVolumes(data));
-	const purchaseVolumes = $derived(inputVolumes(data));
-	const slotSharing = $derived(setup.slotSharing ?? 'auto');
-	const input: PlanInput = $derived({
-		ctx,
-		totalSlots: setup.slots,
-		targets: setup.targets,
-		buyInsteadOfBuild: setup.buy,
-		stock: inventory ? inventory.stock : stock.quantities,
-		ownedFormulas: inventory ? inventory.formulas : owned.quantities,
-		dailyVolumes: dailyVolumes(volumes),
-		inputDailyVolumes: hubDailyVolumes(data),
-		shareSlots: sharesSlots(slotSharing, setup.targets)
-	});
-	const plan = $derived(planReactions({ ...input, horizonCycles: setup.shoppingCycles }));
-	/** Each reaction's runs from the visitor's own targets; `null` without auto targets. */
-	const own = $derived(ownRuns(input));
-	/** The plan holds stock of a type it buys or makes: the shopping list may subtract it or not. */
-	const hasStock = $derived(
-		plan.reactions.some((r) =>
-			[r.product, ...r.materials].some((item) => (input.stock[item.typeId] ?? 0) > 0)
-		)
-	);
-	const useStock = $derived(setup.shoppingUseStock ?? true);
-	// The same cycles planned without the stock; computed only while the toggle is off.
-	const shoppingPlan = $derived(
-		hasStock && !useStock ? planReactions({ ...input, stock: {}, horizonCycles: plan.horizon.cycles }) : plan
-	);
-	const buildBuy = $derived(buildBuyItems(plan, setup.buy, data.dataset));
-	const formulaNames = $derived(
-		Object.fromEntries(data.dataset.reactions.map((r) => [r.blueprintTypeId, r.formulaName]))
-	);
-	const missing = $derived(plan.missingPrices.map((id) => data.dataset.types[id]?.name ?? `Type ${id}`));
-	const mode = $derived(setup.mode ?? 'targets');
-	const stockSearchSeconds = $derived(setup.stockSearchSeconds ?? DEFAULT_STOCK_SEARCH_SECONDS);
-	const stockInput: StockPlanInput | null = $derived(
-		mode === 'stock'
-			? {
-					ctx,
-					totalSlots: setup.slots,
-					stock: inventory ? inventory.stock : stock.quantities,
-					ownedFormulas: inventory ? inventory.formulas : owned.quantities,
-					maxCycles: setup.stockCycles,
-					allowUnownedFormulas: setup.allowUnownedFormulas ?? false,
-					// Past it, the best plan found so far is the result (not proven optimal).
-					timeLimitMs: stockSearchSeconds * 1000
-				}
-			: null
-	);
-
 	// "Use what I have" plans in a Web Worker (the search runs for seconds); without one (server render,
 	// tests) on this thread.
 	let stockPlanner: StockPlanner = planOnThread;
@@ -230,7 +150,7 @@
 	const STOCK_DEBOUNCE_MS = 250;
 	$effect(() => {
 		// Plain data (no state proxies), so it clones into the worker as is.
-		const input = ready ? stockInput : null;
+		const input = ready ? session.stockInput : null;
 		if (!input) {
 			planning = false;
 			return;
@@ -277,49 +197,11 @@
 		setup.stockCycles ?? stockPlan?.maxCycles ?? STOCK_PLAN_DEFAULT_MAX_CYCLES
 	);
 
-	const fuelTypeIds = $derived(
-		new Set(
-			Object.values(data.dataset.types)
-				.filter((t) => isFuelBlock(data.dataset, t.typeId))
-				.map((t) => t.typeId)
-		)
-	);
-
 	// Slot calculator (local only).
 	let characters = $state(1);
 	let massReactions = $state(MAX_SKILL_LEVEL);
 	let advancedMassReactions = $state(MAX_SKILL_LEVEL);
 	const helperSlots = $derived(reactionSlots(characters, massReactions, advancedMassReactions));
-
-	/** What the last auto-fill run did; gone with the next change of the plan. */
-	let filled = $state<{ setup: string; changed: boolean; text: string } | null>(null);
-	const fillResult = $derived(filled?.setup === JSON.stringify(setup) ? filled : null);
-
-	function autoFill() {
-		// Auto-fill plans with shared slots unless they are off: freed slots and idle time get filled.
-		const fill = suggestFillPlan(
-			{ ...input, shareSlots: slotSharing !== 'never' },
-			fillOptions(setup.fillScope, setup.maxVolumePct)
-		);
-		const before = JSON.stringify(setup);
-		// The visitor's targets come back unchanged, as copies: their own objects keep the order helper's choice.
-		setup.targets = [...setup.targets.filter((t) => !t.auto), ...fill.targets.filter((t) => t.auto)];
-		setup.buy = fill.buyInsteadOfBuild;
-		const after = JSON.stringify(setup);
-		const added = fill.targets.filter((t) => t.auto).length;
-		filled = {
-			setup: after,
-			changed: added > 0 && after !== before,
-			text:
-				added > 0 && after === before
-					? 'Nothing changed. These are already the best picks.'
-					: added > 0
-						? `Auto-fill added ${added} ${added === 1 ? 'target' : 'targets'}. Profit per slot per day: ${formatIsk(plan.totals.profitPerSlotDay)}.`
-						: plan.slotsRemaining === 0
-							? 'Nothing added. No slot is free. Raise Slots or lower your targets.'
-							: `Nothing added. No reaction of this choice makes a profit in the free slots within ${setup.maxVolumePct}% of its daily volume.`
-		};
-	}
 
 	const SLOT_SHARING_OPTIONS: { id: SlotSharing; label: string }[] = [
 		{ id: 'always', label: 'Always' },
@@ -350,10 +232,6 @@
 			mode: setup.mode,
 			slotSharing: setup.slotSharing
 		};
-	}
-
-	function toggleBuy(typeId: number, buy: boolean) {
-		setup.buy = buy ? [...new Set([...setup.buy, typeId])] : setup.buy.filter((id) => id !== typeId);
 	}
 
 	let shareStatus = $state<'idle' | 'copied' | 'failed'>('idle');
@@ -632,7 +510,7 @@
 					{#each SLOT_SHARING_OPTIONS as option (option.id)}
 						<button
 							type="button"
-							aria-pressed={slotSharing === option.id}
+							aria-pressed={session.slotSharing === option.id}
 							onclick={() => (setup.slotSharing = option.id)}
 						>
 							{option.label}
@@ -671,8 +549,8 @@
 				</span>
 			{/if}
 		</div>
-		{#if inventory}
-			<PlannerInventory {inventory} />
+		{#if session.inventory}
+			<PlannerInventory inventory={session.inventory} />
 		{:else}
 			<div class="divide-y divide-line">
 				<PlannerPaste
@@ -683,7 +561,7 @@
 						: 'stock reduces the initial purchases'}."
 					placeholder={STOCK_EXAMPLE}
 					bind:text={setup.stockText}
-					result={stock}
+					result={session.pastedStock}
 					open={mode === 'stock'}
 				/>
 				<PlannerPaste
@@ -694,7 +572,7 @@
 						: 'owned formulas are not bought'}."
 					placeholder={FORMULAS_EXAMPLE}
 					bind:text={setup.formulasText}
-					result={owned}
+					result={session.pastedFormulas}
 					open={mode === 'stock'}
 				/>
 			</div>
@@ -707,13 +585,13 @@
 					<input
 						type="checkbox"
 						class="check"
-						checked={setup.allowUnownedFormulas ?? false}
+						checked={session.allowUnownedFormulas}
 						onchange={(e) => (setup.allowUnownedFormulas = e.currentTarget.checked)}
 					/>
 					Allow formulas I don't own
 				</label>
 				<p class="mt-0.5 text-xs text-muted">
-					Puts your stock to use over the chosen cycles. Only fuel blocks are bought{setup.allowUnownedFormulas
+					Puts your stock to use over the chosen cycles. Only fuel blocks are bought{session.allowUnownedFormulas
 						? ', plus the formulas the plan needs'
 						: ', and reactions need an owned formula'}.
 				</p>
@@ -829,7 +707,7 @@
 			</a>
 		</InfoNote>
 	{/if}
-	{#if inventoryMissing}
+	{#if session.inventoryMissing}
 		<InfoNote name="inventory-fallback">
 			This plan takes stock and formulas from an account inventory, but you have no synced inventory here.
 			Your pasted lists are used instead.
@@ -867,11 +745,11 @@
 							<PlannerTargets
 								bind:targets={setup.targets}
 								reactions={data.dataset.reactions}
-								footprint={(t) => targetFootprint(input, t)}
+								footprint={(t) => session.footprint(t)}
 								loading={!ready}
 							>
 								{#snippet actions()}
-									<AutoFillButton bind:scope={setup.fillScope} onfill={autoFill} />
+									<AutoFillButton bind:scope={setup.fillScope} onfill={() => session.autoFill()} />
 									{#if fillResult && !fillResult.changed}
 										{#key fillResult}
 											<p class="basis-full text-xs text-warn" data-fill-note>{fillResult.text}</p>
@@ -882,19 +760,19 @@
 						{/key}
 					</div>
 
-					{#if buildBuy.length > 0}
+					{#if session.buildBuy.length > 0}
 						<div class="{group} @container">
 							<h2 class="title-3">Intermediates</h2>
 							<!-- Two columns where every name fits beside its buttons. -->
 							<ul
 								class={[
 									'gap-x-3 text-[0.8125rem] pointer-coarse:text-sm',
-									buildBuy.every((item) => item.name.length <= 21) &&
+									session.buildBuy.every((item) => item.name.length <= 21) &&
 										'pointer-fine:@min-[23rem]:columns-2 pointer-fine:text-xs pointer-coarse:@min-[33rem]:columns-2'
 								]}
 								aria-label="Build or buy intermediates"
 							>
-								{#each buildBuy as item (item.typeId)}
+								{#each session.buildBuy as item (item.typeId)}
 									<li
 										class="flex break-inside-avoid items-center justify-between gap-1.5 py-px"
 										data-build-buy={item.typeId}
@@ -907,7 +785,7 @@
 												type="button"
 												aria-pressed={!item.buy}
 												aria-label="Build {item.name}"
-												onclick={() => toggleBuy(item.typeId, false)}
+												onclick={() => session.setBuy(item.typeId, false)}
 											>
 												Build
 											</button>
@@ -915,7 +793,7 @@
 												type="button"
 												aria-pressed={item.buy}
 												aria-label="Buy {item.name}"
-												onclick={() => toggleBuy(item.typeId, true)}
+												onclick={() => session.setBuy(item.typeId, true)}
 											>
 												Buy
 											</button>
@@ -1109,8 +987,8 @@
 								final={!planning}
 								dataset={data.dataset}
 								totalSlots={setup.slots}
-								allowUnownedFormulas={setup.allowUnownedFormulas ?? false}
-								inputMarket={inputMarket(data)}
+								allowUnownedFormulas={session.allowUnownedFormulas}
+								inputMarket={session.inputMarket}
 								profileWarnings={data.profileWarnings}
 							/>
 						{:else}
@@ -1124,7 +1002,7 @@
 									],
 									[
 										'Formulas',
-										setup.allowUnownedFormulas
+										session.allowUnownedFormulas
 											? 'Formulas you do not own can be bought. The plan lists them.'
 											: `You need to own its formula. Turn on "Allow formulas I don't own" to also use reactions whose formula you would buy.`
 									],
@@ -1139,21 +1017,7 @@
 				{/if}
 			{:else if plan.reactions.length > 0}
 				<PlannerResults
-					{plan}
-					dataset={data.dataset}
-					totalSlots={setup.slots}
-					{cycleDays}
-					{formulaNames}
-					{missing}
-					{volumes}
-					{purchaseVolumes}
-					inputMarket={inputMarket(data)}
-					profileWarnings={data.profileWarnings}
-					{fuelTypeIds}
-					{shoppingPlan}
-					ownRuns={own}
-					{hasStock}
-					{useStock}
+					view={session}
 					oncycles={(cycles) => (setup.shoppingCycles = cycles)}
 					onusestock={(on) => (setup.shoppingUseStock = on)}
 				/>

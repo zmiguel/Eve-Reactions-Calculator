@@ -1,6 +1,12 @@
 <script lang="ts">
-	import { PLAN_MAX_HORIZON_CYCLES, type Dataset, type LineItem, type PlanResult } from '@reactions/engine';
-	import { slotTime, type InputMarket, type ProductVolume, type SlotTime } from '#lib/planner/plan.js';
+	import {
+		PLAN_MAX_HORIZON_CYCLES,
+		type LineItem,
+		type PlanMarket,
+		type PlanResult
+	} from '@reactions/engine';
+	import { slotTime, type SlotTime } from '#lib/planner/plan.js';
+	import type { PlanView } from '#lib/planner/planSession.svelte.js';
 	import CopyName from '#lib/components/CopyName.svelte';
 	import InfoNote from '#lib/components/InfoNote.svelte';
 	import FlowDiagram from '#lib/components/detail/FlowDiagram.svelte';
@@ -29,62 +35,37 @@
 	import PlanSummary, { type Metric } from './PlanSummary.svelte';
 
 	interface Props {
-		plan: PlanResult;
-		/** Item roles (fuel, raw, intermediate, product) group the stock not used. */
-		dataset: Dataset;
-		totalSlots: number;
-		cycleDays: number;
-		/** Formula name by blueprint type id. */
-		formulaNames: Record<number, string>;
-		/** Names of the types without a market price. */
-		missing?: string[];
-		/** Profile warnings from the load (`HUB_UNAVAILABLE`, …). */
-		profileWarnings?: string[];
-		/** Market of each product (output hub region and its average daily volume). */
-		volumes?: Record<number, ProductVolume>;
-		/** Market of each bought input (input hub region and its average daily volume). */
-		purchaseVolumes?: Record<number, ProductVolume>;
-		/** Input and fallback hub shared by every profile; `null` when profiles differ. */
-		inputMarket?: InputMarket | null;
-		/** Fuel block type ids: drawn at the top of the material flow, like every material list. */
-		fuelTypeIds?: ReadonlySet<number>;
-		/** Each reaction's runs from the visitor's own targets (auto targets left out); `null` without auto targets. */
-		ownRuns?: ReadonlyMap<number, number> | null;
-		/** Plan whose `horizon` the N-cycle shopping list shows (`plan`, or the same plan without stock). */
-		shoppingPlan?: PlanResult;
-		/** The plan has stock of a type it buys or makes: the shopping list offers "Subtract my stock". */
-		hasStock?: boolean;
-		/** The shopping list subtracts the stock. */
-		useStock?: boolean;
+		view: PlanView;
 		/** A new cycle count for the shopping list (1 to {@link PLAN_MAX_HORIZON_CYCLES}). */
 		oncycles?: (cycles: number) => void;
 		onusestock?: (on: boolean) => void;
 	}
 
-	let {
+	let { view, oncycles, onusestock }: Props = $props();
+	const {
 		plan,
-		dataset,
+		shoppingPlan,
+		ownRuns,
+		hasStock,
+		useStock,
 		totalSlots,
 		cycleDays,
+		dataset,
 		formulaNames,
-		missing = [],
-		profileWarnings = [],
-		volumes = {},
-		purchaseVolumes = {},
-		inputMarket = null,
-		fuelTypeIds = new Set(),
-		ownRuns = null,
-		shoppingPlan,
-		hasStock = false,
-		useStock = true,
-		oncycles,
-		onusestock
-	}: Props = $props();
+		missing,
+		profileWarnings,
+		regions,
+		inputMarket,
+		fuelTypeIds
+	} = $derived(view);
 
 	const days = $derived(+cycleDays.toFixed(2));
 
 	/** Selling or buying more than this share of the region's average daily volume is flagged. */
 	const VOLUME_WARNING_PCT = 20;
+
+	/** Region of the hub a line trades at. */
+	const regionOf = (line: PlanMarket) => (line.hubId !== null && regions[line.hubId]) || 'the region';
 
 	const t = $derived(plan.totals);
 	/** Auto-fill's part of each product, per type id: extra units per cycle and their net value. */
@@ -125,21 +106,16 @@
 			});
 		for (const o of plan.outputsPerCycle)
 			if (o.dailyVolumeSharePct !== null && o.dailyVolumeSharePct > VOLUME_WARNING_PCT) {
-				const market = volumes[o.typeId];
-				const region = market ? `${market.regionName}'s` : "the region's";
-				const regional = market?.volume ? ` (${formatNumber(market.volume)}/day)` : '';
 				list.push({
 					code: 'HIGH_VOLUME_SHARE',
-					text: `${o.name}: ${formatNumber(o.quantity / cycleDays)}/day (${formatNumber(o.quantity)} per ${days}-day cycle) is ${formatPct(o.dailyVolumeSharePct)} of ${region} average daily volume${regional}, which may push the price down.`
+					text: `${o.name}: ${formatNumber(o.quantity / cycleDays)}/day (${formatNumber(o.quantity)} per ${days}-day cycle) is ${formatPct(o.dailyVolumeSharePct)} of ${regionOf(o)}'s average daily volume (${formatNumber(o.dailyVolume)}/day), which may push the price down.`
 				});
 			}
 		for (const p of plan.purchasesPerCycle)
 			if (p.dailyVolumeSharePct !== null && p.dailyVolumeSharePct > VOLUME_WARNING_PCT) {
-				const market = purchaseVolumes[p.typeId];
-				const region = market ? `${market.regionName}'s` : "the region's";
 				list.push({
 					code: 'HIGH_INPUT_VOLUME_SHARE',
-					text: `${p.name}: ${formatNumber(p.quantity)} per ${days}-day cycle is ${formatPct(p.dailyVolumeSharePct)} of ${region} traded volume over the same period, which may push the price up.`
+					text: `${p.name}: ${formatNumber(p.quantity)} per ${days}-day cycle is ${formatPct(p.dailyVolumeSharePct)} of ${regionOf(p)}'s traded volume over the same period, which may push the price up.`
 				});
 			}
 		return list;
@@ -172,8 +148,7 @@
 					plan.startup.mode === 'step0' && plan.startup.step0!.blueprintTypeIds.includes(r.blueprintTypeId)
 			}))
 	);
-	const shopping = $derived(shoppingPlan ?? plan);
-	const horizon = $derived(shopping.horizon);
+	const horizon = $derived(shoppingPlan.horizon);
 	/** What a list costs with fees and shipping; `null` when an item has no price. */
 	const cost = (items: LineItem[]) =>
 		items.some((i) => i.unitPrice === null)
@@ -194,10 +169,10 @@
 	/** The cycles the shopping list covers, by phase of the plan it comes from. */
 	const horizonNote = $derived.by(() => {
 		const n = horizon.cycles;
-		const steady = shopping.phases.at(-1)?.cycle ?? 1;
+		const steady = shoppingPlan.phases.at(-1)?.cycle ?? 1;
 		const span = (from: number, to: number) => (from === to ? `cycle ${from}` : `cycles ${from} to ${to}`);
 		const parts = [
-			...(shopping.startup.mode === 'step0' ? ['step 0'] : []),
+			...(shoppingPlan.startup.mode === 'step0' ? ['step 0'] : []),
 			...(steady > 1 ? [`build-up ${span(1, Math.min(n, steady - 1))}`] : []),
 			...(n >= steady ? [`steady ${span(steady, n)}`] : [])
 		];
@@ -211,7 +186,7 @@
 		new Map(
 			plan.reactions.map((r) => [
 				r.blueprintTypeId,
-				slotTime(r, plan.sharedSlots, cycleSeconds, ownRuns ? (ownRuns.get(r.blueprintTypeId) ?? 0) : null)
+				slotTime(r, ownRuns ? (ownRuns.get(r.blueprintTypeId) ?? 0) : null)
 			])
 		)
 	);
@@ -260,27 +235,10 @@
 			.flat()
 			.map((t) => [t.tier, t.title])
 	);
-	/** Slots a reaction's jobs sit in; the ones it shares with other reactions counted apart. */
-	const slotsOf = (r: PlanResult['reactions'][number]) => {
-		const slots = new Set(r.jobSlots);
-		return {
-			used: r.jobSlots ? slots.size : r.slots,
-			shared: plan.sharedSlots.filter((s) => slots.has(s.slot)).length
-		};
-	};
 	/** Jobs of its own that take turns in a slot: the slots alone would say too little, so each job counts. */
-	const inTurn = (r: PlanResult['reactions'][number]) => r.runsPerSlot.length > slotsOf(r).used;
+	const inTurn = (r: PlanResult['reactions'][number]) => r.runsPerSlot.length > r.occupancy.slots;
 	const runsText = (r: PlanResult['reactions'][number]) =>
 		(inTurn(r) ? formatSlotRuns : formatRunsPerSlot)(r.runsPerSlot);
-	/** The most runs a slot makes, one job after the other. */
-	const longestRuns = (r: PlanResult['reactions'][number]) => {
-		const bySlot: Record<number, number> = {};
-		r.runsPerSlot.forEach((n, i) => {
-			const slot = r.jobSlots?.[i] ?? i;
-			bySlot[slot] = (bySlot[slot] ?? 0) + n;
-		});
-		return Math.max(...Object.values(bySlot));
-	};
 	/** Narrow table: the runs in words, under the reaction's name. */
 	const runsPhrase = (r: PlanResult['reactions'][number]) => {
 		const word = Math.max(...r.runsPerSlot) === 1 ? 'run' : 'runs';
@@ -323,7 +281,7 @@
 				...g,
 				slots: plan.sharedSlots.length
 					? new Set(g.reactions.flatMap((r) => r.jobSlots ?? [])).size
-					: g.reactions.reduce((acc, r) => acc + slotsOf(r).used, 0),
+					: g.reactions.reduce((acc, r) => acc + r.occupancy.slots, 0),
 				alsoElsewhere: plan.sharedSlots.filter(
 					(s) =>
 						s.jobs.some((j) => inGroup(j.blueprintTypeId)) && s.jobs.some((j) => !inGroup(j.blueprintTypeId))
@@ -528,8 +486,8 @@
 												: `; the job of ${runs(r.sharedRuns)} shares a slot with another reaction`
 										}`
 									)}
-									{const slots = $derived(slotsOf(r))}
-									{const duration = $derived(formatDuration(longestRuns(r) * r.runTimeSeconds))}
+									{const slots = $derived(r.occupancy)}
+									{const duration = $derived(formatDuration(slots.longestRuns * r.runTimeSeconds))}
 									<tr
 										data-plan-reaction={r.blueprintTypeId}
 										data-depth={r.depth}
@@ -556,12 +514,12 @@
 										</th>
 										<td
 											class="num font-medium text-ink"
-											title={slots.shared > 0
-												? `${slots.shared === slots.used ? 'Shared' : `${slots.shared} shared`}: reactions take turns in the slot, see Shared slots`
+											title={slots.sharedSlots > 0
+												? `${slots.sharedSlots === slots.slots ? 'Shared' : `${slots.sharedSlots} shared`}: reactions take turns in the slot, see Shared slots`
 												: undefined}
 											data-field="slots"
 										>
-											{formatNumber(slots.used)}
+											{formatNumber(slots.slots)}
 										</td>
 										<td class={['num', wide]} title={runsTitle} data-field="runs">
 											{runsText(r)}
@@ -573,7 +531,7 @@
 										</td>
 										<td
 											class={['num', wide]}
-											title="{runs(longestRuns(r))} × {formatDuration(r.runTimeSeconds)}"
+											title="{runs(slots.longestRuns)} × {formatDuration(r.runTimeSeconds)}"
 											data-field="duration"
 										>
 											{duration}
@@ -842,7 +800,6 @@
 							</thead>
 							<tbody translate="no">
 								{#each marketRows as p (p.typeId)}
-									{const market = $derived(purchaseVolumes[p.typeId])}
 									{const listed = $derived(p.availableAtInputHub ?? null)}
 									{const short = $derived(listedShort(p))}
 									<tr data-purchase={p.typeId}>
@@ -881,8 +838,8 @@
 										<td
 											class={['num', highShare(p) && 'font-semibold text-loss']}
 											data-field="volumeShare"
-											title={market?.volume
-												? `${formatNumber(market.volume)}/day traded in ${market.regionName}`
+											title={p.dailyVolume !== null
+												? `${formatNumber(p.dailyVolume)}/day traded in ${regionOf(p)}`
 												: 'No volume data for this region'}
 										>
 											{formatPct(p.dailyVolumeSharePct)}
@@ -1010,7 +967,6 @@
 								{#each plan.outputsPerCycle as o (o.typeId)}
 									{const auto = $derived(autoFilled.get(o.typeId))}
 									{const high = $derived(highShare(o))}
-									{const market = $derived(volumes[o.typeId])}
 									{const asked = $derived(askedOf(o))}
 									<tr data-output={o.typeId}>
 										<th scope="row" class="name">
@@ -1042,11 +998,9 @@
 										<td class={['num', outWide]} data-field="perDay">
 											{formatNumber(o.quantity / cycleDays)}
 										</td>
-										<td class={['num', outWide]} title={market?.regionName} data-field="regionVolume">
-											{market?.volume ? formatNumber(market.volume) : 'n/a'}
-											{#if market}<span class="ms-1.5 text-xs text-muted @max-[54rem]:hidden">
-													{market.regionName}
-												</span>{/if}
+										<td class={['num', outWide]} title={regionOf(o)} data-field="regionVolume">
+											{o.dailyVolume === null ? 'n/a' : formatNumber(o.dailyVolume)}
+											<span class="ms-1.5 text-xs text-muted @max-[54rem]:hidden">{regionOf(o)}</span>
 										</td>
 										<td
 											class={['num', outWide, high && 'font-semibold text-loss']}
@@ -1075,8 +1029,8 @@
 											data-output-facts
 										>
 											{formatNumber(o.quantity / cycleDays)} / day,
-											{market?.volume
-												? `${formatPct(o.dailyVolumeSharePct)} of the ${formatNumber(market.volume)} traded in ${market.regionName}`
+											{o.dailyVolume !== null
+												? `${formatPct(o.dailyVolumeSharePct)} of the ${formatNumber(o.dailyVolume)} traded in ${regionOf(o)}`
 												: 'no volume data'}{asked === null ? '' : `, ${formatNumber(asked)} asked`}{auto
 												? `, ${formatNumber(auto.units)} by auto-fill`
 												: ''}

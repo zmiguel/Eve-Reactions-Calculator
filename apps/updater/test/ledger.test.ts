@@ -796,6 +796,43 @@ describe('rebuildLedger', () => {
 		expect(summary.needsReview).toBe(1);
 	});
 
+	it('records a contract between own parties as a transfer: one row per type, no lot', async () => {
+		const items = [100, 20].map((quantity, i) =>
+			prepare(
+				`INSERT INTO tracked_contract_items (user_id, contract_id, record_id, type_id, quantity, is_included)
+				VALUES ('u1', 900, ?, ?, ?, 1)`,
+				i + 1,
+				TITANIUM,
+				quantity
+			)
+		);
+		await env.DB.batch([
+			// From the user's character to itself, for ISK that is no income.
+			prepare(
+				`INSERT INTO tracked_contracts (user_id, contract_id, source_id, type, status, issuer_id, issuer_corporation_id,
+					acceptor_id, assignee_id, for_corporation, price, reward, title, date_issued, date_completed)
+				VALUES ('u1', 900, 11, 'item_exchange', 'finished', 91000001, 3000002, 91000001, 91000001, 0, 5000, 0, '', ?, ?)`,
+				START,
+				START + DAY
+			),
+			...items
+		]);
+		await rebuildLedger(env, 'u1', NOW);
+		expect(await pricesOf('u1')).toMatchObject([
+			{
+				ref: 'contract:900',
+				type_id: TITANIUM,
+				quantity: 120,
+				at: START + DAY,
+				unit_price: 0,
+				source_kind: 'transfer',
+				needs_review: 0,
+				transfer: 1
+			}
+		]);
+		expect(await lotsOf('u1')).toEqual([]);
+	});
+
 	it('uses the facility system from inventory_locations for the security band', async () => {
 		await insertJob('u1', 11, 10).run();
 		await rebuildLedger(env, 'u1', NOW);

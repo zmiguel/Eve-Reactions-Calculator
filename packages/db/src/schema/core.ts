@@ -838,7 +838,7 @@ export const ledgerPrices = sqliteTable(
 		taxSource: text('tax_source'),
 		brokerFee: real('broker_fee'),
 		brokerFeeSource: text('broker_fee_source'),
-		/** Own-party trade or contract: no purchase or sale. */
+		/** Own-party trade or contract: no purchase or sale (a contract's `incoming` and price are then 0). */
 		transfer: integer('transfer', { mode: 'boolean' }).notNull()
 	},
 	(t) => [

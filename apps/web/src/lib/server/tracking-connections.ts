@@ -1,4 +1,12 @@
-import { getCoreDb, inventorySources, trackingStreams, type InventorySourceRow } from '@reactions/db';
+import {
+	WALLET_DIVISIONS,
+	countedDivisions,
+	countedStreams,
+	getCoreDb,
+	inventorySources,
+	trackingStreams,
+	type InventorySourceRow
+} from '@reactions/db';
 import type { FetchFn } from '@reactions/eve';
 import { and, eq, inArray } from 'drizzle-orm';
 import { FEATURE_LABELS } from '#lib/account/features.js';
@@ -45,9 +53,6 @@ const CONNECTION_FEATURES: readonly ConnectionFeature[] = [
 	'corp_tracking'
 ];
 
-/** Wallet divisions of a corporation. */
-const WALLET_DIVISIONS = [1, 2, 3, 4, 5, 6, 7];
-
 const STREAM_LABELS: Record<string, string> = {
 	jobs: 'Jobs',
 	transactions: 'Wallet transactions',
@@ -61,20 +66,6 @@ const STREAM_LABELS: Record<string, string> = {
 const STREAM_RANK: Record<TrackingStreamStatus, number> = { ok: 0, pending: 1, error: 2, denied: 3 };
 
 const SYNCING: readonly (string | null)[] = ['pending', 'running'];
-
-/**
- * The corporation wallet divisions a connection counts: `wallet_divisions_json` (`[1,3]`); null or
- * unreadable = every division (the updater's `walletDivisions`).
- */
-function countedWalletDivisions(json: string | null): number[] {
-	if (json === null) return WALLET_DIVISIONS;
-	try {
-		const parsed: unknown = JSON.parse(json);
-		return Array.isArray(parsed) ? WALLET_DIVISIONS.filter((d) => parsed.includes(d)) : WALLET_DIVISIONS;
-	} catch {
-		return WALLET_DIVISIONS;
-	}
-}
 
 interface StoredStream {
 	stream: string;
@@ -135,7 +126,7 @@ export async function trackingViews(
 		let walletDivisions: WalletDivisionView[] = [];
 		if (s.kind === 'corporation') {
 			const names = parseDivisionNames(s.walletNamesJson);
-			const counted = countedWalletDivisions(s.walletDivisionsJson);
+			const counted = countedDivisions(s.walletDivisionsJson);
 			walletDivisions = WALLET_DIVISIONS.map((division) => ({
 				division,
 				name: names[division] ?? `Division ${division}`,
@@ -156,7 +147,7 @@ export async function trackingViews(
 				line('orders'),
 				line('contracts')
 			];
-		} else streams = ['jobs', 'transactions', 'journal', 'orders', 'contracts'].map(line);
+		} else streams = countedStreams(s.kind, null).map(line);
 		// The updater reads blueprints (for the ME of manufacturing jobs) only once one is needed: a line
 		// only when that stream exists.
 		if (stored.has('blueprints')) streams.push(line('blueprints'));

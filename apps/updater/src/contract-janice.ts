@@ -1,7 +1,7 @@
 import { fetchJaniceAppraisal } from '@reactions/eve';
 import { httpFetch, userAgent } from './http.ts';
 import { errorMessage } from './jobs.ts';
-import { markLedgerDirty, rebuildLedger } from './ledger.ts';
+import { ledgerDirtyStatement, rebuildLedger } from './ledger.ts';
 
 /**
  * Outcome of `setContractJanice`: `rebuilt` once the ledger already shows the new prices (false: it is
@@ -41,12 +41,12 @@ export async function setContractJanice(
 		console.error(`[janice] appraisal for contract ${contractId} failed (status ${res.status})`);
 		return { error: res.status === 404 ? 'unknown' : 'failed' };
 	}
-	await env.DB.prepare(
-		'UPDATE tracked_contracts SET janice_code = ?3, janice_json = ?4 WHERE user_id = ?1 AND contract_id = ?2'
-	)
-		.bind(userId, contractId, code, JSON.stringify(res.appraisal))
-		.run();
-	await markLedgerDirty(env, userId);
+	await env.DB.batch([
+		env.DB.prepare(
+			'UPDATE tracked_contracts SET janice_code = ?3, janice_json = ?4 WHERE user_id = ?1 AND contract_id = ?2'
+		).bind(userId, contractId, code, JSON.stringify(res.appraisal)),
+		ledgerDirtyStatement(env, userId)
+	]);
 	try {
 		await rebuildLedger(env, userId, Date.now());
 		return { rebuilt: true };

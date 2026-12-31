@@ -343,6 +343,14 @@ describe('LedgerTable', () => {
 		expect(container.querySelector('[data-contract-items="202"] form')).toBeNull();
 	});
 
+	it('links a transferred item only when its page lists it', () => {
+		const items = transfer.items.map((i) => ({ ...i, unlisted: true }));
+		expect(renderTable([transfer]).querySelector('[data-item="16634"]')).not.toBeNull();
+		const container = renderTable([{ ...transfer, items }]);
+		expect(container.querySelector('[data-item="16634"]')).toBeNull();
+		expect(container.querySelector('[data-item-name="16634"]')).not.toBeNull();
+	});
+
 	it('shows an untracked trade without a price, an estimate marker or a correction form', () => {
 		const untracked = trade(106, {
 			brokerFeeSource: 'estimated',

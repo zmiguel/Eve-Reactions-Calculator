@@ -1,4 +1,5 @@
 import {
+	isFuelBlock,
 	planReactions,
 	producerIndex,
 	type CalcContext,
@@ -77,13 +78,6 @@ export function plannerContext(data: PlannerData, cycleDays: number): CalcContex
 	};
 }
 
-export interface ProductVolume {
-	/** Region of the hub the type is sold (products) or bought (inputs) at. */
-	regionName: string;
-	/** 30-day average units traded per day there; `null` without statistics. */
-	volume: number | null;
-}
-
 /** Types whose regional daily volume the planner compares against: reaction products and inputs. */
 export function volumeTypes(dataset: Dataset): Set<number> {
 	const ids = new Set<number>();
@@ -94,66 +88,26 @@ export function volumeTypes(dataset: Dataset): Set<number> {
 	return ids;
 }
 
-/**
- * Every reaction product's market: the region of the output hub where its reactor's profile sells it and
- * that region's 30-day average daily volume. Products whose output hub is unknown are left out.
- */
-export function productVolumes(
-	data: Pick<PlannerData, 'dataset' | 'profiles' | 'volumes'> & {
-		hubs: Pick<PlannerHub, 'hubId' | 'regionId' | 'regionName'>[];
-	}
-): Record<number, ProductVolume> {
-	const hubOf = new Map(data.hubs.map((h) => [h.hubId, h]));
-	const result: Record<number, ProductVolume> = {};
-	for (const r of data.dataset.reactions) {
-		const hub = hubOf.get(data.profiles[r.reactor].market.outputHub);
-		if (!hub) continue;
-		result[r.product.typeId] = {
-			regionName: hub.regionName ?? `Region ${hub.regionId}`,
-			volume: data.volumes[hub.regionId]?.[r.product.typeId] ?? null
-		};
-	}
-	return result;
-}
+/** Every fuel block of the dataset. */
+export const fuelBlockTypeIds = (dataset: Dataset): Set<number> =>
+	new Set(
+		Object.values(dataset.types)
+			.filter((t) => isFuelBlock(dataset, t.typeId))
+			.map((t) => t.typeId)
+	);
 
-/** The planner's `dailyVolumes`: products with statistics only. */
-export function dailyVolumes(volumes: Record<number, ProductVolume>): Record<number, number> {
-	const result: Record<number, number> = {};
-	for (const [typeId, v] of Object.entries(volumes)) if (v.volume !== null) result[Number(typeId)] = v.volume;
-	return result;
-}
-
-/**
- * Every reaction input's market: the region of the input hub of the first reaction (dataset order) that
- * consumes it and that region's 30-day average daily volume. Inputs whose input hub is unknown are left
- * out.
- */
-export function inputVolumes(
-	data: Pick<PlannerData, 'dataset' | 'profiles' | 'volumes'> & {
-		hubs: Pick<PlannerHub, 'hubId' | 'regionId' | 'regionName'>[];
-	}
-): Record<number, ProductVolume> {
-	const hubOf = new Map(data.hubs.map((h) => [h.hubId, h]));
-	const result: Record<number, ProductVolume> = {};
-	for (const r of data.dataset.reactions) {
-		const hub = hubOf.get(data.profiles[r.reactor].market.inputHub);
-		if (!hub) continue;
-		for (const m of r.materials) {
-			result[m.typeId] ??= {
-				regionName: hub.regionName ?? `Region ${hub.regionId}`,
-				volume: data.volumes[hub.regionId]?.[m.typeId] ?? null
-			};
-		}
-	}
-	return result;
-}
-
-/** The planner's `inputDailyVolumes`: each hub's region volumes, keyed by hub id. */
+/** The planner's `dailyVolumes`: each hub's region volumes, keyed by hub id. */
 export function hubDailyVolumes(
 	data: Pick<PlannerData, 'volumes'> & { hubs: Pick<PlannerHub, 'hubId' | 'regionId'>[] }
 ): Record<string, Record<number, number>> {
 	return Object.fromEntries(data.hubs.map((h) => [h.hubId, data.volumes[h.regionId] ?? {}]));
 }
+
+/** Name of each hub's region, by hub id. */
+export const regionNames = (
+	hubs: Pick<PlannerHub, 'hubId' | 'regionId' | 'regionName'>[]
+): Record<string, string> =>
+	Object.fromEntries(hubs.map((h) => [h.hubId, h.regionName ?? `Region ${h.regionId}`]));
 
 /** Input hub and fallback hub every profile shares (names for warnings); `null` when profiles differ. */
 export interface InputMarket {
@@ -242,31 +196,14 @@ export interface SlotTime {
 	idle: number;
 }
 
-/**
- * Slot time of `reaction` over the slots its jobs occupy: a slot shared with another reaction counts only
- * its own jobs' durations there, any other slot the whole cycle. Without `jobSlots` (no slot sharing)
- * every job has a slot of its own. `own` = its runs from your targets (`null`: all of them).
- */
-export function slotTime(
-	reaction: PlanReaction,
-	sharedSlots: PlanResult['sharedSlots'],
-	cycleSeconds: number,
-	own: number | null
-): SlotTime {
-	let occupied = reaction.slots * cycleSeconds;
-	if (reaction.jobSlots) {
-		const shared = new Set(sharedSlots.map((s) => s.slot));
-		const bySlot = new Map<number, number>();
-		reaction.jobSlots.forEach((slot, i) =>
-			bySlot.set(slot, (bySlot.get(slot) ?? 0) + reaction.runsPerSlot[i] * reaction.runTimeSeconds)
-		);
-		occupied = 0;
-		for (const [slot, seconds] of bySlot) occupied += shared.has(slot) ? seconds : cycleSeconds;
-	}
-	const yoursRuns = Math.min(own ?? reaction.totalRuns, reaction.totalRuns);
-	const yours = yoursRuns * reaction.runTimeSeconds;
-	const auto = (reaction.totalRuns - yoursRuns) * reaction.runTimeSeconds;
-	return { yours, auto, idle: Math.max(0, occupied - yours - auto) };
+/** Slot time of `reaction`; `own` = its runs from your targets (`null`: all of them). */
+export function slotTime(reaction: PlanReaction, own: number | null): SlotTime {
+	const yours = Math.min(own ?? reaction.totalRuns, reaction.totalRuns);
+	return {
+		yours: yours * reaction.runTimeSeconds,
+		auto: (reaction.totalRuns - yours) * reaction.runTimeSeconds,
+		idle: reaction.occupancy.idleSeconds
+	};
 }
 
 export interface BuildBuyItem {
@@ -325,7 +262,8 @@ export function targetFootprint(input: PlanInput, target: PlanTarget): TargetFoo
 	return {
 		perLine: line.slotsUsed,
 		total: full.slotsUsed,
-		finalSlots: full.reactions.find((r) => r.blueprintTypeId === target.blueprintTypeId)?.slots ?? 0,
+		finalSlots:
+			full.reactions.find((r) => r.blueprintTypeId === target.blueprintTypeId)?.occupancy.slots ?? 0,
 		unitsPerLine: line.outputsPerCycle.find((o) => o.typeId === product)?.quantity ?? 0
 	};
 }

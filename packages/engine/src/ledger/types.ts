@@ -78,6 +78,8 @@ export type PriceSourceKind =
 	 * it): recorded and shown, but it makes no lot or sale and never needs review.
 	 */
 	| 'untracked'
+	/** An item of a contract between own parties: no price. */
+	| 'transfer'
 	/** Could not be priced reliably (no reference price, or items went both ways). */
 	| 'review'
 	/** The user's correction. */
@@ -286,7 +288,10 @@ export interface PricedContract {
 	iskIn: number;
 	/** Contract total ÷ reference total (step 3), else null. */
 	impliedPct: number | null;
-	/** One row per type and direction (records of one type merged). */
+	/**
+	 * One row per type and direction (records of one type merged). A transfer: one per tracked type, or a
+	 * single one when it moved none, with `incoming` false and price 0, which mean nothing there.
+	 */
 	items: PricedContractItem[];
 	needsReview: boolean;
 }

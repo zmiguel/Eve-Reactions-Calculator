@@ -259,7 +259,7 @@
 								data-contract-item={line.typeId}
 								data-untracked={untracked || undefined}
 							>
-								{@render item(line, untracked)}
+								{@render item(line, untracked || line.unlisted)}
 								{@render direction(line.incoming === null ? 'transfer' : line.incoming ? 'in' : 'out')}
 								<td class={ROW.quantity} translate="no">{formatNumber(line.quantity)}</td>
 								{#if line.price}

@@ -16,6 +16,7 @@ import {
 	selection,
 	typesByRole
 } from '../../../test/inventory';
+import { insertTransaction } from '../../../test/ledger';
 import { sessionUser } from '../../../test/sso';
 import { actions, load } from './+page.server';
 
@@ -225,7 +226,13 @@ describe('/account/inventory load', () => {
 
 	it('Paid: average cost of the remaining ledger lots, how much of the holding they cover, the user only', async () => {
 		const { env, types, user, other } = await accounts();
-		const source = insertSource(env.DB, { userId: 'u1', characterId: alpha.characterId, ownerName: 'Alpha' });
+		const source = insertSource(env.DB, {
+			userId: 'u1',
+			characterId: alpha.characterId,
+			ownerName: 'Alpha',
+			trackingEnabled: true
+		});
+		insertTransaction(env.DB, { userId: 'u1', sourceId: source, transactionId: 1, typeId: types.raw });
 		insertItems(env.DB, source, JITA, 'hangar', { [types.raw]: 12, [types.intermediate]: 4 });
 		selectBucket(env.DB, source, JITA, 'hangar');
 		expect((await pageData(env, user)).summary.showPaid).toBe(false);
@@ -254,6 +261,10 @@ describe('/account/inventory load', () => {
 		);
 		expect(byType.get(types.raw)).toEqual({ unitCost: 140, covered: 10 });
 		expect(byType.get(types.intermediate)).toBeNull();
+
+		// Tracking switched off: its lots count nowhere, also before the next rebuild.
+		env.DB.sqlite.exec('UPDATE inventory_sources SET tracking_enabled = 0');
+		expect((await pageData(env, user)).summary.showPaid).toBe(false);
 	});
 
 	it('nothing selected gives no_selection; running sources make the page refresh', async () => {

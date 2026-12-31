@@ -442,6 +442,7 @@ export const PLAN_EXAMPLE = {
 			depth: 0,
 			totalRuns: 244,
 			slots: 2,
+			occupancy: { slots: 2, sharedSlots: 0, idleSeconds: 7948.8, longestRuns: 122, spareRuns: 0 },
 			runsPerSlot: [122, 122],
 			firstCycle: 2,
 			runTimeSeconds: 4924.8,
@@ -459,6 +460,7 @@ export const PLAN_EXAMPLE = {
 			depth: 1,
 			totalRuns: 120,
 			slots: 1,
+			occupancy: { slots: 1, sharedSlots: 0, idleSeconds: 13824.0, longestRuns: 120, spareRuns: 2 },
 			runsPerSlot: [120],
 			firstCycle: 1,
 			runTimeSeconds: 4924.8,
@@ -476,6 +478,7 @@ export const PLAN_EXAMPLE = {
 			depth: 1,
 			totalRuns: 120,
 			slots: 1,
+			occupancy: { slots: 1, sharedSlots: 0, idleSeconds: 13824.0, longestRuns: 120, spareRuns: 2 },
 			runsPerSlot: [120],
 			firstCycle: 1,
 			runTimeSeconds: 4924.8,
@@ -524,6 +527,8 @@ export const PLAN_EXAMPLE = {
 			shipping: 0,
 			volume: 11820,
 			availableAtInputHub: 1235880,
+			hubId: 'jita',
+			dailyVolume: 599848,
 			dailyVolumeSharePct: 0.0563
 		},
 		{
@@ -536,6 +541,8 @@ export const PLAN_EXAMPLE = {
 			shipping: 0,
 			volume: 585.6,
 			availableAtInputHub: 4802211,
+			hubId: 'jita',
+			dailyVolume: 1836600,
 			dailyVolumeSharePct: 0.0911
 		},
 		{
@@ -548,6 +555,8 @@ export const PLAN_EXAMPLE = {
 			shipping: 0,
 			volume: 585.6,
 			availableAtInputHub: 3961022,
+			hubId: 'jita',
+			dailyVolume: 1601094,
 			dailyVolumeSharePct: 0.1045
 		},
 		{
@@ -560,6 +569,8 @@ export const PLAN_EXAMPLE = {
 			shipping: 0,
 			volume: 585.6,
 			availableAtInputHub: 2730118,
+			hubId: 'jita',
+			dailyVolume: 2139569,
 			dailyVolumeSharePct: 0.0782
 		},
 		{
@@ -572,6 +583,8 @@ export const PLAN_EXAMPLE = {
 			shipping: 0,
 			volume: 585.6,
 			availableAtInputHub: 6520447,
+			hubId: 'jita',
+			dailyVolume: 3582747,
 			dailyVolumeSharePct: 0.0467
 		}
 	],
@@ -643,6 +656,8 @@ export const PLAN_EXAMPLE = {
 			fees: 14741162.4,
 			shipping: 0,
 			volume: 24400,
+			hubId: 'jita',
+			dailyVolume: 2828349,
 			dailyVolumeSharePct: 12.3242
 		}
 	],

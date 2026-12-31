@@ -4,6 +4,7 @@
  * block is a pure function of {@link OverviewFacts} (loaded once per request) and the period bounds;
  * the page load and the `/profits/data/*` table endpoints share them.
  */
+import { countedStreamSql } from '@reactions/db';
 import type { Dataset } from '@reactions/engine';
 import { paginate, pageParam, SHORT_PAGE_SIZE, type Paged } from '#lib/paging.js';
 import type {
@@ -26,7 +27,14 @@ import { passedOn } from '#lib/jobs/passed-on.js';
 import { listJobRows, rowContext, runningOutput, type JobListRow, type JobsLocals } from './jobs.ts';
 import { getDataset } from './data.ts';
 import { ledgerReviewCount } from './ledger.ts';
-import { materialBlueprintIds } from './ledger-item.ts';
+import {
+	countedPrice,
+	fuelBlockBlueprints,
+	fuelBlockJob,
+	fuelBlockLot,
+	trackedRef,
+	trackedSource
+} from './tracked-rows.ts';
 import { getTrackingSettings } from './tracking-settings.ts';
 
 export const PROFIT_PERIODS: readonly ProfitPeriod[] = ['7', '30', '90', '365', 'all'];
@@ -124,42 +132,13 @@ interface FuelJobSqlRow {
 	cost: number;
 }
 
-/**
- * SQL condition: ledger lot `l` was not made by a fuel block job (a bought batch, or a reaction job's
- * output). Fuel block jobs are the only manufacturing jobs (1) whose output is a batch.
- */
-const NOT_FUEL_BLOCK_LOT = `NOT (l.origin = 'job' AND EXISTS (SELECT 1 FROM tracked_jobs f
-	WHERE f.user_id = l.user_id AND f.job_id = CAST(substr(l.origin_ref, 5) AS INTEGER) AND f.activity_id = 1))`;
-
-/**
- * Refs (`transaction:<id>`, `contract:<id>`, `job:<id>`) of rows of the user's tracking-on connections,
- * plus `manual:<id>` of the purchases the user entered (no connection). Jobs of every activity on
- * purpose: manufacturing uses of reaction output have `job:<id>` refs.
- */
-const TRACKED = `WITH tracked(ref) AS (
-	SELECT 'transaction:' || t.transaction_id FROM tracked_transactions t
-	JOIN inventory_sources s ON s.source_id = t.source_id AND s.user_id = t.user_id
-	WHERE t.user_id = ?1 AND s.tracking_enabled = 1
-	UNION ALL
-	SELECT 'contract:' || c.contract_id FROM tracked_contracts c
-	JOIN inventory_sources s ON s.source_id = c.source_id AND s.user_id = c.user_id
-	WHERE c.user_id = ?1 AND s.tracking_enabled = 1
-	UNION ALL
-	SELECT 'job:' || j.job_id FROM tracked_jobs j
-	JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
-	WHERE j.user_id = ?1 AND s.tracking_enabled = 1
-	UNION ALL
-	SELECT 'manual:' || m.entry_id FROM manual_entries m WHERE m.user_id = ?1
-)`;
-
 const SQL = {
 	/**
-	 * Purchases (`incoming` 1) and sales at their net unit price; transfers between own parties and "Not
-	 * tracked" prices (items no reaction or fuel block uses) left out.
+	 * Purchases (`incoming` 1) and sales that count, at their net unit price.
 	 * Entered purchases have no `ledger_prices` row: their price is the one the user entered.
 	 */
-	prices: `${TRACKED} SELECT ref, type_id, incoming, at, quantity, unit_price FROM ledger_prices
-		WHERE user_id = ?1 AND transfer = 0 AND source_kind <> 'untracked' AND ref IN (SELECT ref FROM tracked)
+	prices: `SELECT lp.ref, lp.type_id, lp.incoming, lp.at, lp.quantity, lp.unit_price FROM ledger_prices lp
+		WHERE lp.user_id = ?1 AND ${countedPrice('lp')} AND ${trackedRef('lp', 'ref')}
 		UNION ALL
 		SELECT 'manual:' || entry_id, type_id, 1, date, quantity, unit_price FROM manual_entries
 		WHERE user_id = ?1 AND quantity > 0`,
@@ -167,41 +146,42 @@ const SQL = {
 	 * What reaction jobs and sales took from which kind of batch (`fuel_block` 1: a batch a fuel block job
 	 * made; fuel block jobs' own uses are left out by the callers, which only count reaction jobs).
 	 */
-	uses: `${TRACKED} SELECT u.use_kind, u.use_ref, u.quantity, u.unit_cost, l.type_id, l.origin,
-			CASE WHEN ${NOT_FUEL_BLOCK_LOT} THEN 0 ELSE 1 END AS fuel_block
+	uses: `SELECT u.use_kind, u.use_ref, u.quantity, u.unit_cost, l.type_id, l.origin,
+			${fuelBlockLot('l')} AS fuel_block
 		FROM ledger_uses u JOIN ledger_lots l ON l.user_id = u.user_id AND l.lot_id = u.lot_id
 		WHERE u.user_id = ?1 AND u.use_kind IN ('job', 'sale')
-			AND u.use_ref IN (SELECT ref FROM tracked) AND l.origin_ref IN (SELECT ref FROM tracked)`,
+			AND ${trackedRef('u', 'use_ref')} AND ${trackedRef('l', 'origin_ref')}`,
 	/**
 	 * Reaction output taken by manufacturing jobs of tracking-on connections, dated at the manufacturing
 	 * job's start, with what one unit counted for (null = its unit cost).
 	 */
-	manufacturing: `${TRACKED} SELECT m.start_date AS at, u.quantity, u.unit_cost,
+	manufacturing: `SELECT m.start_date AS at, u.quantity, u.unit_cost,
 			COALESCE(u.unit_value, u.unit_cost) AS unit_value, l.type_id
 		FROM ledger_uses u JOIN ledger_lots l ON l.user_id = u.user_id AND l.lot_id = u.lot_id
 		JOIN tracked_jobs m ON m.user_id = u.user_id AND u.use_ref = 'job:' || m.job_id
-		JOIN inventory_sources s ON s.source_id = m.source_id AND s.user_id = m.user_id
-		WHERE u.user_id = ?1 AND u.use_kind = 'manufacturing' AND m.activity_id = 1 AND s.tracking_enabled = 1
-			AND l.origin = 'job' AND l.origin_ref IN (SELECT ref FROM tracked) AND ${NOT_FUEL_BLOCK_LOT}`,
+		WHERE u.user_id = ?1 AND u.use_kind = 'manufacturing' AND m.activity_id = 1 AND ${trackedSource('m')}
+			AND l.origin = 'job' AND ${trackedRef('l', 'origin_ref')} AND NOT ${fuelBlockLot('l')}`,
 	/** Output of the user's reaction jobs still held (fuel blocks they built are not reaction output). */
-	held: `${TRACKED} SELECT type_id, remaining, unit_cost FROM ledger_lots l
-		WHERE user_id = ?1 AND origin = 'job' AND remaining > 0 AND origin_ref IN (SELECT ref FROM tracked)
-			AND ${NOT_FUEL_BLOCK_LOT}`,
+	held: `SELECT l.type_id, l.remaining, l.unit_cost FROM ledger_lots l
+		WHERE l.user_id = ?1 AND l.origin = 'job' AND l.remaining > 0 AND ${trackedRef('l', 'origin_ref')}
+			AND NOT ${fuelBlockLot('l')}`,
 	/**
-	 * Start date and cost of the fuel block jobs of tracking-on connections (`?2`: JSON array of the
-	 * material-making blueprints): money spent, though they are not reaction jobs.
+	 * Start date and cost of the fuel block jobs of tracking-on connections (`?2`:
+	 * `fuelBlockBlueprints`): money spent, though they are not reaction jobs.
 	 */
 	fuelJobs: `SELECT j.start_date, COALESCE(r.job_cost, j.cost, 0) AS cost FROM tracked_jobs j
-		JOIN inventory_sources s ON s.source_id = j.source_id AND s.user_id = j.user_id
 		LEFT JOIN job_results r ON r.user_id = j.user_id AND r.job_id = j.job_id
-		WHERE j.user_id = ?1 AND s.tracking_enabled = 1 AND j.activity_id = 1
-			AND j.blueprint_type_id IN (SELECT value FROM json_each(?2))`,
+		WHERE j.user_id = ?1 AND ${trackedSource('j')} AND ${fuelBlockJob('j', '?2')}`,
 	state: 'SELECT rebuilt_at, dirty FROM ledger_state WHERE user_id = ?1',
-	/** Tracking-on connections whose sync or one of its streams failed or was denied. */
+	/**
+	 * Tracking-on connections whose sync failed or was denied, or one of the streams the connections page
+	 * lists for them: those they count, and `blueprints` once read.
+	 */
 	failing: `SELECT COUNT(*) AS n FROM inventory_sources s
 		WHERE s.user_id = ?1 AND s.tracking_enabled = 1
 			AND (s.tracking_status IN ('error', 'denied') OR EXISTS (SELECT 1 FROM tracking_streams ts
-				WHERE ts.source_id = s.source_id AND ts.status IN ('error', 'denied')))`
+				WHERE ts.source_id = s.source_id AND ts.status IN ('error', 'denied')
+					AND (ts.stream = 'blueprints' OR ${countedStreamSql('s', 'ts.stream')})))`
 } as const;
 
 export interface OverviewTrade {
@@ -290,7 +270,7 @@ export async function loadOverviewFacts(
 				: getDataset(env).then((dataset) => ({ rows: [], dataset, value: () => null })),
 		page
 			? getDataset(env).then((dataset) =>
-					db.prepare(SQL.fuelJobs).bind(userId, materialBlueprintIds(dataset)).all<FuelJobSqlRow>()
+					db.prepare(SQL.fuelJobs).bind(userId, fuelBlockBlueprints(dataset)).all<FuelJobSqlRow>()
 				)
 			: { results: [] as FuelJobSqlRow[] }
 	]);

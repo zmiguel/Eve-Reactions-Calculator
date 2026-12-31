@@ -62,7 +62,7 @@ describe('POST /api/v2/plan', () => {
 			buyInsteadOfBuild: [16659],
 			stock: { 16663: 500 },
 			ownedFormulas: { 46205: 1 },
-			dailyVolumes: { 16670: 3_588_569 }
+			dailyVolumes: { jita: { 16670: 3_588_569 } }
 		});
 		const { horizon: _horizon, ...api } = expected;
 		expect(body).toEqual(JSON.parse(JSON.stringify(api)));

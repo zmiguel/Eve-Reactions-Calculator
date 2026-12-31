@@ -711,6 +711,14 @@ Until this release the updater did not store manufacturing jobs of blueprints th
 5. After that resync, mark every ledger for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick. Then check that `SELECT COUNT(*) FROM ledger_uses WHERE use_kind = 'consumed'` is above 0 when users built ships, modules or ammunition from tracked materials.
 6. Build and deploy the web preview. Check the item page of a mineral or moon material a manufacturing job used. The batch shows "Used in manufacturing: <product>" without a value, and fewer remaining units. The Overview and Jobs figures are as before. Then deploy the web production.
 
+### 3.3.2 (transfer contracts in the ledger) release order
+
+The rebuild now stores the contracts between a user's own characters and corporations, and the ledger pages list only what it stored. Keep steps 2 and 3 close together: the 3.3.1 web shows the stored transfers as sales for 0 ISK. The totals are not affected.
+
+1. Build and deploy the web preview and check it. A ledger does not list its transfer contracts until its rebuild.
+2. Deploy the updater, then mark the ledgers with contracts for a rebuild: `npx wrangler d1 execute reactions-core --remote --command "UPDATE ledger_state SET dirty = 1 WHERE user_id IN (SELECT user_id FROM tracked_contracts)"`. The cron rebuilds `TRACKING_LEDGERS_PER_TICK` (10) ledgers per tick.
+3. When the first tick has rebuilt its ledgers without errors, deploy the web production. The other ledgers follow by themselves. `SELECT COUNT(*) FROM ledger_state WHERE dirty <> 0` is then near 0.
+
 ### Rotating secrets
 
 | Secret                                                  | How                                                                                                                                                                                                                                                                                                                  | Effect                                                                                                                                      |
