@@ -142,7 +142,7 @@ describe('PlannerTargets', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
-	it('shows each target’s slot footprint', async () => {
+	it("shows each target's slot footprint", async () => {
 		const { container } = setup();
 		// 3 slots for one line, 4 for two: the lines share their intermediates, so no figure per line.
 		expect(slotsText(container)).toBe('4 slots');
@@ -213,7 +213,7 @@ describe('PlannerTargets', () => {
 				chosen(row.querySelector('select[aria-label^="Product"]')!)
 			);
 
-		it('lists them below the user’s targets, under a heading of their own, each with what it adds', () => {
+		it("lists them below the user's targets, under a heading of their own, each with what it adds", () => {
 			const { container } = setup(mixed);
 			expect(products(userList())).toEqual(['Crystalline Carbonide']);
 			expect(products(autoList())).toEqual(['Fullerides', 'Crystalline Carbonide']);
@@ -228,7 +228,7 @@ describe('PlannerTargets', () => {
 			expect(lines(2).value).toBe('3');
 		});
 
-		it('“Clear auto-fill” removes only the auto-fill targets', async () => {
+		it('"Clear auto-fill" removes only the auto-fill targets', async () => {
 			const { container } = setup(mixed);
 			await fireEvent.click(screen.getByRole('button', { name: 'Clear auto-fill' }));
 			expect(autoGroup(container)).toBeNull();
@@ -237,7 +237,7 @@ describe('PlannerTargets', () => {
 			expect(lines(1).value).toBe('2');
 		});
 
-		it('editing an auto-fill target makes it the user’s own', async () => {
+		it("editing an auto-fill target makes it the user's own", async () => {
 			const { container } = setup(mixed);
 			await fireEvent.change(lines(2), { target: { value: '5' } });
 			expect(products(userList())).toEqual(['Crystalline Carbonide', 'Fullerides']);

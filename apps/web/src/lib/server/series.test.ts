@@ -64,7 +64,7 @@ describe('getProfitSeries', () => {
 		expect(await getProfitSeries(asEnv(env), reaction, calc.ctx, 'all', opts)).toHaveLength(40);
 	});
 
-	it('computes each day with that day’s prices, current adjusted prices and cost index', async () => {
+	it("computes each day with that day's prices, current adjusted prices and cost index", async () => {
 		const { env, calc, bySlug } = await setup();
 		const reaction = bySlug('caesarium-cadmide');
 		const types = chainTypes(reaction, producerIndex(calc.dataset), false);

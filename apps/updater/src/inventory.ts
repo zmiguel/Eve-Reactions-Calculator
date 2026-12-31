@@ -8,7 +8,7 @@ import type { InventorySyncParams } from './workflows/inventory-sync.ts';
 /** `last_error` of a sync that stayed `running` past `INVENTORY_RUN_STALE_MINUTES`. */
 export const STALE_SYNC_ERROR = 'sync did not finish';
 /** `last_error` of a claimed sync whose workflow instance id was already used. */
-export const SYNC_ALREADY_RAN = 'This sync had already run; the next sync tries again.';
+export const SYNC_ALREADY_RAN = 'This sync had already run. The next sync tries again.';
 
 /**
  * Marks `running` syncs started at or before `?2` (or without a start time) as `error`; `?1` limits

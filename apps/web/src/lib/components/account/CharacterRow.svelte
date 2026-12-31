@@ -118,7 +118,7 @@
 			label="Remove…"
 			name="Remove {character.name}"
 			warning={onlyCharacter
-				? 'This is your only character: removing it deletes your account.'
+				? 'This is your only character. Removing it deletes your account.'
 				: 'This also removes what was synced with it: its connection, structure markets, jobs and trades.'}
 		>
 			<form method="POST" action="?/remove" {@attach enhance()}>

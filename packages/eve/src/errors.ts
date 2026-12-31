@@ -6,19 +6,19 @@
  */
 
 /** Any failure without a better user-facing sentence. */
-export const ERROR_INTERNAL = 'Something went wrong on our side; it will be retried.';
+export const ERROR_INTERNAL = 'Something went wrong on our side. It will be retried.';
 
 /** `characters.last_error`: refresh token revoked, expired or missing (`token_status = 'invalid'`). */
 export const TOKEN_ERROR_REVOKED =
-	'The login of this character expired or was revoked; enable the feature again.';
+	'The login of this character expired or was revoked. Enable the feature again.';
 /** `characters.last_error`: token issued by an EVE SSO application this deployment has no credentials for. */
 export const TOKEN_ERROR_APP_RETIRED =
-	'This character logged in through an EVE application this site no longer uses; enable the feature again.';
+	'This character logged in through an EVE application this site no longer uses. Enable the feature again.';
 /** `characters.last_error`: EVE SSO could not be reached or answered 5xx. */
-export const TOKEN_ERROR_SSO_DOWN = 'EVE Online did not answer; it will be retried.';
+export const TOKEN_ERROR_SSO_DOWN = 'EVE Online did not answer. It will be retried.';
 
 /** `characters.last_error`: EVE SSO refused the refresh with another HTTP status. */
-export const tokenErrorHttp = (status: number) => `EVE Online answered HTTP ${status}; it will be retried.`;
+export const tokenErrorHttp = (status: number) => `EVE Online answered HTTP ${status}. It will be retried.`;
 
 /** Texts that only come from code, logs or the database, never from a sentence written for users. */
 const INTERNAL_MARKERS = [

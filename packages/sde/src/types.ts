@@ -188,8 +188,8 @@ export interface IndustryModifierSource {
  */
 export interface IndustrySources {
 	/**
-	 * Type id → activity it is listed for → its material bonus sources (empty when it only has time or
-	 * cost bonuses for that activity).
+	 * Material bonus sources by type id, then by the activity it is listed for (empty when it only has time
+	 * or cost bonuses for that activity).
 	 */
 	modifierSources: Map<number, Partial<Record<IndustryActivity, IndustryModifierSource[]>>>;
 	filters: IndustryFilter[];

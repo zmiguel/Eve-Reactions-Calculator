@@ -357,8 +357,9 @@ export async function setSwitch(
 
 /**
  * Stores the wallet divisions (1 to 7) profit tracking counts for the account's corporation connection
- * `sourceId`: every division → null (also the ones that appear later), none → 400. With Profit tracking
- * on, the ledger is rebuilt (rows of divisions no longer counted drop out).
+ * `sourceId`: every division is stored as null, which also covers the ones that appear later. No division
+ * answers 400. With Profit tracking on, the ledger is rebuilt (rows of divisions no longer counted drop
+ * out).
  */
 export async function saveWalletDivisions(
 	env: Env,

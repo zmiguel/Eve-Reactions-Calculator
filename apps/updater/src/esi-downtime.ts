@@ -15,7 +15,7 @@ export const ESI_ONLINE_KV_KEY = (date: string): string => `esi:online:${date}`;
 
 /** Answer of a manual run that needed ESI during the downtime. */
 export const ESI_DOWNTIME_MESSAGE =
-	'ESI is in its daily downtime (from 10:55 UTC until the server is back); try again later.';
+	'ESI is in its daily downtime (from 10:55 UTC until the server is back). Try again later.';
 
 // Per-isolate memo: the gate runs before every ESI request, so a confirmed day must cost nothing and
 // a failed check must not turn every blocked request into another `/status` call.

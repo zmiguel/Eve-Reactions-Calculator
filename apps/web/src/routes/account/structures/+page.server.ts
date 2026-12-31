@@ -68,7 +68,7 @@ export const actions: Actions = {
 		if (!outcome.ok) return fail(400, { error: outcome.message });
 		const prices = outcome.enabled
 			? 'Prices arrive with the next price refresh.'
-			: 'An admin has disabled this market; its prices are not refreshed.';
+			: 'An admin has disabled this market, so its prices are not refreshed.';
 		return { notice: `${outcome.name} added. ${prices}` };
 	},
 

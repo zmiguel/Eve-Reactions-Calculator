@@ -7,7 +7,7 @@
 		description: string;
 		/** Path of the canonical URL (query strings are dropped). */
 		path: string;
-		/** `true` → `noindex`; a string is used verbatim (e.g. `noindex, follow`). */
+		/** `true` sets `noindex`. A string is used verbatim (e.g. `noindex, follow`). */
 		noindex?: boolean | string;
 		jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 	}

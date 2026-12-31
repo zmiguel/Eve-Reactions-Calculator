@@ -121,7 +121,7 @@ const inJson = (column: SQLiteColumn, ids: readonly number[]) =>
 export interface DailyHubPrices {
 	hubs: PriceBook['hubs'];
 	approximate: boolean;
-	/** Hub id → types priced with the regional average that day. */
+	/** Types priced with the regional average that day, by hub id. */
 	regional: Map<string, Set<number>>;
 }
 

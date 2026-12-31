@@ -51,30 +51,30 @@
 		{
 			term: 'Shipping',
 			formula: '(quantity × volume × ISK per m³ + quantity × unit price × collateral %) × (1 − discount %)',
-			text: 'For inputs and outputs separately; the discount covers e.g. a volume discount from your hauling service.'
+			text: 'Applies to inputs and outputs separately. The discount covers, for example, a volume discount from your hauling service.'
 		},
 		{
 			term: 'Reprocessing',
-			text: 'Unrefined products use your reprocessing yield; Prismaticite outputs use the configured roll between the minimum and maximum quantity.'
+			text: 'Unrefined products use your reprocessing yield. Prismaticite outputs use the configured roll between the minimum and maximum quantity.'
 		}
 	];
 
 	const MARKET: Entry[] = [
 		{
 			term: 'Buying inputs',
-			text: 'Buy orders pay the broker fee; instant buys pay the sell price; contracts use the buy, sell or split price without fees.'
+			text: 'Buy orders pay the broker fee. Instant buys pay the sell price. Contracts use the buy, sell or split price without fees.'
 		},
 		{
 			term: 'Market depth',
-			text: 'With buy orders or instant buys, an input is bought at the input hub only up to the units its sell orders currently list (shared by every job of a chain or plan); the rest is bought at your "Buy missing inputs from" hub (default Jita 4-4) with the same method and fees. Contracts and past prices are not split.'
+			text: 'With buy orders or instant buys, an input is bought at the input hub only up to the units its sell orders currently list. Every job of a chain or plan shares those units. The rest is bought at your "Buy missing inputs from" hub (default Jita 4-4) with the same method and fees. Contracts and past prices are not split.'
 		},
 		{
 			term: 'Selling outputs',
-			text: 'Sell orders pay broker fee + sales tax; instant sells pay the buy price and sales tax; contracts pay no fees.'
+			text: 'Sell orders pay the broker fee and sales tax. Instant sells get the buy price and pay sales tax. Contracts pay no fees.'
 		},
 		{
 			term: 'Home page lists',
-			text: "They only show products the market can take: one slot's daily output must be at most 10% of the units traded per day (30-day average) in the output hub's region."
+			text: "They only show products the market can absorb. One slot's daily output must be at most 10% of the units traded per day (30-day average) in the output hub's region."
 		}
 	];
 
@@ -105,7 +105,7 @@
 		},
 		{
 			term: 'Material use',
-			text: "It follows the structure each job ran in, its rigs (a structure fits one rig of each kind) and, for manufacturing, the blueprint's material efficiency. EVE tells most of this; you fill in the rest on the profit tracking settings page. A reaction job whose structure or rigs are not known uses the ME rig of your reactor settings."
+			text: "It follows the structure each job ran in, its rigs and, for manufacturing, the blueprint's material efficiency. A structure fits one rig of each kind. EVE reports most of this, and you fill in the rest on the profit tracking settings page. A reaction job whose structure or rigs are not known uses the ME rig of your reactor settings."
 		},
 		{
 			term: 'Your changes',
@@ -113,7 +113,7 @@
 		},
 		{
 			term: 'Where prices come from',
-			text: "A buy value on a given day is the daily average of the market hub of your contract price rule, or else the average of its region that day, or else the hub's current price. Expected profit values the output you still hold at today's prices with your calculator settings. For a running job it is an estimate: the output the job will make at today's value, less its inputs and job cost."
+			text: "A buy value on a given day is the daily average of the market hub of your contract price rule, or else the average of its region that day, or else the hub's current price. Expected profit values the output you still hold at today's prices with your calculator settings. For a running job it is an estimate. It takes the output the job will make at today's value, less its inputs and job cost."
 		}
 	];
 
@@ -132,7 +132,7 @@
 		},
 		{
 			term: 'What does "Profit / slot / day" mean?',
-			text: 'Profit divided by the reaction slot-days it takes, so reactions of different length and full chains (which occupy several slots) compare fairly. With single-slot allocation that is the summed duration of every job; with optimal slots it is every allocated slot × the cycle length.'
+			text: 'Profit divided by the reaction slot-days it takes, so you can compare reactions of different length, and full chains, which occupy several slots. With single-slot allocation the slot-days are the summed duration of every job. With optimal slots they are every allocated slot × the cycle length.'
 		},
 		{
 			term: 'Is chain surplus counted as profit?',
@@ -140,16 +140,16 @@
 		},
 		{
 			term: 'Can I use the data in my spreadsheet?',
-			text: 'Yes. Profits, prices, price history and cost indices can be fetched as CSV (format=csv) for Google Sheets IMPORTDATA: see the',
+			text: 'Yes. Profits, prices, price history and cost indices can be fetched as CSV (format=csv) for Google Sheets IMPORTDATA. See the',
 			link: { href: '/api', label: 'API page' }
 		},
 		{
 			term: 'Does the site use cookies?',
-			text: 'The site sets only functional cookies: your theme choice, the view and sorting you last picked on the reaction lists and the home page, your calculator settings once you save them on the Settings page (just the values you changed from the defaults; "Reset to defaults" removes it) and, when you log in, a session cookie plus a short-lived one during the EVE login. Settings you changed on the old version of the site are carried over once into the new settings cookie, and the old cookies are removed.'
+			text: 'The site sets only functional cookies. They hold your theme choice, the view and sorting you last picked on the reaction lists and the home page, and your calculator settings once you save them on the Settings page. The settings cookie holds only the values you changed from the defaults, and "Reset to defaults" removes it. When you log in, the site also sets a session cookie, plus a short-lived one during the EVE login. Settings you changed on the old version of the site are carried over once into the new settings cookie, and the old cookies are removed.'
 		},
 		{
 			term: 'Does the site use analytics?',
-			text: 'Yes: Rybbit, selfhosted, and Cloudflare Web Analytics. They record page views, errors and page speed.'
+			text: 'Yes. It uses self-hosted Rybbit and Cloudflare Web Analytics. They record page views, errors and page speed.'
 		}
 	];
 
@@ -161,7 +161,7 @@
 
 <Seo
 	title="About"
-	description="How the EVE Online Reactions Calculator computes reaction profits: material and time efficiency, job costs, market fees, shipping and data sources."
+	description="How the EVE Online Reactions Calculator computes reaction profits, with material and time efficiency, job costs, market fees, shipping and data sources."
 	path="/about"
 />
 
@@ -213,8 +213,8 @@
 			<h2 class="title-2">Methodology</h2>
 			<p>
 				Every published reaction formula from the EVE Online static data export is evaluated with your
-				settings (structure, rigs, system, skills, market methods, taxes and shipping). All formulas are
-				listed below.
+				structure, rigs, system, skills, market methods, taxes and shipping settings. All formulas are listed
+				below.
 			</p>
 			{@render entries(FORMULAS)}
 		</section>
@@ -227,25 +227,26 @@
 		<section id="chains">
 			<h2 class="title-2">Chains</h2>
 			<p>
-				Chains build every intermediate that is itself a reaction product (each with its own reactor
-				settings). The chain slot allocation (Settings) decides how they occupy slots:
+				Chains build every intermediate that is itself a reaction product, each with its own reactor settings.
+				The chain slot allocation in Settings decides how they occupy slots:
 			</p>
 			<dl class={ENTRIES}>
 				<div>
 					<dt class="font-semibold text-ink">Single slot</dt>
 					<dd>
-						Runs one line of the chain job after job in one slot, and profit per slot-day = profit ÷ the
-						summed job time in days.
+						Runs one line of the chain, job after job, in one slot. Profit per slot-day = profit ÷ the summed
+						job time in days.
 					</dd>
 				</div>
 				<div>
 					<dt class="font-semibold text-ink">Optimal slots</dt>
 					<dd>
-						Runs 1 to Max parallel lines (setting, default 4) parallel lines of the final product (or a line
-						count you pick on the reaction page) and gives every reaction ⌈runs ÷ runs per cycle⌉ slots,
-						picking the line count with the highest profit per slot (surplus intermediates count here, as they
-						carry over; within 0.5 %, the fewest lines). It shows one steady cycle after the build-up: profit
-						per slot-day = profit per cycle ÷ (slots × cycle days).
+						Tries 1 up to "Max parallel lines" (a setting, default 4) lines of the final product, or uses a
+						line count you pick on the reaction page. Every reaction gets ⌈runs ÷ runs per cycle⌉ slots. The
+						line count with the highest profit per slot wins, and among counts within 0.5 % of each other the
+						fewest lines win. Surplus intermediates count in this choice, as they carry over. The page shows
+						one steady cycle after the build-up. Profit per slot-day = profit per cycle ÷ (slots × cycle
+						days).
 					</dd>
 				</div>
 			</dl>
@@ -256,38 +257,38 @@
 			<p>
 				The targets start together and every intermediate runs in the cycle before the job using it, so a
 				chain is steady after one cycle per level. A target given as units per cycle runs enough runs to make
-				them; the rest of the last run is sold with the outputs.
+				them. The rest of the last run is sold with the outputs.
 			</p>
 			<div class={[BLOCKS, 'gap-y-4']}>
 				<div class="space-y-1.5">
 					<h3 class="title-3">Stock you hold</h3>
 					<p>
-						Stock you hold of an intermediate feeds the earliest cycles first: its reaction starts later or
-						runs fewer runs in its first cycle (and so do the reactions feeding it), and the targets can start
-						sooner. The build-up never takes longer than without stock. Stock of a bought material covers the
-						earliest start-up purchases.
+						Stock you hold of an intermediate goes to the earliest cycles first. Its reaction starts later or
+						runs fewer runs in its first cycle, and so do the reactions that make its inputs. The targets can
+						start sooner. The build-up never takes longer than without stock. Stock of a bought material
+						covers the earliest start-up purchases.
 					</p>
 					<p>
-						Stock is valued at market price: it lowers the initial investment (start-up purchases and job
-						costs up to the first steady cycle, plus formulas) but not the profit per cycle. Stock the
-						start-up does not use is listed as not used.
+						Stock is valued at market price. It lowers the initial investment but not the profit per cycle.
+						The initial investment is the start-up purchases and job costs up to the first steady cycle, plus
+						formulas. Stock the start-up does not use is listed as not used.
 					</p>
 				</div>
 				<div class="space-y-1.5">
 					<h3 class="title-3">Shopping list</h3>
 					<p>
-						The shopping list for a number of cycles (1 to 52) adds up everything those cycles buy; with
-						"Subtract my stock" on, your stock covers its earliest purchases over all those cycles, and stock
-						of an intermediate saves its reaction's runs (and their inputs) in later cycles too.
+						The shopping list for a number of cycles (1 to 52) adds up everything those cycles buy. With
+						"Subtract my stock" on, your stock covers its earliest purchases over all those cycles. Stock of
+						an intermediate also saves its reaction's runs, and their inputs, in later cycles.
 					</p>
 				</div>
 				<div class="space-y-1.5">
 					<h3 class="title-3">Shared slots</h3>
 					<p>
 						With shared slots, each reaction runs as many full slots as it can and its leftover runs become
-						one shorter job; these jobs of different reactions share a slot, one after another (when a job
-						ends you change the slot to the next one). The Shared slots setting uses them always, only while
-						the plan has auto-fill targets (the default), or never.
+						one shorter job. These jobs of different reactions share a slot, one after another. When a job
+						ends, you start the next one in the same slot. The Shared slots setting uses them always, only
+						while the plan has auto-fill targets (the default), or never.
 					</p>
 				</div>
 			</div>
@@ -297,15 +298,15 @@
 			<h2 class="title-2">Use what I have</h2>
 			<div class={RUNNING}>
 				<p>
-					This part of the planner plans 1 to 12 cycles of reactions (one cycle is one round of jobs of your
-					cycle length; later cycles can use what earlier ones made) that turn the stock you hold into more
-					value, buying nothing but fuel blocks (and formulas, at market price, if you allow formulas you
-					don't own).
+					This part of the planner plans 1 to 12 cycles of reactions that turn the stock you hold into more
+					value. One cycle is one round of jobs of your cycle length, and later cycles can use what earlier
+					ones made. The plan buys only fuel blocks. If you allow formulas you don't own, it also buys
+					formulas at market price.
 				</p>
 				<p>
-					Items count at their sale value after fees, taxes and output shipping; items without a price count
-					0. It aims for final products: an intermediate it makes and still holds at the end counts only at
-					what went into it, so intermediates are made to feed later jobs.
+					Items count at their sale value after fees, taxes and output shipping. Items without a price count
+					0. The plan aims for final products. An intermediate it makes and still holds at the end counts only
+					at what went into it, so the plan makes intermediates only to use them in later jobs.
 				</p>
 				<p>
 					It maximises what you hold at the end minus the ISK spent on fuel, job costs and formulas, then

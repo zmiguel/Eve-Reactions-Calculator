@@ -133,7 +133,7 @@ describe('/account/permissions/[characterId] ?/save', () => {
 		expect(new URL(redirect!).searchParams.has('scope')).toBe(false);
 	});
 
-	it('rejects unknown features and characters that are not the account’s own, starting nothing', async () => {
+	it("rejects unknown features and characters that are not the account's own, starting nothing", async () => {
 		for (const [features, id, status] of [
 			['assets,wallet', '90000001', 400],
 			['login', '90000001', 400],

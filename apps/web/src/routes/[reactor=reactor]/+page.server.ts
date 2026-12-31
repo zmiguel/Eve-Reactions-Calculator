@@ -19,7 +19,7 @@ export const load: PageServerLoad = async ({ params, url, locals }) => {
 	if (date !== null && !isValidDateParam(date, bounds)) {
 		error(
 			400,
-			`Invalid date "${date}": use YYYY-MM-DD between ${bounds.min} and ${bounds.max} (last ${MAX_HISTORY_DAYS} days).`
+			`Invalid date "${date}". Use YYYY-MM-DD between ${bounds.min} and ${bounds.max} (last ${MAX_HISTORY_DAYS} days).`
 		);
 	}
 	const page = { reactor, date, bounds, noindex: date !== null };

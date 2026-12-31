@@ -57,7 +57,7 @@
 
 <PageHeader
 	title="Jobs"
-	intro="Every reaction job of your tracked characters and corporations: what it cost and what its output earned."
+	intro="Every reaction job of your tracked characters and corporations, with what it cost and what its output earned."
 >
 	{#snippet aside()}
 		<p class="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted" data-state>
@@ -139,7 +139,7 @@
 							{#if totals.unvalued > 0}
 								<dd class="mt-1 text-xs text-warn" data-unvalued>
 									{formatNumber(totals.unvalued)}
-									{totals.unvalued === 1 ? 'job' : 'jobs'} left out: no market price today
+									{totals.unvalued === 1 ? 'job' : 'jobs'} left out, no market price today
 								</dd>
 							{:else}
 								<dd class={note}>
@@ -148,7 +148,7 @@
 									{:else if totals.unsoldQty > 0}
 										if unsold output sells at today's price
 									{:else}
-										the same: nothing is left to sell
+										the same, nothing is left to sell
 									{/if}
 								</dd>
 							{/if}

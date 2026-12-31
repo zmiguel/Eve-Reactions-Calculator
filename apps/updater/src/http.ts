@@ -63,9 +63,9 @@ export type ConditionalOutcome<R> =
 
 /**
  * `http_cache`-driven conditional GET: no request while `expires_at` is in the future (unless `force`,
- * an admin run); otherwise the stored ETag is sent. 304 → only `expires_at` is updated. 200 →
- * `apply(data)` runs first and the validator is stored afterwards, so a failed write is retried on the
- * next tick. `apply` returns `store: false` to keep the old validator (e.g. nothing could be written yet).
+ * an admin run); otherwise the stored ETag is sent. On a 304 only `expires_at` is updated. On a 200
+ * `apply(data)` runs first and the validator is stored afterwards, so a failed write is retried on the next
+ * tick. `apply` returns `store: false` to keep the old validator (e.g. nothing could be written yet).
  */
 export async function conditionalRefresh<T, R>(
 	env: Env,

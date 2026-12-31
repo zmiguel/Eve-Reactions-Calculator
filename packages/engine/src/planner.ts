@@ -71,8 +71,8 @@ export interface PlanInput {
 	/** 30-day average daily volume in the output hub's region, per type id. */
 	dailyVolumes: Record<number, number>;
 	/**
-	 * 30-day average daily volume in each input hub's region: hub id → type id → units per day. Gives the
-	 * purchases' `dailyVolumeSharePct` (market purchases only).
+	 * 30-day average daily volume in each input hub's region, in units per day, by hub id, then by type id.
+	 * Gives the purchases' `dailyVolumeSharePct` (market purchases only).
 	 */
 	inputDailyVolumes?: Record<string, Record<number, number>>;
 	/**
@@ -432,7 +432,7 @@ export function planReactions(input: PlanInput): PlanResult {
 					const reaction = byId.get(id);
 					return reaction && chainable(reaction, dataset) ? bestUnrefined(reaction, ctx) : [];
 				}));
-	/** Type id → unrefined reaction building it for the plan (reprocessing yields some of it). */
+	/** Unrefined reaction building a type for the plan, by type id (reprocessing yields some of it). */
 	const viaAlt = new Map<number, Reaction>();
 	for (const typeId of via) {
 		const alt = alternatives.get(typeId);
@@ -626,7 +626,7 @@ export function planReactions(input: PlanInput): PlanResult {
 	};
 	const steadyJobs = nodes.map((n) => jobAt(n, { total: n.totalRuns, reprocess: n.reprocessRuns }));
 
-	/** Built type id → the nodes consuming it. */
+	/** The nodes consuming a built type, by its type id. */
 	const consumersOf = new Map<number, NodeState[]>();
 	for (const n of nodes)
 		for (const m of n.materials) {

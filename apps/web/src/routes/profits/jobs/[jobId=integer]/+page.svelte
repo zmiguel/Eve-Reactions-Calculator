@@ -212,7 +212,7 @@
 					(job.runningOutputQty !== null
 						? `if the ${formatNumber(job.runningOutputQty)} units it will make sell at today's price`
 						: nothingLeft
-							? 'the same: nothing is left to sell'
+							? 'the same, nothing is left to sell'
 							: "if the unsold output sells at today's price")}
 			</dd>
 		</div>
@@ -319,7 +319,7 @@
 												<Isk value={job.unitCost} estimated={job.unitCost !== null ? inputsEstimate : null} />
 											</dd>
 											<dd class={note} data-fuel-note>
-												what each fuel block cost you: your reactions take them at this cost
+												what each fuel block cost you, and what your reactions take them at
 											</dd>
 										</div>
 									{:else}
@@ -354,15 +354,15 @@
 										{#if job.status === 'running'}
 											{#if fuel}
 												{job.runningOutputQty !== null
-													? `Still running: it will make ${units(job.runningOutputQty)} for your reactions.`
-													: 'Still running: the output is known once it ends.'}
+													? `Still running. It will make ${units(job.runningOutputQty)} for your reactions.`
+													: 'Still running. The output is known once it ends.'}
 											{:else}
 												{job.runningOutputQty !== null
-													? `Still running: it will make ${units(job.runningOutputQty)}. The realized profit is known once they are sold; the expected profit is an estimate at today's prices.`
-													: 'Still running: output and profit are known once it ends.'}
+													? `Still running. It will make ${units(job.runningOutputQty)}. The realized profit is known once they are sold. The expected profit is an estimate at today's prices.`
+													: 'Still running. Output and profit are known once it ends.'}
 											{/if}
 										{:else if job.status === 'cancelled'}
-											Cancelled: the inputs and the job cost are lost and there is no output.
+											Cancelled. The inputs and the job cost are lost and there is no output.
 										{:else}
 											The output is not calculated yet: it shows up once the results are recalculated.
 										{/if}

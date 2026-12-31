@@ -557,7 +557,7 @@ async function lookUpLocation(
 
 /**
  * Step `names`: looks up the locations of the staged assets and jobs that have no name yet (stations
- * through public ESI, structures with the reader's token: no docking access → `unknown`) and, for
+ * through public ESI, structures with the reader's token: `unknown` without docking access) and, for
  * corporations, the hangar division names. A failed lookup leaves the location unnamed (tried again next
  * sync); failed division names keep the stored ones.
  */

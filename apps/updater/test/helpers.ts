@@ -211,7 +211,9 @@ export async function seedTrackedReaction(): Promise<void> {
 	]);
 }
 
-/** A reaction `blueprintTypeId` → `productTypeId` from `materialTypeIds` (all tracked afterwards). */
+/**
+ * A reaction `blueprintTypeId` that makes `productTypeId` from `materialTypeIds` (all tracked afterwards).
+ */
 export async function seedReaction(
 	blueprintTypeId: number,
 	productTypeId: number,

@@ -218,7 +218,7 @@ describe('/profits/jobs/[jobId] page', () => {
 					unitCost: 2.2,
 					salesNet: null,
 					runningOutputQty: 100,
-					realizedNote: 'Still running: the realized profit is known once its output is sold.'
+					realizedNote: 'Still running. The realized profit is known once its output is sold.'
 				},
 				output: null
 			})
@@ -229,7 +229,7 @@ describe('/profits/jobs/[jobId] page', () => {
 		expect(expected.querySelector('[data-estimated]')).not.toBeNull();
 		// The realized profit keeps the running job's own reason, not the expected profit's.
 		expect(container.querySelector('[data-profit="realized"] [data-isk="none"]')?.getAttribute('title')).toBe(
-			'Still running: the realized profit is known once its output is sold.'
+			'Still running. The realized profit is known once its output is sold.'
 		);
 	});
 

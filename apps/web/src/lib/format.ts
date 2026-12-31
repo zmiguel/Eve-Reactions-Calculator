@@ -6,7 +6,7 @@ const UNITS: [number, string][] = [
 ];
 
 /**
- * Compact ISK: `1.23M`, `-4.56B`, `950`. `null` → `n/a`. The unit is chosen by the rounded value, so
+ * Compact ISK: `1.23M`, `-4.56B`, `950`. `null` gives `n/a`. The unit is chosen by the rounded value, so
  * 999,999 reads `1.00M`, not `1000.00K`.
  */
 export function formatIsk(n: number | null | undefined, digits = 2): string {
@@ -95,7 +95,7 @@ export function runsPerSlotTitle(runsPerSlot: readonly number[], place: 'slot' |
 	return `${groups.join(' and ')}, ${plural(total, 'run')} in total`;
 }
 
-/** `2026-10-06 12:00 UTC`; `null` → `n/a`. */
+/** `2026-10-06 12:00 UTC`. `null` gives `n/a`. */
 export function formatUtc(ms: number | null | undefined): string {
 	if (ms === null || ms === undefined || !Number.isFinite(ms)) return 'n/a';
 	return `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;

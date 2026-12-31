@@ -48,7 +48,7 @@ describe('referenceErrors', () => {
 		});
 		const systems = await systemsFor(env(), [s]);
 		expect(referenceErrors(s, profilesInUse(s), systems, HUBS)).toEqual({
-			'reactors.composite.systemId': 'Jita is a highsec system; reactions need low, null or J-space',
+			'reactors.composite.systemId': 'Jita is a highsec system. Reactions need low, null or J-space',
 			'reactors.hybrid.systemId': 'Unknown system 1',
 			'reactors.hybrid.market.outputHub': 'This market hub is not available to you',
 			'reactors.hybrid.market.inputFallbackHub': 'This market hub is not available to you'

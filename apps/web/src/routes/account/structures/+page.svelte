@@ -136,7 +136,7 @@
 							<p class="px-5 py-4 text-loss">{form.search.error}</p>
 						{:else if !form.search.results?.length}
 							<p class="px-5 py-4 text-muted">
-								No structures found. The search only finds structures this character can dock at; check the
+								No structures found. The search only finds structures this character can dock at. Check the
 								spelling or pick another character.
 							</p>
 						{:else}

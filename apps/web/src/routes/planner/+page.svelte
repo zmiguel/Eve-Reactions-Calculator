@@ -20,7 +20,7 @@
 		<h1 class="title-1">Reaction planner</h1>
 		<h2 class="title-3 mt-4">Data not available yet</h2>
 		<p class="mt-1 text-muted">
-			Reaction and market data have not been published yet. Please check back in a few minutes.
+			Reaction and market data have not been published yet. Check back in a few minutes.
 		</p>
 	</section>
 {/if}

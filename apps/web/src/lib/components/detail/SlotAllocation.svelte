@@ -24,7 +24,7 @@
 		<h2 id="allocation-title" class="title-2">Slot allocation</h2>
 		<p class="text-sm text-muted">
 			{a.lines}
-			{a.lines === 1 ? 'line' : 'parallel lines'}: every job fits one {a.cycleDays}-day cycle. Figures are per
+			{a.lines === 1 ? 'line' : 'parallel lines'}. Every job fits one {a.cycleDays}-day cycle. Figures are per
 			steady cycle.
 		</p>
 	</div>

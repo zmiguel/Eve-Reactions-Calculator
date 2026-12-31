@@ -67,15 +67,15 @@
 								.map((g) => `${g.title}: ${g.items.map((i) => i.name).join(', ')}`)
 								.join('; ')}.`
 						: code === 'INPUT_VOLUME_SHORT'
-							? `${inputMarket?.name ?? 'The input hub'} lists fewer fuel blocks than needed; the rest is priced at ${inputMarket?.fallbackName ?? 'the fallback hub'}.`
+							? `${inputMarket?.name ?? 'The input hub'} lists fewer fuel blocks than needed. The rest is priced at ${inputMarket?.fallbackName ?? 'the fallback hub'}.`
 							: code === 'UNPRICED_FUEL'
-								? `Some fuel blocks to buy have no price at ${inputMarket?.fallbackName ?? 'the fallback hub'}: the fuel cost leaves them out, so value added is too high.`
+								? `Some fuel blocks to buy have no price at ${inputMarket?.fallbackName ?? 'the fallback hub'}. The fuel cost leaves them out, so value added is too high.`
 								: (PLAN_WARNING_TEXT[code] ?? code)
 			});
 		return list;
 	});
 
-	/** Blueprint type id → what its reaction makes. */
+	/** What a reaction makes, by blueprint type id. */
 	const products = $derived(new Map(dataset.reactions.map((r) => [r.blueprintTypeId, r.product.typeId])));
 
 	/** Every item of `lists` summed per type, in first-seen order. */
@@ -148,7 +148,7 @@
 
 		{#if final && !plan.optimal}
 			<InfoNote name="not-optimal">
-				This is the best plan found within the search's time limit; a better one may exist.
+				This is the best plan found within the search's time limit. A better one may exist.
 			</InfoNote>
 		{/if}
 
@@ -169,7 +169,7 @@
 					<p class="text-[0.8125rem] text-muted" data-stock-cycles-needed>
 						{#key `${shownCycles.length}/${plan.cycles.length}`}
 							<span>
-								No further cycles are needed: everything is done by cycle {shownCycles.length} of the {plan
+								No further cycles are needed. Everything is done by cycle {shownCycles.length} of the {plan
 									.cycles.length} chosen.
 							</span>
 						{/key}
@@ -253,7 +253,7 @@
 					<p class="mt-0.5 text-[0.8125rem] text-muted" data-stock-note>
 						{#key listedBelow}
 							<span>
-								Nothing else is bought: the jobs use your stock and the products of earlier cycles{listedBelow
+								Nothing else is bought. The jobs use your stock and the products of earlier cycles{listedBelow
 									? `, plus the ${listedBelow} listed below`
 									: ''}. Job costs are paid as each job starts.
 							</span>
@@ -262,7 +262,7 @@
 				</div>
 				{#if plan.fuelToBuy.length === 0}
 					<p class="card px-3 py-2 text-[0.8125rem] text-ink-2">
-						No fuel blocks to buy: your stock covers every cycle.
+						No fuel blocks to buy. Your stock covers every cycle.
 					</p>
 				{:else}
 					{#if shownCycles.length > 1}

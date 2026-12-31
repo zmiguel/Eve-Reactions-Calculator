@@ -10,9 +10,12 @@ interface InventoryIndex {
 	relevant: ReadonlySet<number>;
 	formulas: ReadonlySet<number>;
 	consumed: ReadonlySet<number>;
-	/** Material type id → first consuming reaction (lowest blueprint id). */
+	/** First consuming reaction (lowest blueprint id) by material type id. */
 	firstConsumer: ReadonlyMap<number, Reaction>;
-	/** Reprocessed output type id → first unrefined reaction whose product yields it (lowest blueprint id). */
+	/**
+	 * First unrefined reaction (lowest blueprint id) whose product yields a material, by that material's
+	 * type id.
+	 */
 	firstReprocessor: ReadonlyMap<number, Reaction>;
 }
 

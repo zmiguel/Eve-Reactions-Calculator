@@ -16,10 +16,10 @@ const ADJUSTED_SQL = jsonInsertSql(
 );
 
 /**
- * Cron step 1: conditional GET `/markets/prices` → `adjusted_prices` (tracked types only) →
- * `market:v1`. From cron a `job_runs` row (kind `adjusted_prices`) is written only when data is
- * written or the refresh fails. A `manual` run (admin RPC) requests even while the cached response is
- * fresh and always records its row. Returns the log line fragment.
+ * Cron step 1: conditional GET `/markets/prices`, written to `adjusted_prices` (tracked types only) and then
+ * to `market:v1`. From cron a `job_runs` row (kind `adjusted_prices`) is written only when data is written
+ * or the refresh fails. A `manual` run (admin RPC) requests even while the cached response is fresh and
+ * always records its row. Returns the log line fragment.
  */
 export async function refreshAdjustedPrices(env: Env, now: number, manual = false): Promise<string> {
 	const db = getCoreDb(env.DB);

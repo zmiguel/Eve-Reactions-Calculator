@@ -125,7 +125,7 @@ describe('state schema', () => {
 });
 
 describe('empty state', () => {
-	it('the empty state has no targets and one character’s slots', () => {
+	it("the empty state has no targets and one character's slots", () => {
 		expect(emptyState()).toEqual({
 			v: 1,
 			slots: 11,
@@ -147,7 +147,7 @@ describe('share codec', () => {
 		expect(await decodeShare(code)).toEqual({ state: sample, settings: null });
 	});
 
-	it('carries the sharer’s settings as the sparse diff and restores them', async () => {
+	it("carries the sharer's settings as the sparse diff and restores them", async () => {
 		const settings = Settings.parse({ cycleDays: 3, shared: { structure: 'athanor' } });
 		const code = await encodeShare(sample, settings);
 		expect(await decodeJson(code)).toEqual({

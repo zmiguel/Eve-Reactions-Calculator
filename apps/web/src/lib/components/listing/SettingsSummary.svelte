@@ -27,9 +27,9 @@
 	const warningText = $derived(
 		warnings.map((w) =>
 			w === 'HUB_UNAVAILABLE'
-				? 'A market hub in your settings is not available to you; Jita 4-4 prices are used instead.'
+				? 'A market hub in your settings is not available to you, so Jita 4-4 prices are used instead.'
 				: w === 'COST_INDEX_MISSING'
-					? `No reaction cost index is known for ${settings.systemName}; job costs assume 0%.`
+					? `No reaction cost index is known for ${settings.systemName}, so job costs assume 0%.`
 					: w
 		)
 	);

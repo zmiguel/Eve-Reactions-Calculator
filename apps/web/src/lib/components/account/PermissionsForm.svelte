@@ -29,8 +29,8 @@
 <!-- A POST (origin-checked) to the permissions page's action, which starts the EVE login. -->
 <form method="POST" action={permissionsSaveAction(character.characterId)} class="text-sm">
 	<p class="text-muted">
-		Tick what this site may read. Every permission only reads: the site cannot trade, move or change anything
-		in game.
+		Tick what this site may read. Every permission is read-only. The site cannot trade, move or change
+		anything in game.
 	</p>
 	<fieldset class="mt-3 divide-y divide-line border-y border-line">
 		<legend class="sr-only">Permissions of {character.name}</legend>

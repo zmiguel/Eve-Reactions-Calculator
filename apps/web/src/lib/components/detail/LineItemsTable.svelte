@@ -19,7 +19,7 @@
 		emptyText?: string;
 		/** Show the "Available" column: units listed for sale at the input hub (bought inputs). */
 		available?: boolean;
-		/** Hub id → name for the per-market split of bought inputs (`sources`). */
+		/** Hub name by hub id, for the per-market split of bought inputs (`sources`). */
 		markets?: Record<string, string>;
 		/** Show the per-market split under the item name (the planner shows it in its own table). */
 		sources?: boolean;

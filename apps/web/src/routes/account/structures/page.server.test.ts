@@ -438,13 +438,13 @@ describe('add', () => {
 		insertStructureHub(env.DB, { structureId: STRUCTURE, name: 'Old Name', enabled: false });
 		expect((await add(env, user, PERIMETER_MARKET).result).data).toEqual({
 			notice:
-				'Perimeter - Tranquility Trading Tower added. An admin has disabled this market; its prices are not refreshed.'
+				'Perimeter - Tranquility Trading Tower added. An admin has disabled this market, so its prices are not refreshed.'
 		});
 		expect(env.DB.rows('SELECT user_id FROM structure_links')).toEqual([{ user_id: 'u1' }]);
 		expect(hubs(env)).toEqual([expect.objectContaining({ hub_id: HUB, enabled: 0, last_error: null })]);
 	});
 
-	it('refuses other accounts’ characters, duplicates and characters without the feature', async () => {
+	it("refuses other accounts' characters, duplicates and characters without the feature", async () => {
 		const { env, user } = await account();
 		insertUser(env.DB, { userId: 'u2' }, [{ characterId: 5, name: 'Other' }]);
 		const other = await settle(

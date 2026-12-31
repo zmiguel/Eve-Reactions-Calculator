@@ -99,11 +99,11 @@ function tryApply(settings: Settings, patch: (draft: Settings) => void): Setting
 /**
  * The v3 settings v2's cookies describe (see the conversion table in the tests). A field is converted
  * only when it differs from v2's default, and each unparseable, unknown or out-of-range value is
- * skipped on its own. `settingsMode=separate` → `per_reactor`, each reactor reading its `_<reactor>`
- * cookie and falling back to the unsuffixed one (as v2's settings page did); the shared profile comes
- * from the unsuffixed cookies. Global fields (`duration`, `prismaticite`) take the first convertible
- * value in `REACTORS` order in separate mode. Systems are resolved by exact name; unknown and highsec
- * systems keep the default.
+ * skipped on its own. `settingsMode=separate` becomes `per_reactor`, each reactor reading its `_<reactor>`
+ * cookie and falling back to the unsuffixed one (as v2's settings page did); the shared profile comes from
+ * the unsuffixed cookies. Global fields (`duration`, `prismaticite`) take the first convertible value in
+ * `REACTORS` order in separate mode. Systems are resolved by exact name; unknown and highsec systems keep
+ * the default.
  */
 export async function convertLegacySettings(
 	env: Pick<Env, 'DB'>,

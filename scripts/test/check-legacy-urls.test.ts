@@ -76,7 +76,7 @@ describe('buildLegacyUrls', () => {
 		});
 	});
 
-	it('never pairs a product with another reactor’s legacy types', () => {
+	it("never pairs a product with another reactor's legacy types", () => {
 		expect(urls.some((u) => u.path.startsWith('/composite/') && u.path.endsWith('/28672'))).toBe(false);
 		expect(urls.filter((u) => u.path.startsWith('/hybrid/'))).toHaveLength(1);
 	});

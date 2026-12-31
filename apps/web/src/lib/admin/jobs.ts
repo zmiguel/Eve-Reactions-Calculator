@@ -92,21 +92,21 @@ const DEFINITIONS = {
 	affiliations: {
 		label: 'Affiliations',
 		description:
-			'Corporation and alliance of the characters of accounts seen in the last 30 days (ESI bulk lookups, 100 per request), used for the analytics traits; changes are sent to Rybbit. Daily from 12:20 UTC (a later tick catches up when that one was missed or failed). "Fetch now" also sends the traits of every covered account to Rybbit (back-fill).',
+			'Corporation and alliance of the characters of accounts seen in the last 30 days (ESI bulk lookups, 100 per request). The analytics traits use them, and changes are sent to Rybbit. Daily from 12:20 UTC. A later tick catches up when that one was missed or failed. "Fetch now" also sends the traits of every covered account to Rybbit (back-fill).',
 		workflow: false,
 		actions: [{ action: 'affiliations', label: 'Fetch now', notice: 'Affiliations' }]
 	},
 	inventory: {
 		label: 'Inventory sync',
 		description:
-			'Syncs the asset sources (personal and corporation assets) of accounts seen in the last 30 days, up to 20 per tick, once a day from 12:00 UTC. Each source runs as its own workflow; this row records the passes. "Sync now" starts a pass at once, ignoring the daily schedule.',
+			'Syncs the asset sources (personal and corporation assets) of accounts seen in the last 30 days, up to 100 per tick, once a day from 12:00 UTC. Each source runs as its own workflow. This row records the passes. "Sync now" starts a pass at once, ignoring the daily schedule.',
 		workflow: false,
 		actions: [{ action: 'inventory', label: 'Sync now', notice: 'Inventory sync' }]
 	},
 	tracking: {
 		label: 'Profit tracking',
 		description:
-			'Syncs the profit tracking connections (industry jobs, wallet, orders, contracts, blueprints and job facilities) of accounts seen in the last 30 days whose ESI data expired, up to 20 per tick, each at most once an hour, then rebuilds up to 10 ledgers marked dirty. Each connection runs as its own workflow; this row records the passes. "Run now" starts a pass at once.',
+			'Syncs the profit tracking connections (industry jobs, wallet, orders, contracts, blueprints and job facilities) of accounts seen in the last 30 days whose ESI data expired. Up to 100 connections per tick, each at most once an hour. Then rebuilds up to 10 ledgers marked dirty. Each connection runs as its own workflow. This row records the passes. "Run now" starts a pass at once.',
 		workflow: false,
 		actions: [{ action: 'tracking', label: 'Run now', notice: 'Profit tracking' }]
 	}

@@ -34,7 +34,7 @@
 		dataset: Dataset;
 		totalSlots: number;
 		cycleDays: number;
-		/** Blueprint type id → formula name. */
+		/** Formula name by blueprint type id. */
 		formulaNames: Record<number, string>;
 		/** Names of the types without a market price. */
 		missing?: string[];
@@ -107,7 +107,7 @@
 				code,
 				text:
 					code === 'INPUT_VOLUME_SHORT'
-						? `Initial purchases need more of some inputs than ${inputName} lists; the rest is priced at ${fallbackName}.`
+						? `Initial purchases need more of some inputs than ${inputName} lists. The rest is priced at ${fallbackName}.`
 						: (PLAN_WARNING_TEXT[code] ?? code)
 			});
 		}
@@ -115,13 +115,13 @@
 			const listed = p.availableAtInputHub!;
 			list.push({
 				code: 'INPUT_VOLUME_SHORT',
-				text: `${p.name}: ${formatNumber(p.quantity)} needed per cycle, ${formatNumber(listed)} listed at ${inputName}; ${formatNumber(p.quantity - listed)} priced at ${fallbackName}.`
+				text: `${p.name}: ${formatNumber(p.quantity)} needed per cycle, ${formatNumber(listed)} listed at ${inputName}, ${formatNumber(p.quantity - listed)} priced at ${fallbackName}.`
 			});
 		}
 		if (missing.length > 0)
 			list.push({
 				code: 'MISSING_PRICES',
-				text: `No market price for ${missing.join(', ')}: profit and margin are not available.`
+				text: `No market price for ${missing.join(', ')}. Profit and margin are not available.`
 			});
 		for (const o of plan.outputsPerCycle)
 			if (o.dailyVolumeSharePct !== null && o.dailyVolumeSharePct > VOLUME_WARNING_PCT) {
@@ -651,7 +651,7 @@
 				<InfoNote name="unrefined-routes">
 					<h3 class="font-semibold text-ink">Unrefined routes</h3>
 					<p class="mt-0.5">
-						These intermediates are made by their Unrefined reaction and reprocessing; the material flow below
+						These intermediates are made by their Unrefined reaction and reprocessing. The material flow below
 						shows where the reprocessing byproducts go.
 					</p>
 					<ul class="mt-1 space-y-0.5">
@@ -721,7 +721,7 @@
 							phase.label === 'steady' ? `Cycle ${phase.cycle}, steady` : phaseTitle(phase),
 							null,
 							phase.purchases,
-							'Nothing to buy: stock or earlier reprocessing covers it.'
+							'Nothing to buy. Stock or earlier reprocessing covers it.'
 						)}
 					</div>
 				{/each}
@@ -794,7 +794,7 @@
 						{#key horizonNote}<span>{horizonNote}</span>{/key}
 						{#if hasStock && useStock}
 							<span>
-								Your stock is subtracted across all of them; intermediates you hold replace runs of the
+								Your stock is subtracted across all of them. Intermediates you hold replace runs of the
 								reactions that make them, and those runs' inputs.
 							</span>
 						{/if}
@@ -804,7 +804,7 @@
 					title={hasStock && useStock ? 'Purchases, minus stock' : 'Purchases'}
 					items={horizon.purchases}
 					hideTitle
-					emptyText="Nothing to buy: stock or earlier reprocessing covers it."
+					emptyText="Nothing to buy. Stock or earlier reprocessing covers it."
 					sources={false}
 				/>
 			</div>
@@ -902,7 +902,7 @@
 			<div class="flex flex-wrap items-baseline gap-x-4">
 				<h2 id="plan-shared-slots" class="title-2">Shared slots</h2>
 				<p class="text-[0.8125rem] text-muted">
-					Start the first job; when it ends, start the next one in the same slot. Every job uses materials of
+					Start the first job. When it ends, start the next one in the same slot. Every job uses materials of
 					the cycle before, so the order is safe across slots.
 				</p>
 			</div>
@@ -975,7 +975,7 @@
 										<th
 											scope="col"
 											class={['num', outWide]}
-											title="Units your Qty / cycle targets asked for; the rest of the last run is sold with them"
+											title="Units your Qty / cycle targets asked for. The rest of the last run is sold with them"
 										>
 											Asked
 										</th>
@@ -1125,7 +1125,7 @@
 					{#if plan.reactions.some((r) => r.reprocess)}
 						<span>
 							Dashed green arrows run from each unrefined reaction back to the raw material its reprocessing
-							also yields; that amount is reused the next cycle instead of bought.
+							also yields. That amount is reused the next cycle instead of bought.
 						</span>
 					{/if}
 				</p>

@@ -32,7 +32,7 @@
 		systems: Record<number, SystemSummary>;
 		/** Field errors keyed by field name (dotted settings path). */
 		errors?: Record<string, string>;
-		/** Profile path → system text that did not resolve on the last submission. */
+		/** System text that did not resolve on the last submission, by profile path. */
 		systemText?: Record<string, string>;
 		constants: ReactionConstants;
 	}
@@ -195,7 +195,7 @@
 	class="@container/form [&_:is(input,select,button,summary)]:scroll-mt-16 [&_:is(input,select,button,summary)]:scroll-mb-24 max-sm:[&_:is(input,select,button,summary)]:scroll-mb-36"
 	data-settings-form
 >
-	<!-- Which profiles this form shows; the server copies shared → reactors when the mode was just switched. -->
+	<!-- Which profiles this form shows. When the mode was switched, the server copies the shared profile to the reactors. -->
 	<input type="hidden" name="editing" value={draft.mode} />
 
 	<div class="border-y border-line py-3">
@@ -276,7 +276,7 @@
 						row
 						name="cycleDays"
 						label="Cycle days"
-						hint="One round of jobs: every job gets as many runs as fit in it."
+						hint="One round of jobs. Every job gets as many runs as fit in it."
 						bind:value={draft.cycleDays}
 						error={openErrors.cycleDays}
 					/>
@@ -344,15 +344,15 @@
 					>
 						{#snippet hint()}
 							<p>
-								Never: full chains use the regular reactions. When better: an intermediate is built with its
-								unrefined reaction and reprocessed where that raises the chain's profit/slot/day.
+								Never means full chains use the regular reactions. When better means an intermediate is built
+								with its unrefined reaction and reprocessed where that raises the chain's profit/slot/day.
 							</p>
 							<details class="mt-1">
 								<summary class="cursor-pointer hover:text-ink">Where this counts</summary>
 								<p class="mt-1">
-									Where no tab is picked: the home page, the planner and the API's best view. When better also
-									opens reaction lists and pages on Using unrefined. Full chain always shows the regular
-									reactions, so the two can be compared.
+									Used where no tab is picked, on the home page, the planner and the API's best view. When
+									better also opens reaction lists and pages on Using unrefined. Full chain always shows the
+									regular reactions, so the two can be compared.
 								</p>
 							</details>
 						{/snippet}
@@ -390,7 +390,7 @@
 	>
 		{#if invalid}
 			<p role="alert" class="text-sm text-loss max-sm:basis-full">
-				Some values are invalid; nothing was saved. Fix the highlighted fields.
+				Some values are invalid, so nothing was saved. Fix the highlighted fields.
 			</p>
 		{/if}
 		<button type="submit" class="btn btn-primary sm:-order-1" disabled={saving}>

@@ -37,10 +37,13 @@ export const SETTINGS_PARAMS = {
 		'Reaction system: solar system id or exact name (case-insensitive). Highsec systems are rejected. Default Ignoitton.',
 		{ default: String(P.systemId), example: 'Ignoitton' }
 	),
-	costIndex: numberParam("Reaction cost index override in percent; default is the system's current index.", {
-		min: 0,
-		max: 100
-	}),
+	costIndex: numberParam(
+		"Reaction cost index override in percent. The default is the system's current index.",
+		{
+			min: 0,
+			max: 100
+		}
+	),
 	facilityTax: numberParam('Facility tax in percent.', { min: 0, max: 50, default: P.facilityTaxPct }),
 	scc: numberParam('SCC surcharge in percent.', { min: 0, max: 20, default: P.sccPct }),
 	skill: numberParam('Reactions skill level.', { min: 1, max: 5, integer: true, default: P.reactionsSkill }),
@@ -158,7 +161,7 @@ export const ALLOCATION_PARAMS = {
 		{ min: 1, max: MAX_PARALLEL_LINES, integer: true, default: DEFAULT_SETTINGS.maxParallelLines }
 	),
 	lines: numberParam(
-		`Fixed number of final-product lines for slots=optimal (chains only); default picks the best of 1 to maxLines (setting, default ${DEFAULT_SETTINGS.maxParallelLines}).`,
+		`Fixed number of final-product lines for slots=optimal (chains only). The default picks the best of 1 to maxLines (setting, default ${DEFAULT_SETTINGS.maxParallelLines}).`,
 		{ min: 1, max: MAX_PICKED_LINES, integer: true }
 	)
 };
@@ -182,14 +185,14 @@ export function checkLines(q: { slots?: string; lines?: number }, chainView: boo
 	if (!chainView) throw invalidParam('lines', 'Applies to full chains only');
 }
 
-/** `system` as id or exact name; unknown → 400, highsec → 400. */
+/** `system` as id or exact name. An unknown or highsec system answers 400. */
 async function resolveSystemId(env: Pick<Env, 'DB'>, text: string): Promise<number> {
 	const system = /^\d+$/.test(text)
 		? ((await getSystemsByIds(env, [Number(text)])).get(Number(text)) ?? null)
 		: await getSystemByName(env, text);
 	if (!system) throw invalidParam('system', `Unknown system "${text}"`);
 	if (system.securityBand === 'highsec')
-		throw invalidParam('system', `${system.name} is a highsec system; reactions need low, null or J-space`);
+		throw invalidParam('system', `${system.name} is a highsec system. Reactions need low, null or J-space`);
 	return system.id;
 }
 
@@ -248,7 +251,7 @@ export async function settingsFromQuery(env: Pick<Env, 'DB'>, q: SettingsValues)
 
 /**
  * `POST /plan` settings: a partial `Settings` object (merged onto the defaults) or an encoded settings
- * string (as in share links). Invalid values → 400 naming `settings.<path>`.
+ * string (as in share links). Invalid values answer 400 naming `settings.<path>`.
  */
 export async function settingsFromBody(value: unknown): Promise<Settings> {
 	if (value === undefined) return structuredClone(DEFAULT_SETTINGS);
@@ -283,8 +286,8 @@ function requireSettingsHubs(settings: Settings, hubs: HubInfo[]): ProfileKey[] 
 }
 
 /**
- * Hubs and systems of every profile the settings use: a hub that is not public → 404, an unknown or
- * highsec system → 400 naming `<prefix><profile>.systemId`.
+ * Hubs and systems of every profile the settings use. A hub that is not public answers 404, an unknown or
+ * highsec system answers 400 naming `<prefix><profile>.systemId`.
  */
 export async function checkSettingsReferences(
 	env: Pick<Env, 'DB'>,
@@ -312,7 +315,7 @@ export function checkDate(date: string | undefined, now: number, param = 'date')
 
 /**
  * Engine context for anonymous API requests: the settings' hubs must be public (404 otherwise); `date`
- * prices everything with that day's history. Missing reference data → 503.
+ * prices everything with that day's history. Missing reference data answers 503.
  */
 export async function loadApiCalc(
 	env: Env,

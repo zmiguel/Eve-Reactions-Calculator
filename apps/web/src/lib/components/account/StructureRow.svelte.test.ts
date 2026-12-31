@@ -40,13 +40,13 @@ describe('StructureRow', () => {
 	it('shows the last refresh, errors and a denied link', () => {
 		const { container } = renderRow({
 			lastSuccessAt: NOW - 3 * 3_600_000,
-			lastError: 'EVE Online did not answer; it will be retried.',
+			lastError: 'EVE Online did not answer. It will be retried.',
 			accessStatus: 'denied'
 		});
 		const status = container.querySelector('[data-status]')!.textContent!;
 		expect(status).toContain('Prices 3 h ago');
 		expect(status).toContain('Seed Pilot lost access');
-		expect(status).toContain('EVE Online did not answer; it will be retried.');
+		expect(status).toContain('EVE Online did not answer. It will be retried.');
 	});
 
 	it('shows a raw hub error only to admins: the user row gets the generic sentence', () => {

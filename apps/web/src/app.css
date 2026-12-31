@@ -38,7 +38,7 @@
 	--color-loss: #b92b23;
 	--color-warn: #855400;
 	--color-warn-fill: #c98300;
-	/* Tints of notes and badges, set by hand: a mix with the blue surfaces turns grey. */
+	/* Tints of notes and badges, set by hand: a mix with the blue card backgrounds turns grey. */
 	--color-gain-soft: #dcf3e7;
 	--color-loss-soft: #fde6e3;
 	--color-warn-soft: #fcefd2;

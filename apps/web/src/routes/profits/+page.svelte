@@ -141,8 +141,8 @@
 					jobs.
 				</li>
 				<li>
-					What a unit cost you comes from your batches, oldest first: the purchase, contract or job it came
-					from, plus the job cost for what your jobs made.
+					What a unit cost you comes from your batches, oldest first. It is the price of the purchase,
+					contract or job the unit came from, plus the job cost for what your jobs made.
 				</li>
 				<li>
 					When no purchase was recorded for a job's inputs (for example items bought before tracking started),

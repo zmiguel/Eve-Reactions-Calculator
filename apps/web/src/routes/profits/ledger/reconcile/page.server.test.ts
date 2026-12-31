@@ -167,7 +167,7 @@ describe('/profits/ledger/reconcile actions', () => {
 		expect(corrections(s.env.DB, 'u1')).toEqual([]);
 	});
 
-	it('"Use buy value" confirms the estimate; refuses another user’s job', async () => {
+	it(`"Use buy value" confirms the estimate; refuses another user's job`, async () => {
 		const s = await setup();
 		const ok = await settle(
 			actions.confirm(requestEvent(s.env, s.user, `${PATH}?/confirm`, { ref: `job:32:${s.X}` }))

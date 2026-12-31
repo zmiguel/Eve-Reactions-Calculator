@@ -61,7 +61,7 @@ export const SNAPSHOT_HISTORY_DAYS = 90;
 const reactor = enumParam('Only reactions of this reactor.', REACTOR_VALUES);
 const tier = enumParam('Only reactions of this tier.', TIER_VALUES);
 const format = enumDefaultParam(
-	'Response format; csv returns RFC 4180 rows (header first) for spreadsheets.',
+	'Response format. csv returns RFC 4180 rows (header first) for spreadsheets.',
 	['json', 'csv'],
 	'json'
 );
@@ -72,7 +72,7 @@ export const ReactionsQuery = defineQuery({ reactor, tier });
 export const PricesQuery = defineQuery({
 	hub,
 	types: idListParam(
-		`Type ids; default: every tracked type (reaction inputs, products and reprocess outputs).`,
+		`Type ids. The default is every tracked type (reaction inputs, products and reprocess outputs).`,
 		{
 			max: MAX_PRICE_TYPES,
 			example: '34,16663'
@@ -88,7 +88,7 @@ export const PriceHistoryQuery = defineQuery({
 	from: dateParam('First UTC day (default: 29 days before `to`).', '2026-09-01'),
 	to: dateParam('Last UTC day (default: today).', '2026-09-30'),
 	resolution: enumDefaultParam(
-		`daily = daily averages (any range up to ${MAX_HISTORY_SPAN_DAYS} days; days without hub data use the region's ESI average and are marked approximate); snapshot = every price refresh, only within the last ${SNAPSHOT_HISTORY_DAYS} days.`,
+		`daily = daily averages, any range up to ${MAX_HISTORY_SPAN_DAYS} days. Days without hub data use the region's ESI average and are marked approximate. snapshot = every price refresh, only within the last ${SNAPSHOT_HISTORY_DAYS} days.`,
 		['daily', 'snapshot'],
 		'daily'
 	),
@@ -169,7 +169,7 @@ export const PlanTargetBody = z
 			.meta({ description: 'Units of the product per cycle instead of lines.' }),
 		auto: z.boolean().optional().meta({
 			description:
-				"Marks an entry added by the planner's auto-fill. Planned like any target; its units are counted in autoFilled."
+				"Marks an entry added by the planner's auto-fill. Planned like any target. Its units are counted in autoFilled."
 		})
 	})
 	.refine((t) => (t.blueprintTypeId === undefined) !== (t.slug === undefined), {
@@ -185,7 +185,7 @@ export const PlanBody = z.object({
 		.optional()
 		.meta({
 			description:
-				'Partial settings object (same shape as the site settings; missing fields use the defaults) or an encoded settings string from a share link.'
+				'Partial settings object or an encoded settings string from a share link. The object has the shape of the site settings, and missing fields use the defaults.'
 		}),
 	totalSlots: z.number().int().min(1).max(MAX_PLAN_SLOTS).meta({ description: 'Reaction slots available.' }),
 	targets: z.array(PlanTargetBody).min(1).max(MAX_PLAN_TARGETS),
@@ -196,7 +196,7 @@ export const PlanBody = z.object({
 		.meta({ description: 'Intermediate type ids to buy instead of building them.' }),
 	stock: z.record(typeIdKey, z.number().min(0)).default({}).meta({
 		description:
-			"Materials in stock: type id → quantity. Stock of a type the plan builds feeds its consumers' earliest demand (its jobs start later or run fewer runs, so the start-up can be shorter); stock of a bought type covers the earliest start-up purchases. Stock never changes the steady cycle."
+			"Materials in stock: type id → quantity. Stock of a type the plan builds covers its consumers' earliest demand. Its jobs start later or run fewer runs, so the start-up can be shorter. Stock of a bought type covers the earliest start-up purchases. Stock never changes the steady cycle."
 	}),
 	ownedFormulas: z
 		.record(typeIdKey, z.number().int().min(0))
@@ -204,14 +204,14 @@ export const PlanBody = z.object({
 		.meta({ description: 'Formulas owned: blueprint type id → count.' }),
 	shareSlots: z.boolean().default(false).meta({
 		description:
-			"Pack the leftover runs of different reactions into shared slots: each reaction runs full jobs plus one job of its remaining runs, and jobs are packed into slots one after another within the cycle (see sharedSlots). Default false: each reaction's runs are split evenly over its own slots."
+			"Pack the leftover runs of different reactions into shared slots. Each reaction runs full jobs plus one job of its remaining runs, and jobs are packed into slots one after another within the cycle (see sharedSlots). With the default, false, each reaction's runs are split evenly over its own slots."
 	})
 });
 
 // ---------------------------------------------------------------------------------------------------
 // Responses
 
-/** Response schemas published under `components.schemas` (id → schema). */
+/** Response schemas published under `components.schemas`, by id. */
 export const responseRegistry = z.registry<{ id: string; description?: string }>();
 
 const isoTime = z.string().meta({ format: 'date-time' });
@@ -311,7 +311,7 @@ export const PricesResponse = z
 		asOf: z.string().meta({ description: 'Snapshot time (ISO) or the historical day.' }),
 		approximate: z
 			.boolean()
-			.meta({ description: "Historical only: some prices are the region's ESI daily average." }),
+			.meta({ description: "Historical only. Some prices are the region's ESI daily average." }),
 		prices: z.array(PriceRow)
 	})
 	.register(responseRegistry, { id: 'Prices' });
@@ -426,7 +426,7 @@ const LineItem = z
 		}),
 		availableAtInputHub: z.number().nullable().optional().meta({
 			description:
-				'Bought inputs (buy_order/instant) only: units listed for sale at inputHub; null when unknown (historical prices).'
+				'Bought inputs (buy_order/instant) only: units listed for sale at inputHub. null when unknown (historical prices).'
 		})
 	})
 	.register(responseRegistry, { id: 'LineItem' });
@@ -513,7 +513,7 @@ export const ChainNode = z.object({
 	}),
 	runsPerSlot: z.array(z.number().int()).optional(),
 	reprocess: ChainReprocess.optional().meta({
-		description: 'An unrefined job replacing a regular reaction: its whole product is reprocessed.'
+		description: 'An unrefined job replacing a regular reaction. Its whole product is reprocessed.'
 	})
 });
 ChainNode.register(responseRegistry, { id: 'ChainNode' });
@@ -526,7 +526,7 @@ const PlanPhase = z
 		slots: z.number().int(),
 		purchases: z.array(LineItem).meta({
 			description:
-				"Purchases of this cycle after the previous cycle's byproducts (and stock in the planner); steady: its first cycle."
+				"Purchases of this cycle after the previous cycle's byproducts (and stock in the planner). For steady, its first cycle."
 		}),
 		jobCost: z.number()
 	})
@@ -544,11 +544,11 @@ const PlanStartup = z
 	.object({
 		mode: z.enum(['buy', 'step0']).meta({
 			description:
-				"buy: the start-up cycles buy what later cycles get from the previous cycle's reprocessing; step0: a one-time step 0 runs unrefined jobs whose byproducts other first-cycle jobs use. The cheaper one is used (ties: buy)."
+				"buy: the start-up cycles buy what later cycles get from the previous cycle's reprocessing. step0: a one-time step 0 runs unrefined jobs whose byproducts other first-cycle jobs use. The cheaper one is used (ties: buy)."
 		}),
 		reused: z.array(PlanItem).meta({
 			description:
-				"Materials a steady cycle gets from the previous cycle's reprocessing byproducts instead of buying them; the start-up cycles buy them until the unrefined jobs making them have run once."
+				"Materials a steady cycle gets from the previous cycle's reprocessing byproducts instead of buying them. The start-up cycles buy them until the unrefined jobs making them have run once."
 		}),
 		buy: StartupOption,
 		step0: StartupOption.extend({
@@ -647,11 +647,11 @@ export const PlanResultResponse = z
 				}),
 				sharedRuns: z.number().int().optional().meta({
 					description:
-						'With shareSlots: runs of its remaining-runs job when that job shares a slot with another reaction; absent otherwise.'
+						'With shareSlots: runs of its remaining-runs job when that job shares a slot with another reaction. Absent otherwise.'
 				}),
 				jobSlots: z.array(z.number().int()).optional().meta({
 					description:
-						'With shareSlots: the slot (0-based, as sharedSlots[].slot) each job runs in, in runsPerSlot order; absent otherwise.'
+						'With shareSlots: the slot (0-based, as sharedSlots[].slot) each job runs in, in runsPerSlot order. Absent otherwise.'
 				}),
 				firstCycle: z.number().int(),
 				runTimeSeconds: z.number(),
@@ -713,7 +713,7 @@ export const PlanResultResponse = z
 								seconds: z.number().meta({ description: 'Job duration (runs × run time).' })
 							})
 						)
-						.meta({ description: 'Jobs in run order: each starts when the previous one ends.' }),
+						.meta({ description: 'Jobs in run order. Each starts when the previous one ends.' }),
 					idleSeconds: z.number().meta({ description: 'Slot time left after the last job.' })
 				})
 			)
@@ -725,14 +725,14 @@ export const PlanResultResponse = z
 			LineItem.extend({
 				dailyVolumeSharePct: z.number().nullable().meta({
 					description:
-						"Bought per day (per cycle ÷ cycleDays) as a percentage of the input hub region's 30-day average daily volume; null for contracts or without volume data."
+						"Bought per day (per cycle ÷ cycleDays) as a percentage of the input hub region's 30-day average daily volume. null for contracts or without volume data."
 				})
 			})
 		),
 		initialPurchases: z.array(LineItem),
 		unusedStock: z.array(PlanItem).meta({
 			description:
-				'Stock of the types the plan buys or makes that the start-up (up to and including the first steady cycle) does not use; fuel blocks first, then by name.'
+				'Stock of the types the plan buys or makes that the start-up (up to and including the first steady cycle) does not use. Fuel blocks come first, then the rest by name.'
 		}),
 		formulasToBuy: z.array(
 			z.object({
@@ -746,7 +746,7 @@ export const PlanResultResponse = z
 				dailyVolumeSharePct: z.number().nullable(),
 				requested: z.number().optional().meta({
 					description:
-						'Units per cycle the quantity targets (not auto) of this product asked for; absent without one. quantity can exceed it: the rest of the last run is sold with the outputs.'
+						'Units per cycle the quantity targets (not auto) of this product asked for. Absent without one. quantity can exceed it, because the rest of the last run is sold with the outputs.'
 				})
 			})
 		),
@@ -763,13 +763,13 @@ export const PlanResultResponse = z
 					}),
 					value: z.number().nullable().meta({
 						description:
-							'Those units valued like outputsPerCycle (after broker fees, sales tax and shipping); null when unpriced.'
+							'Those units valued like outputsPerCycle (after broker fees, sales tax and shipping). null when unpriced.'
 					})
 				})
 			)
 			.meta({
 				description:
-					'One row per reaction with auto targets (auto: true): what they add per cycle beyond the other targets. Empty without auto targets.'
+					'One row per reaction with auto targets (auto: true), with what they add per cycle beyond the other targets. Empty without auto targets.'
 			}),
 		totals: z.object({
 			recurringInvestment: z.number(),

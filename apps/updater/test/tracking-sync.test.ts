@@ -967,7 +967,7 @@ describe('TrackingSyncWorkflow', () => {
 			// An earlier attempt failed, and the job it read for has since been delivered.
 			await env.DB.prepare(
 				`INSERT INTO tracking_streams (source_id, stream, user_id, status, last_error)
-				VALUES (1, 'blueprints', 'u1', 'error', 'Something went wrong on our side; it will be retried.')`
+				VALUES (1, 'blueprints', 'u1', 'error', 'Something went wrong on our side. It will be retried.')`
 			).run();
 			const calls = installEve({ ...emptyState(), jobs: [job(3, 1, 'delivered', MFG_BLUEPRINT)] });
 			await runSync('tracking-1-1', 1);
@@ -1369,7 +1369,7 @@ describe('tracking ledger step', () => {
 		});
 
 		// Another failure of the run is its real outcome: kept.
-		await holds('tracking-1-2', 'ESI answered HTTP 500 for wallet; the next sync tries again.');
+		await holds('tracking-1-2', 'ESI answered HTTP 500 for wallet. The next sync tries again.');
 		await finishTrackingSync(env, 1, 'tracking-1-2', ok, 0, null, 6000);
 		expect(await connection(1)).toMatchObject({ tracking_status: 'error', tracking_synced_at: 5000 });
 

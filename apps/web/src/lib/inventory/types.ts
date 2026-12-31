@@ -118,7 +118,10 @@ export interface InventoryAddGroup {
 	options: InventoryAddOption[];
 }
 
-/** A feature a connection's switch needs: Inventory → (corporation) assets, Profit tracking → (corporation) tracking. */
+/**
+ * A feature a connection's switch needs. Inventory needs (corporation) assets, Profit tracking needs
+ * (corporation) tracking.
+ */
 export type ConnectionFeature = 'assets' | 'corp_assets' | 'tracking' | 'corp_tracking';
 
 /** A character lacking a feature: "Allow" link to grant it. */

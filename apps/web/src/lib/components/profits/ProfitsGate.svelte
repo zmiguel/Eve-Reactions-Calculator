@@ -34,7 +34,7 @@
 				character (or "Corporation profit tracking" for a corporation you have the roles in).
 			</li>
 			<li>
-				Add that character or corporation under "Add a connection": Profit tracking is then on. On a
+				Add that character or corporation under "Add a connection", which turns Profit tracking on. On a
 				connection you already have, switch it on.
 			</li>
 			<li>

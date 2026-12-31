@@ -183,8 +183,8 @@ export async function completeLogin(
 			ok: false,
 			status: 400,
 			message: expected
-				? `You logged in as ${verified.name} but were changing the permissions of ${expected}. Nothing was changed: try again and pick ${expected} on the EVE login screen.`
-				: `You logged in as ${verified.name} but were changing the permissions of another character. Nothing was changed: try again and pick that character on the EVE login screen.`
+				? `You logged in as ${verified.name} but were changing the permissions of ${expected}. Nothing was changed. Try again and pick ${expected} on the EVE login screen.`
+				: `You logged in as ${verified.name} but were changing the permissions of another character. Nothing was changed. Try again and pick that character on the EVE login screen.`
 		};
 	}
 	if (flow.purpose !== 'login' && !user) return { ok: false, status: 400, message: SESSION_ENDED };

@@ -398,8 +398,8 @@ async function pickCorporationReader(
  * Step `prepare`: takes the connection (claim, when the trigger did not), creates its missing stream
  * rows and picks the due streams, plus `blueprints` last when it is not fresh and the jobs stream is due
  * or a manufacturing job still waits for its blueprint's ME; with none due the sync ends `fresh`
- * without any request. Then picks the reader: personal → the character (needs Profit tracking),
- * corporation → `pickCorporationReader`.
+ * without any request. Then picks the reader. A personal connection uses its character, which needs Profit
+ * tracking. A corporation connection uses `pickCorporationReader`.
  */
 export async function prepareTrackingSync(
 	env: Env,
@@ -843,9 +843,9 @@ function deniedMessage(kind: string, source: TrackingSource, reader: Reader): st
 
 /**
  * Step `stream-<name>`: fetches one stream with a fresh access token of the reader and stores its rows;
- * the stream becomes `ok` with the latest `Expires` of its requests and the newest id as cursor. 403 → the stream
- * is `denied` with the role it needs; other ESI failures throw (step retried). `blueprints` with no
- * manufacturing job waiting for its ME is skipped (null): no request; an error of an earlier attempt is
+ * the stream becomes `ok` with the latest `Expires` of its requests and the newest id as cursor. On a 403
+ * the stream is `denied` with the role it needs; other ESI failures throw (step retried). `blueprints` with
+ * no manufacturing job waiting for its ME is skipped (null): no request; an error of an earlier attempt is
  * cleared, since nothing is left to read.
  */
 export async function syncTrackingStream(
@@ -1086,9 +1086,9 @@ function facilityRetryAt(previous: DueFacility, expiresAt: number | null, now: n
  * Step `facilities`: looks up the user's job facilities that have no `tracked_facilities` row or whose
  * `next_check_at` passed (at most `TRACKING_FACILITY_LOOKUPS_PER_SYNC`, each taken first so another
  * connection's sync does not ask again): NPC stations publicly, structures with the reader's token.
- * Found → kind, name, system and type, next lookup in `FACILITY_RECHECK_DAYS` (not before `Expires`);
- * refused or failed → `unknown` keeping what was found before, retried per `facilityRetryAt`. The
- * `ledger` step that follows rebuilds with the new values.
+ * Found: kind, name, system and type, next lookup in `FACILITY_RECHECK_DAYS` (not before `Expires`); refused
+ * or failed: `unknown`, keeping what was found before, retried per `facilityRetryAt`. The `ledger` step that
+ * follows rebuilds with the new values.
  */
 export async function lookUpTrackingFacilities(
 	env: Env,

@@ -170,7 +170,7 @@
 				<p class={noteClass(source.status)} data-error>{userFacingError(source.lastError)}</p>
 			{/if}
 		{:else}
-			<p class="text-sm text-muted">Off: assets are not read and the planner does not use them.</p>
+			<p class="text-sm text-muted">Off. Assets are not read and the planner does not use them.</p>
 		{/if}
 	{/snippet}
 	{@render feature('inventory', 'Inventory', source.inventoryEnabled, source.status, inventoryDetails)}
@@ -230,7 +230,7 @@
 				</details>
 			{/if}
 		{:else}
-			<p class="text-sm text-muted">Off: jobs, blueprints, wallet, orders and contracts are not read.</p>
+			<p class="text-sm text-muted">Off. Jobs, blueprints, wallet, orders and contracts are not read.</p>
 		{/if}
 	{/snippet}
 	{@render feature('tracking', 'Profit tracking', tracking.enabled, tracking.status, trackingDetails)}

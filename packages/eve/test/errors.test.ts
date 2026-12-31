@@ -26,7 +26,7 @@ describe('userFacingError', () => {
 			'sync did not finish',
 			'Industry jobs not readable: Corp Pilot needs the Factory Manager role',
 			'No character can read Reaction Corp: Corp Pilot needs the Director role; Outsider is not in the corporation',
-			'ESI answered HTTP 503 for assets page 2; the next sync tries again.',
+			'ESI answered HTTP 503 for assets page 2. The next sync tries again.',
 			'too many assets (501 pages, the limit is 500)'
 		])
 			expect(userFacingError(text)).toBe(text);

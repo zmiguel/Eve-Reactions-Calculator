@@ -312,7 +312,7 @@ describe('save', () => {
 		expect((await decodeSettings(settingsCookie(ctx.cookies)!))?.shared.systemId).toBe(31000007);
 	});
 
-	it('rejects a hub that is not accessible (another user’s private structure market)', async () => {
+	it("rejects a hub that is not accessible (another user's private structure market)", async () => {
 		const env = seeded();
 		insertUser(env.DB, { userId: 'owner' }, [{ characterId: 90000001, name: 'Owner' }]);
 		insertUser(env.DB, { userId: 'other' }, [{ characterId: 90000002, name: 'Other' }]);
@@ -562,7 +562,7 @@ describe('load', () => {
 			`/settings?import=${await encodeJson({ shared: { systemId: 30000142 } })}`
 		);
 		expect(highsec.importPreview!.problems).toEqual([
-			'Shared profile · System: Jita is a highsec system; reactions need low, null or J-space'
+			'Shared profile · System: Jita is a highsec system. Reactions need low, null or J-space'
 		]);
 	});
 

@@ -14,7 +14,7 @@ import { convertLegacySettings, takeLegacyCookies } from './legacy-cookies.ts';
 import type { LoadedSession } from './session.ts';
 
 /**
- * `users.settings_json` → settings. The column holds the sparse diff from the defaults (older rows may
+ * Settings from `users.settings_json`. The column holds the sparse diff from the defaults (older rows may
  * hold a full object); both are merged onto the current defaults. `null` when missing or invalid.
  */
 export function parseStoredSettings(json: string | null): Settings | null {

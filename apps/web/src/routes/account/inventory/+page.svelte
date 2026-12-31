@@ -67,8 +67,8 @@
 				<li>
 					<strong class="font-semibold text-ink" translate="no">{source.ownerName}</strong>
 					{source.status === 'denied'
-						? 'cannot be read: its places are left out of the total and the list.'
-						: 'is syncing: its places are left out of the total and the list until that is done.'}
+						? 'cannot be read. Its places are left out of the total and the list.'
+						: 'is syncing. Its places are left out of the total and the list until that is done.'}
 				</li>
 			{/each}
 		</ul>

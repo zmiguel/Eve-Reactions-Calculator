@@ -29,7 +29,7 @@ describe('about page (server-rendered)', () => {
 		const all = render(Page)
 			.body.replace(/<[^>]+>/g, ' ')
 			.replace(/\s+/g, ' ');
-		expect(all).toContain('profit per slot-day = profit ÷ the summed job time in days');
-		expect(all).toContain('profit per slot-day = profit per cycle ÷ (slots × cycle days)');
+		expect(all).toContain('Profit per slot-day = profit ÷ the summed job time in days');
+		expect(all).toContain('Profit per slot-day = profit per cycle ÷ (slots × cycle days)');
 	});
 });

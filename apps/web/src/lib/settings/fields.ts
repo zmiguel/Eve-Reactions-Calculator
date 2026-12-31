@@ -74,12 +74,12 @@ export const SLOT_ALLOCATION_OPTIONS: (Option<SlotAllocation> & { hint: string }
 	{
 		value: 'single',
 		name: 'Single slot',
-		hint: "One line of the chain in one slot, jobs one after another; profit/slot/day uses the jobs' total time."
+		hint: "One line of the chain in one slot, jobs one after another. Profit/slot/day uses the jobs' total time."
 	},
 	{
 		value: 'optimal',
 		name: 'Optimal slots',
-		hint: 'Parallel lines sized so every job fills one cycle in its own slot; profit/slot/day uses every allocated slot-day.'
+		hint: 'Parallel lines sized so every job fills one cycle in its own slot. Profit/slot/day uses every allocated slot-day.'
 	}
 ];
 

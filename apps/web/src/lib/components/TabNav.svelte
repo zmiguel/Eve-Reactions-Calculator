@@ -2,13 +2,13 @@
 	export interface Tab {
 		href: string;
 		label: string;
-		/** Other sections whose pages belong to this tab (`/account/permissions` → Characters). */
+		/** Other sections whose pages belong to this tab (`/account/permissions` belongs to Characters). */
 		also?: readonly string[];
 	}
 
 	/**
 	 * The current tab of `pathname`: the first tab (the section root) only on itself, the others also on
-	 * their sub-pages (`/profits/jobs/123` → Jobs); any tab also on the pages under its `also` paths.
+	 * their sub-pages (`/profits/jobs/123` marks Jobs). Any tab also on the pages under its `also` paths.
 	 */
 	export function currentTab(tabs: readonly Tab[], pathname: string): string | undefined {
 		return tabs.find(

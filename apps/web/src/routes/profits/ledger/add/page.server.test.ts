@@ -66,7 +66,7 @@ describe('/profits/ledger/add load', () => {
 		}
 	});
 
-	it('offers the item choices, today and the user’s purchases', async () => {
+	it("offers the item choices, today and the user's purchases", async () => {
 		const { env, user } = await setup();
 		insertManualEntry(env.DB, 'u1', { typeId: ITEM.typeId, date: NOW - DAY });
 		insertManualEntry(env.DB, 'u2', { typeId: ITEM.typeId });

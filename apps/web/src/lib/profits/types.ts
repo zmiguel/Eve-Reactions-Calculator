@@ -110,7 +110,7 @@ export interface ReactionTableRow {
 	/** `expected` ÷ `spent` × 100; null when nothing was spent. */
 	roiPct: number | null;
 	profitPerSlotDay: number | null;
-	/** Later jobs used the whole output: its profit is counted in theirs. */
+	/** Later jobs used the whole output, so its profit is counted in theirs. */
 	passedOn: boolean;
 }
 

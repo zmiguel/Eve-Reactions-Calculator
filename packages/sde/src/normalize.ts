@@ -31,7 +31,10 @@ import type {
 	SystemSecurityBand
 } from './types.ts';
 
-/** Reaction formula group (blueprint type `groupID`) → reactor. Molecular-Forged uses the biochemical reactor. */
+/**
+ * Reactor by reaction formula group (blueprint type `groupID`). Molecular-Forged uses the biochemical
+ * reactor.
+ */
 const REACTOR_BY_FORMULA_GROUP: Record<number, Reactor> = {
 	1888: 'composite',
 	1889: 'hybrid',
@@ -101,7 +104,7 @@ function readConstants(raw: RawSde, warnings: string[]): ReactionConstants {
 		}
 		return toEngine ? toEngine(value) : value;
 	};
-	// Dogma bonuses are signed percentages (e.g. -2.4) → positive fractions (0.024).
+	// Dogma bonuses are signed percentages (e.g. -2.4), stored as positive fractions (0.024).
 	const bonus = (v: number) => -v / 100;
 	const d = DEFAULT_CONSTANTS;
 	const nullsec = read(L_SET_RIG_T2_TYPE_ID, 'nullSecModifier', d.securityModifier.nullsec);

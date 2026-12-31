@@ -199,7 +199,7 @@ export async function fetchMarketPrices(
 
 export interface IndustrySystem {
 	systemId: number;
-	/** Activity name (`reaction`, `manufacturing`, …) → cost index fraction. */
+	/** Cost index fraction by activity name (`reaction`, `manufacturing`, …). */
 	costIndices: Record<string, number>;
 }
 

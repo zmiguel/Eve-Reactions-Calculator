@@ -3,7 +3,7 @@ import type { Dataset, Reactor } from '@reactions/engine';
 type LegacyTarget = { query: '' | '?view=chain' | '?output=reprocessed' };
 
 /**
- * v2 URL types → query of the new detail page. Biochemical pages were `simple`/`chain`; the other
+ * Query of the new detail page by v2 URL type. Biochemical pages were `simple`/`chain`; the other
  * biochemical keys are the old API v1 type enums (see old `api_helpers.js`), kept for links built from them.
  */
 export const LEGACY_TYPES: Record<Reactor, Record<string, LegacyTarget>> = {

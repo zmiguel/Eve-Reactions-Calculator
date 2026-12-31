@@ -13,7 +13,7 @@ describe('SlotAllocation', () => {
 			'2 lines · 4 slots · 98.5% utilisation'
 		);
 		expect(text(container.querySelector('[data-allocation-investment]'))).toBe('Initial investment 1.23B');
-		expect(text(container)).toContain('2 parallel lines: every job fits one 7-day cycle.');
+		expect(text(container)).toContain('2 parallel lines. Every job fits one 7-day cycle.');
 	});
 
 	it('lists every reaction with its slots, runs and duration per slot and first cycle', () => {

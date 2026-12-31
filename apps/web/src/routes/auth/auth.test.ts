@@ -97,7 +97,7 @@ describe('GET /auth/login', () => {
 		expect(anonymous.location).toBe('/auth/login?purpose=login&returnTo=%2Fplanner');
 	});
 
-	it('purpose=feature requests the feature scopes ∪ the character’s current scopes', async () => {
+	it("purpose=feature requests the feature scopes ∪ the character's current scopes", async () => {
 		const env = ssoEnv();
 		insertUser(env.DB, { userId: 'u1' }, [{ characterId: 90000001, name: 'Alpha' }]);
 		env.DB.sqlite.exec(`UPDATE characters SET scopes = '${WALLET}'`);

@@ -20,8 +20,8 @@ export const MAX_UNREFINED_CANDIDATES = 6;
 const indexCache = new WeakMap<Dataset, Map<number, Reaction>>();
 
 /**
- * Product type id → unrefined reaction whose reprocessed product includes that type, for types a regular
- * reaction also makes (lowest blueprint id wins).
+ * By product type id, the unrefined reaction whose reprocessed product includes that type, for types a
+ * regular reaction also makes (lowest blueprint id wins).
  */
 export function unrefinedIndex(dataset: Dataset): Map<number, Reaction> {
 	let index = indexCache.get(dataset);

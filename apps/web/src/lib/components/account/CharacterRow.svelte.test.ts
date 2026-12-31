@@ -146,7 +146,7 @@ describe('CharacterRow', () => {
 		const only = renderRow({ onlyCharacter: true });
 		const confirm = only.container.querySelector('form')!;
 		expect(confirm.closest('details')!.open).toBe(false);
-		expect(confirm.closest('details')!.textContent).toContain('removing it deletes your account');
+		expect(confirm.closest('details')!.textContent).toContain('Removing it deletes your account');
 		expect(confirm.querySelector('button')?.textContent?.trim()).toBe('Remove and delete account');
 	});
 });

@@ -154,7 +154,7 @@ describe('StockPlanResults', () => {
 		).toEqual(['1', '2', '3']);
 		expect([...container.querySelectorAll('[data-stock-fuel-cycle]')]).toHaveLength(3);
 		expect(text(container.querySelector('[data-stock-cycles-needed]'))).toBe(
-			'No further cycles are needed: everything is done by cycle 3 of the 5 chosen.'
+			'No further cycles are needed. Everything is done by cycle 3 of the 5 chosen.'
 		);
 		expect(setup(stockPlan()).container.querySelector('[data-stock-cycles-needed]')).toBeNull();
 	});
@@ -279,7 +279,7 @@ describe('StockPlanResults', () => {
 		});
 		const { container } = setup(notOptimal);
 		expect(text(container.querySelector('[data-not-optimal]'))).toBe(
-			"This is the best plan found within the search's time limit; a better one may exist."
+			"This is the best plan found within the search's time limit. A better one may exist."
 		);
 		expect(text(container.querySelector('[data-warning="UNPRICED_STOCK"]'))).toBe(
 			'No market price (valued at 0, used only when a reaction needs them): Raw materials: Cobalt; Other: Mystery Goo.'

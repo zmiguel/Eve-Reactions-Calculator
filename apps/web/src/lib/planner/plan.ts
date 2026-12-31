@@ -43,7 +43,10 @@ export interface PlannerData {
 	profileWarnings: string[];
 	settings: Settings;
 	hubs: PlannerHub[];
-	/** 30-day average daily volume: region id → type id (products and reaction inputs) → units per day. */
+	/**
+	 * 30-day average daily volume in units per day, by region id, then by type id (products and reaction
+	 * inputs).
+	 */
 	volumes: Record<number, Record<number, number>>;
 	/** Settings chip (shared mode only; per-reactor profiles differ). */
 	settingsSummary: SettingsSummaryData | null;

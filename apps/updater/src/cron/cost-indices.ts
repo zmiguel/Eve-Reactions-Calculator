@@ -16,11 +16,11 @@ const COST_INDEX_SQL = jsonInsertSql(
 );
 
 /**
- * Cron step 2: conditional GET `/industry/systems` → `cost_indices` (`reaction`, `manufacturing`;
- * an activity missing for a system is stored as 0) for every returned system → `market:v1`.
- * From cron a `job_runs` row (kind `cost_indices`) is written on 200 or failure only. A `manual` run
- * (admin RPC) requests even while the cached response is fresh and always records its row.
- * Returns the log line fragment.
+ * Cron step 2: conditional GET `/industry/systems`, written to `cost_indices` (`reaction`, `manufacturing`)
+ * for every returned system and then to `market:v1`. An activity missing for a system is stored as 0. From
+ * cron a `job_runs` row (kind `cost_indices`) is written on 200 or failure only. A `manual` run (admin RPC)
+ * requests even while the cached response is fresh and always records its row. Returns the log line
+ * fragment.
  */
 export async function refreshCostIndices(env: Env, now: number, manual = false): Promise<string> {
 	const runId = inlineRunId('cost_indices', now, manual);

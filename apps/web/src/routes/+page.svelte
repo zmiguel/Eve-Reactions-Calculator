@@ -13,7 +13,7 @@
 
 	const TITLE = 'Home';
 	const FALLBACK_DESCRIPTION =
-		'Live profit for every EVE Online reaction: composite, biochemical and hybrid, single step or full chain, with your own settings.';
+		'Live profit for every composite, biochemical and hybrid reaction in EVE Online, single step or full chain, with your own settings.';
 	const jsonLd = [
 		{ '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: `${SITE_URL}/` },
 		{
@@ -174,6 +174,6 @@
 	</div>
 {:else}
 	<div class="note tone-warn" role="status">
-		Market data is not available yet. Prices are refreshed every few minutes, please check back shortly.
+		Market data is not available yet. Prices are refreshed every few minutes. Check back shortly.
 	</div>
 {/if}

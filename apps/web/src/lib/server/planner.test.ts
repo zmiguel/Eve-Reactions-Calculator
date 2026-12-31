@@ -85,7 +85,7 @@ describe('loadPlanner', () => {
 		expect(data.profileWarnings).toEqual([]);
 	});
 
-	it('adds only the visitor’s own private hub prices', async () => {
+	it("adds only the visitor's own private hub prices", async () => {
 		const env = await seeded();
 		insertUser(env.DB, { userId: 'owner' }, [{ characterId: 1, name: 'Owner' }]);
 		insertUser(env.DB, { userId: 'other' }, [{ characterId: 2, name: 'Other' }]);
@@ -183,7 +183,7 @@ describe('loadPlanner', () => {
 			expect(data.sharedSettings).not.toBeNull();
 		});
 
-		it('uses the visitor’s settings without a notice when the shared ones match, are missing or invalid', async () => {
+		it("uses the visitor's settings without a notice when the shared ones match, are missing or invalid", async () => {
 			const env = await seeded();
 			// Shared mode ignores per-reactor values, so stale ones do not count as a difference.
 			const stale = Settings.parse({ reactors: { hybrid: { meRig: 'none' } } });

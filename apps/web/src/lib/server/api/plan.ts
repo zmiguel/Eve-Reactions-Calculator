@@ -9,8 +9,9 @@ import { MAX_PLAN_SLOTS, type PlanBody } from './schemas.ts';
 type Body = z.output<typeof PlanBody>;
 
 /**
- * Body targets by slug or blueprint id → engine targets (unknown reaction → 404, default 1 line). A
- * quantity needing more than `MAX_PLAN_SLOTS` full slots of its reaction → 400, like `lines`.
+ * Turns body targets, by slug or blueprint id, into engine targets (default 1 line). An unknown reaction
+ * answers 404. A quantity needing more than `MAX_PLAN_SLOTS` full slots of its reaction answers 400, like
+ * `lines`.
  */
 export function resolveTargets(ctx: CalcContext, targets: Body['targets']): PlanTarget[] {
 	const { dataset } = ctx;

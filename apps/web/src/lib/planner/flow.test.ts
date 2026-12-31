@@ -106,7 +106,7 @@ describe('layoutPlanFlow', () => {
 		expect(column0(new Set([FUEL]))[0]).toBe(FUEL);
 	});
 
-	it('draws a back edge from the unrefined job’s right side under the diagram into the material’s left side', () => {
+	it("draws a back edge from the unrefined job's right side under the diagram into the material's left side", () => {
 		const layout = layoutPlanFlow(plan([FINAL, UNREFINED]));
 		const [back] = layout.backEdges;
 		expect(layout.backEdges).toHaveLength(1);

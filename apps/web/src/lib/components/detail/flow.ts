@@ -68,7 +68,10 @@ export interface FlowLayout {
 	columns: number;
 	nodes: FlowNode[];
 	edges: FlowEdge[];
-	/** Reprocessing byproducts reused next cycle: unrefined job → the bought material they replace. */
+	/**
+	 * Edges for reprocessing byproducts reused next cycle, from the unrefined job to the bought material
+	 * they replace.
+	 */
 	backEdges: FlowEdge[];
 }
 

@@ -4,4 +4,4 @@ import type { JobRow } from './types.js';
 export const passedOn = (job: Pick<JobRow, 'output'>): boolean =>
 	!!job.output && job.output.usedQty === job.output.quantity;
 
-export const PASSED_ON = 'Later jobs of yours used the whole output: its profit is counted in theirs.';
+export const PASSED_ON = 'Later jobs of yours used the whole output, so its profit is counted in theirs.';

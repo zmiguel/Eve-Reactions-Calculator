@@ -86,7 +86,7 @@
 					value={untracked ? null : trade.unitPrice}
 					missing={untracked
 						? UNTRACKED_TEXT
-						: 'No price: a transfer between your own characters and corporations'}
+						: 'No price, a transfer between your own characters and corporations'}
 					estimated={trade.estimatedFees && !untracked
 						? 'Broker fee or sales tax estimated from your settings.'
 						: null}

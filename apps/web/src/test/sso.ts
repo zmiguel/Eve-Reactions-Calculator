@@ -120,13 +120,14 @@ export interface EveAnswers {
 	token?: { status?: number; refreshToken?: string };
 	/** `/characters/{id}/search`: structure ids, or an HTTP status. */
 	search?: number[] | number;
-	/** `/universe/structures/{id}`: info, or an HTTP status (unlisted ids → 404). */
+	/** `/universe/structures/{id}`: info, or an HTTP status (unlisted ids answer 404). */
 	structures?: Record<number, { name: string; solarSystemId: number } | number>;
 	/** `/markets/structures/{id}` status (default 200). */
 	markets?: Record<number, number>;
 	/**
 	 * Public `/universe/systems|constellations|regions/{id}` answers keyed by system id, or an HTTP status
-	 * for the system request. The fake constellation id of a system is its system id. Unlisted ids → 404.
+	 * for the system request. The fake constellation id of a system is its system id. Unlisted ids answer
+	 * 404.
 	 */
 	systems?: Record<
 		number,

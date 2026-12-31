@@ -59,18 +59,18 @@ export async function loadReader(env: Env, source: { userId: string }, character
 
 /** User-facing failure of an ESI request a step gives up on (`what`: e.g. `assets page 2`). */
 export const esiFailure = (status: number, what: string) =>
-	`ESI answered HTTP ${status} for ${what}; the next sync tries again.`;
+	`ESI answered HTTP ${status} for ${what}. The next sync tries again.`;
 
 /** User-facing failure of a paged read whose later pages ESI answered from a newer snapshot than page 1. */
 export const esiUpdated = (what: string) =>
-	`ESI updated the ${what} during the sync; the next sync tries again.`;
+	`ESI updated the ${what} during the sync. The next sync tries again.`;
 
 /**
  * The user-facing sentences steps throw on purpose ({@link esiFailure}, {@link esiUpdated}, no reader
  * left, a token refresh EVE did not answer), found in an error message that may wrap them.
  */
 const SYNC_FAILURE =
-	/ESI answered HTTP \d{3} for [a-z0-9 ]+; the next sync tries again\.|ESI updated the [a-z ]+ during the sync; the next sync tries again\.|No character can read .+|EVE Online (?:did not answer|answered HTTP \d{3}); it will be retried\./;
+	/ESI answered HTTP \d{3} for [a-z0-9 ]+\. The next sync tries again\.|ESI updated the [a-z ]+ during the sync\. The next sync tries again\.|No character can read .+|EVE Online (?:did not answer|answered HTTP \d{3})\. It will be retried\./;
 
 /** `last_error` of a failed sync or stream: a sentence a step threw on purpose, else a generic one (cause logged). */
 export function syncFailureMessage(error: unknown, workflow: SyncWorkflow): string {

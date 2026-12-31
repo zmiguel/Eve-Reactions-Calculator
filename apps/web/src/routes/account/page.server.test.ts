@@ -120,7 +120,7 @@ describe('remove', () => {
 		expect(cookies.jar.has('rc_session')).toBe(true);
 	});
 
-	it('cleans up the hubs of the removed character’s links', async () => {
+	it("cleans up the hubs of the removed character's links", async () => {
 		const { env, cookies, user } = account();
 		insertStructureHub(env.DB, { structureId: 1001, name: 'Private' });
 		insertStructureHub(env.DB, {

@@ -36,12 +36,12 @@
 	</p>
 	{#if failed.length > 0}
 		<p class="text-warn" data-inventory-error>
-			Last sync of {failed.map((s) => s.ownerName).join(', ')} failed: the sync before is used.
+			Last sync of {failed.map((s) => s.ownerName).join(', ')} failed, so the sync before is used.
 		</p>
 	{/if}
 	{#if stale}
 		<p class="text-warn" data-inventory-stale>
-			Synced more than 2 days ago: your stock may have changed since.
+			Synced more than 2 days ago. Your stock may have changed since.
 		</p>
 	{/if}
 </div>

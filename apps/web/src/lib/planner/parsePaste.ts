@@ -1,6 +1,6 @@
 import type { Dataset } from '@reactions/engine';
 
-/** Lower-cased, whitespace-collapsed name → type id (or blueprint id for formulas). */
+/** Type id (blueprint id for formulas) by lower-cased, whitespace-collapsed name. */
 export type NameIndex = ReadonlyMap<string, number>;
 
 export interface PasteError {
@@ -24,7 +24,7 @@ export function typeNameIndex(dataset: Dataset): Map<string, number> {
 	return new Map(Object.values(dataset.types).map((t) => [normalizeName(t.name), t.typeId]));
 }
 
-/** Formula (blueprint) names → blueprint type id for the owned-formulas editor. */
+/** Blueprint type id by formula (blueprint) name, for the owned-formulas editor. */
 export function formulaNameIndex(dataset: Dataset): Map<string, number> {
 	return new Map(dataset.reactions.map((r) => [normalizeName(r.formulaName), r.blueprintTypeId]));
 }

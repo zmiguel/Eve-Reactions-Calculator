@@ -33,7 +33,7 @@
 >
 	{#snippet empty()}
 		<p class="card p-5 text-sm text-muted" data-empty="batches">
-			No batches: nothing of this item was bought or made by your tracked characters and corporations.
+			No batches. Your tracked characters and corporations did not buy or make this item.
 		</p>
 	{/snippet}
 	{#snippet head()}
@@ -91,7 +91,7 @@
 				<Isk
 					value={lot.unitCost}
 					estimated={lot.origin === 'market'
-						? 'No purchase found: valued at the buy price when the job started. Correct it if you know what you paid, or add the purchase.'
+						? 'No purchase found. Valued at the buy price when the job started. Correct it if you know what you paid, or add the purchase.'
 						: null}
 				/>
 				<span class="text-xs font-normal text-muted sm:hidden">each</span>

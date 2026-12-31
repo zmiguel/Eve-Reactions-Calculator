@@ -142,7 +142,7 @@ export type CorrectionOutcome =
 	{ ok: true; rebuilt: boolean } | { ok: false; status: 400 | 404; message: string };
 
 const NOT_FOUND = 'That price is not in your ledger.';
-const UNTRACKED = 'This item is not tracked: no reaction or fuel block uses it, so its price is not used.';
+const UNTRACKED = 'This item is not tracked. No reaction or fuel block uses it, so its price is not used.';
 
 /**
  * Notice after a saved or removed correction (the ledger may only be recalculated at the next tick).

@@ -43,7 +43,7 @@
 	{/snippet}
 	{#snippet empty()}
 		<p class="card p-5 text-sm text-muted" data-empty>
-			You hold nothing your jobs made: everything was sold or used by later jobs.
+			You hold nothing your jobs made. Everything was sold or used by later jobs.
 		</p>
 	{/snippet}
 </PagedTable>

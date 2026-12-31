@@ -30,8 +30,8 @@ export interface ResolvedFacility {
 }
 
 /**
- * Stored rig type ids (`rigs_json`, a JSON array) → the ids; null when absent, unreadable or not
- * every entry is a positive safe integer (the rigs then count as unknown).
+ * Reads the stored rig type ids (`rigs_json`, a JSON array). Null when absent, unreadable or not every entry
+ * is a positive safe integer (the rigs then count as unknown).
  */
 export function parseRigIds(json: string | null): number[] | null {
 	if (json === null) return null;
@@ -45,7 +45,7 @@ export function parseRigIds(json: string | null): number[] | null {
 	}
 }
 
-/** Stored target filter ids (`product_filters_json`, a JSON array) → the ids; anything else → none. */
+/** Reads the stored target filter ids (`product_filters_json`, a JSON array). Anything else gives none. */
 export function parseFilterIds(json: string): number[] {
 	try {
 		const value: unknown = JSON.parse(json);

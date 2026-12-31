@@ -500,7 +500,7 @@ describe('jobsPage', () => {
 });
 
 describe('jobDetailPage', () => {
-	it('null for unknown jobs, other users’ jobs and tracking-off connections', async () => {
+	it("null for unknown jobs, other users' jobs and tracking-off connections", async () => {
 		const { env } = await jobsScenario();
 		for (const jobId of [0, 999_999, 8001, JOB.trackingOff]) expect(await detail(env, jobId)).toBeNull();
 	});

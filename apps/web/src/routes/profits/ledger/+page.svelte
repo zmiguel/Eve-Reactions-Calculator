@@ -124,8 +124,8 @@
 			</LedgerTable>
 			{#if data.rows.total}
 				<p class="text-xs text-muted">
-					Unit prices are net: purchases include broker fees, sales are after sales tax and fees. The totals
-					above count the rows of every page.
+					Unit prices are net. Purchases include broker fees, and sales are after sales tax and fees. The
+					totals above count the rows of every page.
 				</p>
 			{/if}
 		</section>

@@ -2,10 +2,10 @@
 	/** Tooltips of the estimated markers, shared with the job page. */
 	export const ESTIMATE = {
 		inputs:
-			'Includes a market estimate: no purchase was found for some inputs, so they are valued at their market price when the job started.',
+			'Includes a market estimate. No purchase was found for some inputs, so they are valued at their market price when the job started.',
 		unsold: "Unsold output is valued at today's market price with your settings.",
 		running:
-			"An estimate: the output this job will make, at today's market price with your settings, minus its costs."
+			"An estimate. The output this job will make, at today's market price with your settings, minus its costs."
 	} as const;
 </script>
 
@@ -38,11 +38,11 @@
 	const FACT = '@max-[100rem]:hidden';
 	/** Dates and the parts of the cost (else tooltips), on ultra-wide screens. */
 	const WIDE = '@max-[160rem]:hidden';
-	const NO_INPUTS = 'Inputs are not calculated yet: waiting for the results to be recalculated.';
-	const NOT_SOLD = 'Still running: the realized profit is known once its output is sold.';
+	const NO_INPUTS = 'Inputs are not calculated yet. Waiting for the results to be recalculated.';
+	const NOT_SOLD = 'Still running. The realized profit is known once its output is sold.';
 	const NO_OUTPUT = {
-		running: 'Still running: the output is known once the results are recalculated.',
-		cancelled: 'Cancelled: the inputs and the job cost are lost and there is no output.',
+		running: 'Still running. The output is known once the results are recalculated.',
+		cancelled: 'Cancelled. The inputs and the job cost are lost and there is no output.',
 		finished: 'Waiting for the results to be recalculated.'
 	} as const;
 </script>

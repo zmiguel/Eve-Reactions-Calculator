@@ -145,7 +145,7 @@ const SYSTEMS_PARAMETERS: OpenApiParameter[] = [
 		name: 'limit',
 		in: 'query',
 		required: false,
-		description: 'Most results; larger values are capped at 50.',
+		description: 'Most results. Larger values are capped at 50.',
 		schema: { type: 'integer', minimum: 1, maximum: 50, default: 10 }
 	},
 	{
@@ -173,15 +173,15 @@ export const API_VERSION = '2.4.1';
 
 const INFO_DESCRIPTION = `Live reaction profits, recipes and market prices of the [EVE Reactions Calculator](${SITE_URL}).
 
-- **Anonymous and free**: no key, no cookies. Only public market hubs exist here (\`GET /api/v2/hubs\`); private structure markets answer like unknown hubs (404).
-- **Rate limit**: 120 requests per minute per IP; over it \`429 RATE_LIMITED\` with \`Retry-After: 60\`.
-- **Formats**: JSON; prices, price history, cost indices and profits also answer CSV with \`format=csv\` (Google Sheets: \`=IMPORTDATA("${SITE_URL}/api/v2/profits?reactor=composite&format=csv")\`).
-- **Settings**: the profit endpoints start from the site's default settings and take any setting as a query parameter (system, structure, rigs, fees, hubs, shipping…); \`POST /api/v2/plan\` takes them as a JSON object or a share-link string.
-- **CORS** is open (\`Access-Control-Allow-Origin: *\`); \`POST\` answers preflight.
+- **Access**: free and anonymous, without a key or cookies. Only public market hubs exist here (\`GET /api/v2/hubs\`). Private structure markets answer like unknown hubs (404).
+- **Rate limit**: 120 requests per minute per IP. Requests over it answer \`429 RATE_LIMITED\` with \`Retry-After: 60\`.
+- **Formats**: JSON. Prices, price history, cost indices and profits also answer CSV with \`format=csv\` (Google Sheets: \`=IMPORTDATA("${SITE_URL}/api/v2/profits?reactor=composite&format=csv")\`).
+- **Settings**: the profit endpoints start from the site's default settings and take any setting as a query parameter (system, structure, rigs, fees, hubs, shipping…). \`POST /api/v2/plan\` takes them as a JSON object or a share-link string.
+- **CORS**: open (\`Access-Control-Allow-Origin: *\`). \`POST\` answers preflight.
 - **Caching**: \`public, max-age=60\` for market data, profits and meta (prices refresh every 30 minutes); \`public, max-age=3600\` for reference data; \`no-store\` for \`POST /api/v2/plan\` and every error.
-- **Errors** are JSON \`{ "error": { "code", "message", "details"? } }\`: \`INVALID_PARAM\` (400, 413), \`NOT_FOUND\` (404), \`RATE_LIMITED\` (429), \`INTERNAL\` (500, 503); \`details\` lists invalid parameters.
-- **Versioning**: this description's version follows semantic versioning (patch: fixes; minor: additions; a breaking change gets a new path, \`/api/v3\`). The [release notes](https://github.com/zmiguel/Eve-Reactions-Calculator/releases) list every change with its API version.
-- API v1 was removed: every \`/api/v1/*\` URL answers 410.`;
+- **Errors**: JSON \`{ "error": { "code", "message", "details"? } }\`: \`INVALID_PARAM\` (400, 413), \`NOT_FOUND\` (404), \`RATE_LIMITED\` (429), \`INTERNAL\` (500, 503). \`details\` lists invalid parameters.
+- **Versioning**: this description's version follows semantic versioning. Fixes raise the patch number and additions raise the minor number. A breaking change gets a new path, \`/api/v3\`. The [release notes](https://github.com/zmiguel/Eve-Reactions-Calculator/releases) list every change with its API version.
+- API v1 was removed. Every \`/api/v1/*\` URL answers 410.`;
 
 export const openapi = {
 	openapi: '3.1.0',
@@ -385,7 +385,7 @@ export const openapi = {
 				operationId: 'plan',
 				tags: ['Planner'],
 				summary: 'Plan reaction slots',
-				description: `Slot plan for targets given as lines or units per cycle, with build-up phases, purchases, outputs and profit. Targets marked \`auto\` (the planner's auto-fill entries) are planned like any other, and \`autoFilled\` lists what they add per cycle. With \`shareSlots\`, the leftover runs of different reactions share slots, one job after another, and \`sharedSlots\` lists those slots with their jobs in run order. At most ${MAX_PLAN_TARGETS} targets, ${MAX_PLAN_SLOTS} slots and ${MAX_PLAN_BODY_BYTES / 1024} KB of JSON. dailyVolumes for the volume share come from the output hub's region. Send the body with \`Content-Type: application/json\`: a request without it, or with a form or plain-text type, is refused with 403 (cross-site form protection).`,
+				description: `Slot plan for targets given as lines or units per cycle, with build-up phases, purchases, outputs and profit. Targets marked \`auto\` (the planner's auto-fill entries) are planned like any other, and \`autoFilled\` lists what they add per cycle. With \`shareSlots\`, the leftover runs of different reactions share slots, one job after another, and \`sharedSlots\` lists those slots with their jobs in run order. At most ${MAX_PLAN_TARGETS} targets, ${MAX_PLAN_SLOTS} slots and ${MAX_PLAN_BODY_BYTES / 1024} KB of JSON. dailyVolumes for the volume share come from the output hub's region. Send the body with \`Content-Type: application/json\`. To block cross-site forms, the API refuses a request without it, or with a form or plain-text type, with 403.`,
 				requestBody: {
 					required: true,
 					content: {

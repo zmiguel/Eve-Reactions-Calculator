@@ -20,7 +20,7 @@ export async function scheduled(controller: ScheduledController, env: Env): Prom
 	const at = controller.scheduledTime;
 	console.log(`[scheduled] cron=${controller.cron} at=${new Date(at).toISOString()}`);
 	const open = await esiAvailable(env, Date.now()).catch((error: unknown) => {
-		console.error(`[scheduled] esi-gate: failed — ${errorMessage(error)}`);
+		console.error(`[scheduled] esi-gate: failed:  ${errorMessage(error)}`);
 		return false;
 	});
 	const steps: [name: string, esi: boolean, run: () => Promise<string>][] = [
@@ -42,7 +42,7 @@ export async function scheduled(controller: ScheduledController, env: Env): Prom
 			console.log(`[scheduled] ${name}: ${await run()}`);
 		} catch (error) {
 			if (isEsiDowntime(error)) console.log(`[scheduled] ${name}: skipped (ESI downtime)`);
-			else console.error(`[scheduled] ${name}: failed — ${errorMessage(error)}`);
+			else console.error(`[scheduled] ${name}: failed:  ${errorMessage(error)}`);
 		}
 	}
 }

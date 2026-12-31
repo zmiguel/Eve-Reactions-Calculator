@@ -60,7 +60,7 @@
 							volume={false}
 							level={4}
 							sources={false}
-							emptyText="Nothing to buy: earlier reprocessing covers it."
+							emptyText="Nothing to buy. Earlier reprocessing covers it."
 						/>
 					</div>
 					<div

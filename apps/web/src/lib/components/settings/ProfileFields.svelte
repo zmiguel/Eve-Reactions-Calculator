@@ -110,7 +110,7 @@
 
 <!-- Laid out by the width of the settings form; the fields of a card by the width of that card. -->
 <div class="grid gap-8 @7xl/form:grid-cols-[minmax(0,3fr)_minmax(0,4fr)]">
-	<Section title="Facility" intro="Where your reactions run: sets materials and time.">
+	<Section title="Facility" intro="Where your reactions run. This sets materials and time.">
 		<div class="card @container">
 			<div class="grid grid-cols-2 items-start gap-4 p-5 @min-[30rem]:grid-cols-3">
 				<div class="col-span-2 @min-[30rem]:col-span-1">
@@ -200,7 +200,7 @@
 	</Section>
 
 	<div class="space-y-8">
-		<Section title="Market" intro="Where and how you buy and sell: sets the price of every item.">
+		<Section title="Market" intro="Where and how you buy and sell. This sets the price of every item.">
 			<div class="card @container">
 				<div class="grid gap-x-8 gap-y-6 p-5 @md:grid-cols-2">
 					{#each MARKET_SIDES as m (m.side)}
