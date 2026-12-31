@@ -169,7 +169,7 @@ const errorBody = (description: string, example: unknown) => ({
  * documented change of results, major only with a new path (`/api/v3`). Bump it in the release that changes the
  * API and name it in that release's CHANGELOG "API v2" section.
  */
-export const API_VERSION = '2.4.1';
+export const API_VERSION = '2.4.2';
 
 const INFO_DESCRIPTION = `Live reaction profits, recipes and market prices of the [EVE Reactions Calculator](${SITE_URL}).
 
