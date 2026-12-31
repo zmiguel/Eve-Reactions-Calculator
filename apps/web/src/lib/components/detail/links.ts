@@ -43,8 +43,8 @@ export function detailHref(
 export const WARNING_TEXT: Record<string, string> = {
 	SKILL_TOO_LOW: 'Your Reactions skill is below the level this formula requires.',
 	MISSING_ADJUSTED_PRICE: 'Some inputs have no adjusted price, so the job cost is underestimated.',
-	CYCLE_SHORTER_THAN_RUN: 'Your cycle is shorter than one run; one run per cycle is assumed.',
+	CYCLE_SHORTER_THAN_RUN: 'Your cycle is shorter than one run, so one run per cycle is assumed.',
 	MAX_RUNS_PER_JOB:
 		'This formula allows a limited number of runs per job (shown under Runs), so the job ends before your cycle does. EVE does not allow more runs in one job.',
-	NO_REPROCESS_DATA: 'No reprocessing data exists for this product; the product sale is shown instead.'
+	NO_REPROCESS_DATA: 'No reprocessing data exists for this product, so the product sale is shown instead.'
 };

@@ -48,7 +48,7 @@
 		{#if status === 'copied'}
 			Link copied to the clipboard.
 		{:else if status === 'failed'}
-			Clipboard unavailable: copy the selected link.
+			Clipboard unavailable. Copy the selected link.
 		{/if}
 	</span>
 </div>

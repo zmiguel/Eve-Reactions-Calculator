@@ -210,7 +210,7 @@ describe('purpose=login', () => {
 		expect(charRows(env)).toMatchObject([{ user_id: users[0], owner_hash: 'new-owner' }]);
 	});
 
-	it('logging in with another account’s character switches to that account and ends the old session', async () => {
+	it("logging in with another account's character switches to that account and ends the old session", async () => {
 		const env = ssoEnv();
 		insertUser(env.DB, { userId: 'u1' }, [{ characterId: 90000001, name: 'Alpha' }]);
 		insertUser(env.DB, { userId: 'u2' }, [{ characterId: 90000002, name: 'Beta' }]);
@@ -299,7 +299,7 @@ describe('affiliations at login', () => {
 			'SELECT character_id, corporation_name, alliance_name, affiliation_updated_at FROM characters ORDER BY character_id'
 		);
 
-	it('a new user’s first session already has the corporation and alliance', async () => {
+	it("a new user's first session already has the corporation and alliance", async () => {
 		const { env, cookies, location } = await callback({ esi });
 		expect(location).toBe('/account');
 		expect(affiliations(env)).toEqual([
@@ -314,7 +314,7 @@ describe('affiliations at login', () => {
 		expect(session?.account).toMatchObject({ corporation: 'Moon Corp', alliance: 'Moon Alliance' });
 	});
 
-	it('looks up only the account’s characters never looked up, in one call', async () => {
+	it("looks up only the account's characters never looked up, in one call", async () => {
 		const env = ssoEnv();
 		insertUser(env.DB, { userId: 'u1' }, [
 			{ characterId: 90000001, name: 'Alpha' },
@@ -720,7 +720,7 @@ describe('purpose=features', () => {
 		expect(switches(env, theirs)).toMatchObject({ inventory_enabled: 1, tracking_enabled: 1 });
 	});
 
-	it('removed structures drops the character’s structure links and cleans up their hubs', async () => {
+	it("removed structures drops the character's structure links and cleans up their hubs", async () => {
 		const env = account();
 		grant(env, 90000001, ['structures']);
 		grant(env, 90000002, ['structures']);

@@ -63,9 +63,9 @@ function splitVolume(ctx: CalcContext, profile: ResolvedProfile, typeId: number)
 export class InputSourcing {
 	/** Key `inputHub \0 typeId`. */
 	private readonly allocations = new Map<string, Allocation>();
-	/** Type id → `hubId \0 num \0 den` → part. */
+	/** Parts by type id, then by `hubId \0 num \0 den`. */
 	private readonly parts = new Map<number, Map<string, SourcePart>>();
-	/** Type id → listed volume at the first market purchase's input hub (`null` = unknown). */
+	/** Listed volume at the first market purchase's input hub, by type id (`null` = unknown). */
 	private readonly available = new Map<number, number | null>();
 	private readonly splitTypes = new Set<number>();
 	private readonly ctx: CalcContext;

@@ -26,7 +26,7 @@ function keyAndGroup(line: string): { key: number; groupId: number | null } {
 	return { key: parsed._key, groupId };
 }
 
-/** `sde-mini.zip` without the blueprints of formula group 1889 (Polymer → hybrid reactor). */
+/** `sde-mini.zip` without the blueprints of formula group 1889 (Polymer, the hybrid reactor). */
 function zipWithoutHybridFormulas(): Uint8Array {
 	const files = unzipSync(fixtureZip());
 	const lines = (name: string) =>

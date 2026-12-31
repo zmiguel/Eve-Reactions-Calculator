@@ -53,7 +53,7 @@
 					{items} copied for the in-game multibuy window
 				</span>
 			{:else if status === 'failed'}
-				<span class="sr-only">Clipboard unavailable: copy the list below</span>
+				<span class="sr-only">Clipboard unavailable. Copy the list below.</span>
 			{/if}
 		</span>
 		<button
@@ -69,7 +69,7 @@
 	</div>
 	<div id={uid} class="basis-full" hidden={!open}>
 		{#if status === 'failed'}
-			<p class="mb-1 text-xs text-warn" aria-hidden="true">Clipboard unavailable: copy the list below</p>
+			<p class="mb-1 text-xs text-warn" aria-hidden="true">Clipboard unavailable. Copy the list below.</p>
 		{/if}
 		<textarea
 			readonly

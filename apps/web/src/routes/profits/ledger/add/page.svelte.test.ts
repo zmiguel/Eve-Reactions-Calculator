@@ -49,7 +49,7 @@ describe('/profits/ledger/add page', () => {
 	it('explains how purchases work and links back to the ledger', () => {
 		const container = renderPage();
 		expect(container.querySelector('[data-back]')?.getAttribute('href')).toBe('/profits/ledger');
-		expect(container.textContent).toContain('jobs started after its date use it');
+		expect(container.textContent).toContain('Jobs started after its date use it');
 	});
 
 	it('posts one purchase as a plain form: item text, hidden type, date defaulting to today', () => {

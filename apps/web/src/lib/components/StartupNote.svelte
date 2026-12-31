@@ -5,7 +5,7 @@
 
 	interface Props {
 		startup: PlanStartup;
-		/** Blueprint type id → reaction name. */
+		/** Reaction name by blueprint type id. */
 		names: ReadonlyMap<number, string>;
 	}
 

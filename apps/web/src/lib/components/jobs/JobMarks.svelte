@@ -4,7 +4,7 @@
 	/** What each mark means, shown as its tooltip. */
 	export const MARK_TEXT: Record<JobMark, string> = {
 		market_fallback:
-			'Market estimate: no purchase was found for some inputs, so they are valued at their market price when the job started. You can correct them on the job page.',
+			'Market estimate. No purchase was found for some inputs, so they are valued at their market price when the job started. You can correct them on the job page.',
 		unpriced_input: 'Some inputs have no price at all, so the cost is too low.',
 		no_cost: 'No job cost was recorded for this job.',
 		unknown_formula: 'This formula is not in the reaction list, so its inputs could not be worked out.'

@@ -72,7 +72,7 @@ beforeAll(async () => {
 });
 
 describe('seedLocal', () => {
-	it('refuses the developer’s own state before writing anything', async () => {
+	it("refuses the developer's own state before writing anything", async () => {
 		// Same folder written differently (Windows paths are case-insensitive): still refused, and no
 		// wrangler command runs (it would take seconds; the rejection is immediate).
 		await expect(seedLocal(DEV_STATE)).rejects.toThrow(/Refusing to seed/);
@@ -98,7 +98,7 @@ describe('buildSeedSql', () => {
 		expect(a).toEqual(b);
 	});
 
-	it('keeps the reaction types’ prices of the market that had no fuel block blueprints', () => {
+	it("keeps the reaction types' prices of the market that had no fuel block blueprints", () => {
 		const reactionOnly: typeof sde = {
 			...sde,
 			dataset: {

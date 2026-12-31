@@ -168,7 +168,7 @@ describe('cron step 7: inventory', () => {
 		]);
 	});
 
-	it('does not create a day’s instance id twice', async () => {
+	it("does not create a day's instance id twice", async () => {
 		await seedMixedSources();
 		const { testEnv, created } = fakeWorkflow();
 		await startInventoryPass(testEnv, AT, NOW);
@@ -258,7 +258,7 @@ describe('cron step 7: inventory', () => {
 		expect(await source(2)).toMatchObject({ status: 'ok', run_id: null, last_attempt_at: NOON - DAY });
 	});
 
-	it('a manual pass ignores the 12:00 UTC gate and today’s attempts, still skipping running, denied and inactive', async () => {
+	it("a manual pass ignores the 12:00 UTC gate and today's attempts, still skipping running, denied and inactive", async () => {
 		await seedMixedSources();
 		const { testEnv, created } = fakeWorkflow();
 		const morning = Date.UTC(2026, 9, 12, 8, 0);

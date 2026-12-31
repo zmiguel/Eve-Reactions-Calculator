@@ -64,7 +64,7 @@ describe('getAccessibleHubs', () => {
 		expect(hubs.every((h) => !h.private)).toBe(true);
 	});
 
-	it('users additionally get their own enabled private hubs, never other users’', async () => {
+	it("users additionally get their own enabled private hubs, never other users'", async () => {
 		const env = fakeEnv();
 		withPrivateHubs(env);
 		const owner = await getAccessibleHubs(asEnv(env), user('owner'));

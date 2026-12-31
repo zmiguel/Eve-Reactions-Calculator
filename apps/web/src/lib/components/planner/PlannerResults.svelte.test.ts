@@ -107,7 +107,7 @@ describe('PlannerResults', () => {
 		expect(phases[0].getAttribute('title')).toBe('Carbon Polymers, Crystallite Alloy');
 	});
 
-	it('shows sold per day, the region’s daily volume and the share, flagging shares above 20 %', () => {
+	it("shows sold per day, the region's daily volume and the share, flagging shares above 20 %", () => {
 		// 2 lines × 126 runs × 10,000 units = 2,520,000 per cycle ÷ 7 days = 360,000 per day.
 		const volumes = { 16670: { regionName: 'The Forge', volume: 1_000_000 } };
 		const high = setup({ dailyVolumes: { 16670: 1_000_000 } }, { volumes });
@@ -271,7 +271,7 @@ describe('PlannerResults', () => {
 
 		expect(warnings(container)).toEqual(['INPUT_VOLUME_SHORT', 'HIGH_INPUT_VOLUME_SHARE']);
 		expect(text(container.querySelector('[data-warning="INPUT_VOLUME_SHORT"]'))).toBe(
-			'Cobalt: 11,976 needed per cycle, 5,000 listed at Seed Market; 6,976 priced at Jita 4-4.'
+			'Cobalt: 11,976 needed per cycle, 5,000 listed at Seed Market, 6,976 priced at Jita 4-4.'
 		);
 		expect(text(container.querySelector('[data-warning="HIGH_INPUT_VOLUME_SHARE"]'))).toBe(
 			"Cobalt: 11,976 per 7-day cycle is 34.2% of The Forge's traded volume over the same period, which may push the price up."
@@ -432,7 +432,7 @@ describe('PlannerResults', () => {
 		).toEqual(['Step 0, once before cycle 1', 'Cycle 1, start-up', 'Cycle 2, steady']);
 	});
 
-	it('shopping list for N cycles: the plan’s horizon with its cycles, totals and controls', async () => {
+	it("shopping list for N cycles: the plan's horizon with its cycles, totals and controls", async () => {
 		const p = plan({ horizonCycles: 3 });
 		const cycles: number[] = [];
 		const toggles: boolean[] = [];
@@ -562,7 +562,7 @@ describe('PlannerResults', () => {
 			expect(split(container)).toBe('yours 98.2% · idle 1.8%');
 		});
 
-		it('counts one cycle for a slot holding two of a reaction’s own jobs', () => {
+		it("counts one cycle for a slot holding two of a reaction's own jobs", () => {
 			// Unrefined Tritanium: 158.976 s per run, capped at 1,000 runs per job, so 2 lines = 2 jobs of
 			// 158,976 s each. Shared slots pack both into one slot: 317,952 s = 3.68 d busy, 286,848 s = 3.32 d idle.
 			const target = { blueprintTypeId: UNREFINED_TRITANIUM, lines: 2 };

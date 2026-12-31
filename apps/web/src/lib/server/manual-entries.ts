@@ -51,8 +51,8 @@ export const MESSAGES = {
 	note: NOTE_MESSAGE,
 	shape: 'Expected a date, an item, a quantity and a unit price.',
 	none: 'There is nothing to add.',
-	tooMany: `At most ${MAX_ENTRIES_PER_SUBMIT} purchases at a time: split the list.`,
-	full: `You can enter at most ${formatNumber(MAX_ENTRIES_PER_USER)} purchases in all: delete some you no longer need first.`
+	tooMany: `At most ${MAX_ENTRIES_PER_SUBMIT} purchases at a time. Split the list.`,
+	full: `You can enter at most ${formatNumber(MAX_ENTRIES_PER_USER)} purchases in all. Delete some you no longer need first.`
 } as const;
 
 const DATE =
@@ -106,7 +106,7 @@ export function isPurchasable(dataset: Dataset, typeId: number): boolean {
 
 const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Lower-cased type name (single spaces) → type id, formulas left out. */
+/** Type id by lower-cased type name (single spaces), formulas left out. */
 export function typesByName(dataset: Dataset): Map<string, number> {
 	const formulas = formulaIds(dataset);
 	const map = new Map<string, number>();

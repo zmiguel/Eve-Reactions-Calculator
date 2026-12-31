@@ -143,7 +143,7 @@
 				>
 					{formatIsk(row.price.unitPrice)}
 				</span>{#if estimated}<Estimated
-						reason="Broker fee or sales tax estimated from your settings: no matching wallet journal row."
+						reason="Broker fee or sales tax estimated from your settings, because no wallet journal row matches."
 					/>{/if}
 			{/if}
 		</td>
@@ -214,12 +214,12 @@
 					kind={source.sourceKind}
 					needsReview={row.needsReview}
 					text={row.needsReview
-						? 'At least one item of this contract needs review: open the items below.'
+						? 'At least one item of this contract needs review. Open the items below.'
 						: source.sourceText}
 				/>
 			{:else}
 				<span class="text-xs text-muted">
-					Between your own characters and corporations: no purchase or sale
+					Between your own characters and corporations, so no purchase or sale
 				</span>
 			{/if}
 		</td>

@@ -58,7 +58,7 @@ export function numberParam(
 	};
 }
 
-/** One of `values`; absent → `undefined` (`docDefault` only documents the effective default). */
+/** One of `values`, or `undefined` when absent (`docDefault` only documents the effective default). */
 export function enumParam<const V extends readonly [string, ...string[]]>(
 	description: string,
 	values: V,
@@ -132,7 +132,7 @@ export function idListParam(description: string, o: { max: number; example?: str
 	};
 }
 
-/** Makes an optional parameter required (missing → `Required`). */
+/** Makes an optional parameter required (a missing one answers `Required`). */
 export function required<S extends z.ZodType>(p: QueryParam<z.ZodOptional<S>>): QueryParam<S> {
 	return { doc: { ...p.doc, required: true }, zod: p.zod.unwrap() };
 }

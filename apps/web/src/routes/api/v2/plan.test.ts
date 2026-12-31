@@ -86,7 +86,7 @@ describe('POST /api/v2/plan', () => {
 		expect(result.slotsUsed).toBe(result.reactions.reduce((n, r) => n + r.slots, 0));
 	});
 
-	it('sells the rest of a quantity target’s last run and reports what it asked for', async () => {
+	it("sells the rest of a quantity target's last run and reports what it asked for", async () => {
 		const { env } = await seededEnv();
 		const { body } = await post(env, {
 			totalSlots: 150,

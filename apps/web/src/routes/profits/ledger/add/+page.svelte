@@ -191,7 +191,7 @@
 						+ Add
 					</button>
 					<p class="text-xs text-pretty text-muted">
-						Each purchase becomes a batch like a market purchase: jobs started after its date use it, oldest
+						Each purchase becomes a batch like a market purchase. Jobs started after its date use it, oldest
 						batches first, instead of a market estimate. Dates are UTC (EVE time).
 					</p>
 				</form>

@@ -81,7 +81,7 @@
 
 <PageHeader
 	title="API v2"
-	intro="Reaction profits, recipes, prices and cost indices as JSON or CSV. Free and anonymous: no key, no login."
+	intro="Reaction profits, recipes, prices and cost indices as JSON or CSV. Free and anonymous, without a key or login."
 >
 	{#snippet aside()}
 		<dl class="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1 text-sm">
@@ -102,7 +102,7 @@
 		>
 			<div>
 				<dt class="text-muted">Format</dt>
-				<dd>JSON by default; tabular endpoints also answer CSV with {@render mono('format=csv')}.</dd>
+				<dd>JSON by default. Tabular endpoints also answer CSV with {@render mono('format=csv')}.</dd>
 			</div>
 			<div>
 				<dt class="text-muted">Rate limit</dt>
@@ -119,7 +119,7 @@
 						class="link"
 					>
 						/api/v2/hubs
-					</a>); private structure markets answer like unknown hubs (404).
+					</a>). Private structure markets answer like unknown hubs (404).
 				</dd>
 			</div>
 			<div>
@@ -128,7 +128,7 @@
 			</div>
 			<div>
 				<dt class="text-muted">Version 1</dt>
-				<dd>API v1 was removed: every {@render mono('/api/v1/…')} URL answers 410.</dd>
+				<dd>API v1 was removed. Every {@render mono('/api/v1/…')} URL answers 410.</dd>
 			</div>
 		</dl>
 	</section>
@@ -136,7 +136,7 @@
 	<section aria-labelledby="sheets-title" class="lg:col-span-3" id="google-sheets">
 		<h2 id="sheets-title" class="title-2">Google Sheets</h2>
 		<p class="mt-1 text-sm text-muted">
-			Paste a formula into a cell: the CSV header lands in that row, one row per item below.
+			Paste a formula into a cell. The CSV header lands in that row, with one row per item below.
 		</p>
 		<div class="card mt-4 divide-y divide-line">
 			{#each SHEETS as s, i (s.formula)}
@@ -163,14 +163,14 @@
 		</div>
 		<p class="mt-3 max-w-prose text-sm text-muted">
 			Sheets caches IMPORTDATA results for about an hour, and every sheet counts towards the 120 requests per
-			minute. Settings (system, structure, rigs, fees, hubs, shipping…) are URL parameters; see
+			minute. Settings (system, structure, rigs, fees, hubs, shipping…) are URL parameters. See
 			<a href={PROFITS_ANCHOR} class="link">GET /api/v2/profits</a> below for the full list.
 		</p>
 		<p role="status" class="mt-1 min-h-5 text-sm text-muted">
 			{#if copy?.ok}
 				Formula copied to the clipboard
 			{:else if copy}
-				Clipboard unavailable: the formula is selected, press Ctrl+C
+				Clipboard unavailable. The formula is selected, press Ctrl+C.
 			{/if}
 		</p>
 	</section>
@@ -184,7 +184,7 @@
 				<a href={OPENAPI_URL} class="link">OpenAPI document</a>.
 			{:else}
 				Loading the API reference…
-				<noscript>It needs JavaScript; the full description is the OpenAPI document linked above.</noscript>
+				<noscript>It needs JavaScript. The full description is the OpenAPI document linked above.</noscript>
 			{/if}
 		</p>
 	{/if}

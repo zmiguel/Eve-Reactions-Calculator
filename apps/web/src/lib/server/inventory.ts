@@ -116,9 +116,9 @@ export interface UserInventorySource {
 }
 
 export interface UserInventory {
-	/** Type id → quantity of everything that is not a formula. */
+	/** Quantity by type id of everything that is not a formula. */
 	stock: Record<number, number>;
-	/** Reaction blueprint type id → count. */
+	/** Count by reaction blueprint type id. */
 	formulas: Record<number, number>;
 	/** The `ok`/`error` connections with Inventory on the sums come from. */
 	sources: UserInventorySource[];
@@ -194,7 +194,10 @@ export function bucketLabel(bucket: InventoryBucket, divisionNames: Record<strin
 	return divisionNames[division] ?? `Division ${division}`;
 }
 
-/** `{"1":"Moon goo"}` division names (hangar `division_names_json` or wallet `wallet_names_json`); bad JSON → {}. */
+/**
+ * `{"1":"Moon goo"}` division names (hangar `division_names_json` or wallet `wallet_names_json`); bad JSON
+ * gives {}.
+ */
 export function parseDivisionNames(json: string | null): Record<string, string> {
 	if (!json) return {};
 	try {

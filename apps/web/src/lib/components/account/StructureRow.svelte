@@ -111,7 +111,7 @@
 		<label for="share-{link.structureId}">
 			<span class="block font-medium text-ink">Allow everyone to use this market</span>
 			<span class="block text-muted">
-				Its prices become a hub everyone can pick; an admin approves it first.
+				Its prices become a hub everyone can pick. An admin approves it first.
 			</span>
 		</label>
 		<div class="flex items-center gap-2">

@@ -71,7 +71,7 @@ type TokenAnswer = 'invalid_grant' | { access: string; refresh: string };
 
 /**
  * Fake SSO + ESI: refresh tokens answer per `tokens`; the structure market answers per access token
- * (`'forbidden'` → 403); Fuzzwork answers every request.
+ * (`'forbidden'` answers 403). Fuzzwork answers every request.
  */
 function installEve(tokens: Record<string, TokenAnswer>, markets: Record<string, 'forbidden' | unknown[]>) {
 	return installFetch((url, call) => {
@@ -141,7 +141,7 @@ describe('PriceRefreshWorkflow structure step', () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('skips a character whose token is revoked and stores the next one’s rotated token', async () => {
+	it("skips a character whose token is revoked and stores the next one's rotated token", async () => {
 		await seedStructureHub(HUB, STRUCTURE, 'private');
 		await seedLink('u1', 1001, 'rt-1', 200);
 		await seedLink('u2', 1002, 'rt-2', 100);
@@ -299,7 +299,7 @@ describe('PriceRefreshWorkflow structure step', () => {
 		expect(hub?.last_success_at).toBeNull();
 	});
 
-	it('keeps a private hub’s previous prices and records the error when every candidate fails', async () => {
+	it("keeps a private hub's previous prices and records the error when every candidate fails", async () => {
 		await seedStructureHub(HUB, STRUCTURE, 'private');
 		await seedLink('u1', 1001, 'rt-1', 200);
 		await env.DB.prepare(

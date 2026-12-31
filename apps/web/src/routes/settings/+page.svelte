@@ -89,7 +89,7 @@
 			title="Import shared settings"
 			intro={preview.changes.length === 0
 				? 'These settings are identical to yours.'
-				: `${preview.changes.length === 1 ? '1 setting differs' : `${preview.changes.length} settings differ`} from yours; everything else is identical.`}
+				: `${preview.changes.length === 1 ? '1 setting differs' : `${preview.changes.length} settings differ`} from yours. Everything else is identical.`}
 		>
 			<form method="POST" action="?/import" {@attach enhance()} class="flex flex-wrap gap-3">
 				<input type="hidden" name="code" value={preview.code} />

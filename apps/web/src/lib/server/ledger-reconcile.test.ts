@@ -125,7 +125,7 @@ describe('Use buy value', () => {
 		expect(rebuildLedger).toHaveBeenCalledTimes(1);
 	});
 
-	it('refuses an input without a buy value (400) and inputs that are not the user’s estimates (404)', async () => {
+	it("refuses an input without a buy value (400) and inputs that are not the user's estimates (404)", async () => {
 		const { env, X, Y, rebuildLedger } = await setup();
 		expect(await confirmBuyValue(asEnv(env), 'u1', { jobId: 31, typeId: Y })).toMatchObject({ status: 400 });
 		for (const target of [

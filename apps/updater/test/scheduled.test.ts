@@ -98,7 +98,7 @@ describe('scheduled', () => {
 		const { log, error } = await runCron(at);
 
 		expect(error).toHaveLength(1);
-		expect(error[0]).toMatch(/^\[scheduled\] adjusted-prices: failed — .*400/);
+		expect(error[0]).toMatch(/^\[scheduled\] adjusted-prices: failed: .*400/);
 		expect(log.slice(1)).toEqual([
 			expect.stringMatching(/^\[scheduled\] cost-indices: 1 systems written/),
 			`[scheduled] prices: started prices-${at}`,
@@ -123,7 +123,7 @@ describe('scheduled', () => {
 
 		const { log, error } = await runCron(Date.UTC(2026, 9, 6, 12, 30));
 
-		expect(error).toEqual(['[scheduled] esi-gate: failed — Error: KV GET failed: 429 Too Many Requests']);
+		expect(error).toEqual(['[scheduled] esi-gate: failed: Error: KV GET failed: 429 Too Many Requests']);
 		const skipped = (...names: string[]) =>
 			names.map((name) => `[scheduled] ${name}: skipped (ESI downtime)`);
 		expect(log.slice(1)).toEqual([

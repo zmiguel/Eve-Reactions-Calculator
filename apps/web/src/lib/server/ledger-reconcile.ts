@@ -278,7 +278,7 @@ export async function confirmBuyValue(
 		.first<{ unit_cost: number | null }>();
 	if (lot?.unit_cost == null) return { ok: false, status: 404, message: NOT_FOUND };
 	if (lot.unit_cost <= 0) {
-		return { ok: false, status: 400, message: 'There is no buy value to use: enter a unit price.' };
+		return { ok: false, status: 400, message: 'There is no buy value to use. Enter a unit price.' };
 	}
 	return saveCorrection(
 		env,

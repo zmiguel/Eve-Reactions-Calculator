@@ -23,7 +23,7 @@ import type { Actions, PageServerLoad } from './$types';
 const MAX_IMPORT_TEXT = 60_000;
 const NO_DATA = 'Item data is not available right now. Try again later.';
 /** A text over `MAX_IMPORT_TEXT` is not read, nor sent back to the page. */
-const TOO_LONG = 'That text is too long: import at most 500 lines at a time.';
+const TOO_LONG = 'That text is too long. Import at most 500 lines at a time.';
 
 export const load: PageServerLoad = async (event): Promise<ManualAddPageData> => {
 	const today = new Date().toISOString().slice(0, 10);
@@ -121,7 +121,7 @@ export const actions: Actions = {
 				action: 'import',
 				text: value,
 				preview,
-				error: 'No line could be read: fix the lines below and check again.'
+				error: 'No line could be read. Fix the lines below and check again.'
 			} satisfies ManualActionResult);
 		}
 		if (await throttled(env, user.userId)) {

@@ -35,7 +35,7 @@
 					<div data-kpi="realized">
 						<dt
 							class={title}
-							title="Profit of what your jobs made and you sold in this period, counted on the day of the sale: sale price after tax and fees minus what the units cost you. Output used by your manufacturing jobs counts on the day the manufacturing job started. Cancelled jobs count as a loss on the day they were cancelled."
+							title="Profit of what your jobs made and you sold in this period, counted on the day of the sale. It is the sale price after tax and fees minus what the units cost you. Output used by your manufacturing jobs counts on the day the manufacturing job started. Cancelled jobs count as a loss on the day they were cancelled."
 						>
 							Realized profit {inPeriod(period)}
 						</dt>
@@ -85,7 +85,7 @@
 					<div data-kpi="per-slot-day">
 						<dt
 							class={title}
-							title="Expected profit of the jobs that ended in this period divided by the slot-days they used (one slot per job, for as long as it ran). The same measure as the calculator's profit per slot per day."
+							title="Expected profit of the jobs that ended in this period divided by the slot-days they used. A job uses one slot for as long as it runs. This is the same measure as the calculator's profit per slot per day."
 						>
 							Profit / slot / day
 						</dt>
@@ -142,7 +142,7 @@
 			<div class="max-md:last:col-span-2" data-kpi="unsold">
 				<dt
 					class={title}
-					title="What your jobs made that you still hold (any period): its value today and the gain or loss on what it cost you."
+					title="What your jobs made in any period and you still hold, with its value today and the gain or loss on what it cost you."
 				>
 					Unsold output today
 				</dt>
@@ -171,7 +171,10 @@
 
 			{#if kpis.reselling}
 				<div data-kpi="reselling" data-reselling>
-					<dt class={title} title="Items you bought and sold again: not part of the realized profit.">
+					<dt
+						class={title}
+						title="Items you bought and sold again. They are not part of the realized profit."
+					>
 						Reselling profit
 					</dt>
 					<dd class={value}><Isk value={kpis.reselling.profit} profit /></dd>

@@ -259,7 +259,7 @@ describe('DailyWorkflow steps', () => {
 		expect(rowCounts(metas).written).toBe(0);
 	});
 
-	it('computes market_stats over the region’s last 30 days without scanning the region', async () => {
+	it("computes market_stats over the region's last 30 days without scanning the region", async () => {
 		// 12 types with 400 days each (every 3rd day missing) in two regions.
 		const rows: [number, number, string, number, number, number, number, number][] = [];
 		for (const regionId of [10000002, 10000043])
@@ -351,7 +351,7 @@ describe('DailyWorkflow steps', () => {
 		]);
 	});
 
-	it('stores a cost index only when it differs from the system’s latest stored value', async () => {
+	it("stores a cost index only when it differs from the system's latest stored value", async () => {
 		const indices = (a: number, b: number) =>
 			env.DB.batch([
 				env.DB.prepare('DELETE FROM cost_indices'),

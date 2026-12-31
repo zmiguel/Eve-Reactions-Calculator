@@ -50,7 +50,7 @@ export const actions: Actions = {
 			const rejected = new Set(parsed.error.issues.map((issue) => issue.path.at(-1)));
 			return fail(400, {
 				form: 'contracts' as const,
-				error: 'Some values are invalid; nothing was saved. Fix the highlighted fields.',
+				error: 'Some values are invalid, so nothing was saved. Fix the highlighted fields.',
 				errors: {
 					expectedPct: rejected.has('expectedPct') ? 'Enter a number from 1 to 200.' : undefined,
 					tolerancePct: rejected.has('tolerancePct') ? 'Enter a number from 0 to 50.' : undefined

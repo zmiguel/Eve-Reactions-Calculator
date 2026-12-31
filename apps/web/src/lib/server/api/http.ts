@@ -70,7 +70,7 @@ export const invalidParam = (param: string, message: string) =>
 
 /**
  * JSON request body of at most `maxBytes` (413 `INVALID_PARAM` when larger, judged by `Content-Length`
- * and by the bytes actually read); malformed JSON → 400 `INVALID_PARAM` naming `body`.
+ * and by the bytes actually read); malformed JSON answers 400 `INVALID_PARAM` naming `body`.
  */
 export async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
 	const tooLarge = () =>
@@ -138,8 +138,8 @@ async function rateLimited(event: RequestEvent): Promise<boolean> {
 }
 
 /**
- * Wraps an API v2 handler: rate limit (429 `RATE_LIMITED` + `Retry-After: 60`), {@link ApiError} →
- * JSON error, anything else → 500 `INTERNAL`.
+ * Wraps an API v2 handler: rate limit (429 `RATE_LIMITED` + `Retry-After: 60`), {@link ApiError} answers a
+ * JSON error, anything else answers 500 `INTERNAL`.
  */
 export function apiHandler<E extends RequestEvent>(handler: (event: E) => Promise<Response>) {
 	return async (event: E): Promise<Response> => {

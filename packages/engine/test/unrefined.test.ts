@@ -339,7 +339,7 @@ describe('unrefined routes in full chains', () => {
 		expect(r.surplus.map((s) => [s.typeId, s.quantity])).toEqual([[X, 20]]);
 	});
 
-	it('uses the previous cycle’s byproducts in every job of a steady cycle, its own included', () => {
+	it("uses the previous cycle's byproducts in every job of a steady cycle, its own included", () => {
 		// Optimal slots price one steady cycle: the unrefined jobs reuse last cycle's D (330 of their 400),
 		// a short byproduct splitting their purchase; the final job buys its 40 D.
 		const c = ctx(5, { reprocessing: { unrefinedYieldPct: 55 } });
@@ -615,7 +615,7 @@ describe('start-up of a plan whose unrefined job feeds another first-cycle job',
 		});
 	const runs = (p: PlanResult, id: number) => p.reactions.find((r) => r.blueprintTypeId === id)!.totalRuns;
 
-	it('runs the unrefined job in a step 0 when buying the first cycle’s byproduct costs more', () => {
+	it("runs the unrefined job in a step 0 when buying the first cycle's byproduct costs more", () => {
 		// Step 0 costs the unrefined job's C and Q (100 × 7 per run); it saves Pyite's first-cycle P.
 		const p = plan(20);
 		const T = runs(p, UNREFINED_X.blueprintTypeId);

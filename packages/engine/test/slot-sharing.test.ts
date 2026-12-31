@@ -117,7 +117,7 @@ describe('shared slots', () => {
 		]);
 	});
 
-	it('puts a capped reaction’s remainder in the slot of its own full job without sharing it', () => {
+	it("puts a capped reaction's remainder in the slot of its own full job without sharing it", () => {
 		// Unrefined Tritanium: 360 s × 0.4416 = 158.976 s a run; 3,804 runs would fit a cycle, but a job
 		// takes at most 1,000. 1,100 runs = a 1,000-run job (158,976 s) and a 100-run job (15,897.6 s).
 		// Caesarium Cadmide's 126-run job (600,929.28 s) takes slot 0 and has no room for either, so both

@@ -9,7 +9,7 @@ export interface SettingsFormFailure {
 	errors: Record<string, string>;
 	/** The submitted settings; may hold out-of-range numbers (NaN for unparsable input). */
 	values: Settings;
-	/** Profile path → system text that did not resolve (shown again in the system field). */
+	/** System text that did not resolve, by profile path (shown again in the system field). */
 	systemText: Record<string, string>;
 }
 
@@ -20,7 +20,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> =>
 
 /**
  * Reads the fields below `prefix` using `base` for shape and types: checkboxes (boolean leaves) are
- * true when present, numbers are parsed (`''`/garbage → NaN so validation reports them), and fields
+ * true when present, numbers are parsed (`''` and garbage become NaN so validation reports them), and fields
  * that were not posted (e.g. disabled shipping inputs) keep their `base` value.
  */
 function readFields(form: FormData, prefix: string, base: Record<string, unknown>): Record<string, unknown> {
@@ -92,7 +92,7 @@ export function referenceErrors(
 		if (!system) errors[`${prefix}.systemId`] = `Unknown system ${p.systemId}`;
 		else if (system.securityBand === 'highsec')
 			errors[`${prefix}.systemId`] =
-				`${system.name} is a highsec system; reactions need low, null or J-space`;
+				`${system.name} is a highsec system. Reactions need low, null or J-space`;
 		for (const side of ['inputHub', 'inputFallbackHub', 'outputHub'] as const) {
 			if (!hubIds.has(p.market[side]))
 				errors[`${prefix}.market.${side}`] = 'This market hub is not available to you';

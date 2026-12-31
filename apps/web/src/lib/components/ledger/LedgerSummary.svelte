@@ -79,11 +79,11 @@
 				>
 					{formatIsk(summary.fees.total)}
 				</span>{#if summary.fees.estimated}<Estimated
-						reason="Some broker fees or sales tax are estimated from your settings: the wallet journal had no matching row."
+						reason="Some broker fees or sales tax are estimated from your settings, because the wallet journal had no matching row."
 					/>{/if}
 			</dd>
 			{#if inTrades.length}
-				<dd class={NOTE}>{@render split(inTrades)}: already part of Bought and Sold</dd>
+				<dd class={NOTE}>{@render split(inTrades)}, already part of Bought and Sold</dd>
 			{/if}
 			{#if onTop.length}<dd class={NOTE}>{@render split(onTop)}</dd>{/if}
 		</div>

@@ -76,8 +76,8 @@ export const SYSTEM_UNSUPPORTED = 'Markets in that kind of space are not support
 
 /**
  * The `systems` row of `systemId`. A system missing from D1 (local seed, SDE behind the game) is read
- * from public ESI (system → constellation → region) and upserted into `regions` and `systems` with the
- * SDE banding; the next SDE sync overwrites it. Regions ≥ `MAX_REGION_ID_EXCLUSIVE` (Abyssal and other
+ * from public ESI (system, then constellation, then region) and upserted into `regions` and `systems` with
+ * the SDE banding; the next SDE sync overwrites it. Regions ≥ `MAX_REGION_ID_EXCLUSIVE` (Abyssal and other
  * special space) are refused, as the SDE import skips them.
  */
 export async function ensureSystem(

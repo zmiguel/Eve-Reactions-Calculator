@@ -10,7 +10,7 @@
 
 	let { data, now }: { data: Paged<SaleTableRow>; now: number } = $props();
 
-	const NO_BATCH = 'No tracked batch: these units were bought or made before tracking started.';
+	const NO_BATCH = 'No tracked batch. These units were bought or made before tracking started.';
 	const ORIGIN = {
 		made: ['green', 'Made', 'Made by your jobs'],
 		bought: ['purple', 'Resold', 'Items you bought, sold again'],

@@ -1015,7 +1015,7 @@ describe('buildLedger with manufacturing jobs consuming other tracked materials'
 		]);
 	});
 
-	it('keeps units of a fuel block batch it took in that fuel block job’s unsold output', () => {
+	it("keeps units of a fuel block batch it took in that fuel block job's unsold output", () => {
 		const FUEL_CONSUMER = 90_104;
 		const fuelMm = manufacturingMaterialModifier(10, industry, OXYGEN_FUEL_BLOCK, {
 			structureTypeId: RAITARU,

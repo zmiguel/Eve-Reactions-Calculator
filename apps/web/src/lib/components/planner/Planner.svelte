@@ -312,12 +312,12 @@
 			changed: added > 0 && after !== before,
 			text:
 				added > 0 && after === before
-					? 'Nothing changed: these are already the best picks.'
+					? 'Nothing changed. These are already the best picks.'
 					: added > 0
 						? `Auto-fill added ${added} ${added === 1 ? 'target' : 'targets'}. Profit per slot per day: ${formatIsk(plan.totals.profitPerSlotDay)}.`
 						: plan.slotsRemaining === 0
-							? 'Nothing added: no slot is free. Raise Slots or lower your targets.'
-							: `Nothing added: no reaction of this choice makes a profit in the free slots within ${setup.maxVolumePct}% of its daily volume.`
+							? 'Nothing added. No slot is free. Raise Slots or lower your targets.'
+							: `Nothing added. No reaction of this choice makes a profit in the free slots within ${setup.maxVolumePct}% of its daily volume.`
 		};
 	}
 
@@ -338,7 +338,7 @@
 		if (
 			used &&
 			!confirm(
-				`Clear “${book.active.name}”? Its targets, pasted lists and options are removed. This cannot be undone.`
+				`Clear "${book.active.name}"? Its targets, pasted lists and options are removed. This cannot be undone.`
 			)
 		)
 			return;
@@ -459,7 +459,7 @@
 	);
 
 	const CYCLES_HINT =
-		'One cycle is one round of reaction jobs of your cycle length; later cycles can use what earlier ones made.';
+		'One cycle is one round of reaction jobs of your cycle length. Later cycles can use what earlier ones made.';
 	const group = 'space-y-2 px-3 py-2.5';
 	/** A level of one digit: no room for the arrows (its arrow keys work). */
 	const skill =
@@ -713,7 +713,7 @@
 					Allow formulas I don't own
 				</label>
 				<p class="mt-0.5 text-xs text-muted">
-					Puts your stock to use over the chosen cycles; only fuel blocks are bought{setup.allowUnownedFormulas
+					Puts your stock to use over the chosen cycles. Only fuel blocks are bought{setup.allowUnownedFormulas
 						? ', plus the formulas the plan needs'
 						: ', and reactions need an owned formula'}.
 				</p>
@@ -746,7 +746,7 @@
 	{#snippet intro()}
 		{#if data.inputsDaysAgo > 0}
 			<span>
-				What to run, buy and sell each cycle: inputs at the prices of
+				What to run, buy and sell each cycle, with inputs at the prices of
 				<span class="text-warn" data-old-prices>
 					{stamp(inputsAsOf.asOf)} ({data.inputsDaysAgo}
 					{data.inputsDaysAgo === 1 ? 'day' : 'days'} ago)
@@ -806,7 +806,7 @@
 		{/key}
 	</p>
 	{#if shareInvalid}
-		<p class="note tone-warn" role="alert">The shared plan could not be opened; your own plan is shown.</p>
+		<p class="note tone-warn" role="alert">The shared plan could not be opened, so your own plan is shown.</p>
 	{/if}
 	{#if shareStatus === 'failed'}
 		<label class="label block">
@@ -831,8 +831,8 @@
 	{/if}
 	{#if inventoryMissing}
 		<InfoNote name="inventory-fallback">
-			This plan takes stock and formulas from an account inventory, and you have no synced inventory here:
-			your pasted lists are used instead.
+			This plan takes stock and formulas from an account inventory, but you have no synced inventory here.
+			Your pasted lists are used instead.
 		</InfoNote>
 	{/if}
 
@@ -973,7 +973,7 @@
 									)}
 								/>
 								<p class="text-xs text-muted">
-									Runs in your browser; the best plan found so far is shown while it searches.
+									Runs in your browser and shows the best plan found so far while it searches.
 								</p>
 							</div>
 						{:else}
@@ -995,7 +995,7 @@
 									<span class="text-sm text-muted">%</span>
 								</div>
 								<p class="mt-1 text-xs text-muted" id="planner-max-volume-hint">
-									Per product, sold per day vs the region's 30-day average; products without volume data get
+									Per product, sold per day vs the region's 30-day average. Products without volume data get
 									one line.
 								</p>
 							</div>
@@ -1026,7 +1026,7 @@
 							<p class="mt-1 text-xs text-muted" data-inputs-as-of>
 								Inputs: {data.inputsDaysAgo === 0 ? 'current prices' : 'prices'} of {stamp(
 									inputsAsOf.asOf
-								)}{inputsAsOf.approximate ? ' (approximate: daily averages)' : ''} · outputs: current
+								)}{inputsAsOf.approximate ? ' (approximate, daily averages)' : ''} · outputs: current
 							</p>
 						</form>
 					</div>
@@ -1094,7 +1094,7 @@
 					{:else if planning || (!stockPlan && !stockFailed)}
 						<span>Planning…</span>
 					{:else if stockFailed}
-						<span>Planning failed: change an input to try again.</span>
+						<span>Planning failed. Change an input to try again.</span>
 					{/if}
 				</p>
 				{#if stockPlan}
@@ -1125,10 +1125,13 @@
 									[
 										'Formulas',
 										setup.allowUnownedFormulas
-											? 'Formulas you do not own can be bought: the plan lists them.'
-											: "You need to own its formula. Turn on “Allow formulas I don't own” to also use reactions whose formula you would buy."
+											? 'Formulas you do not own can be bought. The plan lists them.'
+											: `You need to own its formula. Turn on "Allow formulas I don't own" to also use reactions whose formula you would buy.`
 									],
-									['Cycles', 'Later cycles can use what earlier ones made: more cycles allow longer chains.']
+									[
+										'Cycles',
+										'Later cycles can use what earlier ones made, so more cycles allow longer chains.'
+									]
 								]
 							)}
 						{/if}
@@ -1155,13 +1158,13 @@
 					onusestock={(on) => (setup.shoppingUseStock = on)}
 				/>
 			{:else}
-				{@render empty('Nothing planned yet', `You have ${roomText}: add a target or use Auto-fill best.`, [
+				{@render empty('Nothing planned yet', `You have ${roomText}. Add a target or use Auto-fill best.`, [
 					['Lines', 'Each line keeps one slot on the final product, every cycle.'],
 					[
 						'Intermediates',
 						'They get their own slots and start one cycle earlier. Switch one to Buy to purchase it instead.'
 					],
-					['Stock and formulas', 'What you own is not bought again: it cuts the initial investment.']
+					['Stock and formulas', 'What you own is not bought again, which lowers the initial investment.']
 				])}
 			{/if}
 		</section>

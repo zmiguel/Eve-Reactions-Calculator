@@ -18,7 +18,7 @@
 			case 'estimates':
 				return {
 					href: '/profits/jobs',
-					text: `Inputs of ${plural(item.jobs, 'job', 'jobs')} had no purchase record; ${formatPct(item.share * 100, 0)} of their input cost is a market estimate.`,
+					text: `Inputs of ${plural(item.jobs, 'job', 'jobs')} had no purchase record, so ${formatPct(item.share * 100, 0)} of their input cost is a market estimate.`,
 					action: 'See the jobs'
 				};
 			case 'streams':

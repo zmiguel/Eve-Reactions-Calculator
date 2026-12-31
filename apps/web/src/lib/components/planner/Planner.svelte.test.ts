@@ -230,7 +230,7 @@ describe('Planner', () => {
 		const { container } = await setup(stored(stateWith({ slots: 3 })), null, 3);
 		expect(container.querySelector('[data-fill-note]')).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: 'Auto-fill best' }));
-		expect(text(container.querySelector('[data-fill-note]'))).toContain('no slot is free');
+		expect(text(container.querySelector('[data-fill-note]'))).toContain('No slot is free');
 	});
 
 	it('auto-fill honours the chosen scope and the daily-volume cap', async () => {
@@ -373,7 +373,7 @@ describe('Planner', () => {
 		expect(await decodeShare(code)).toEqual({ state: stateWith({}), settings: data.settings });
 	});
 
-	it('a shared plan with other settings links to the visitor’s settings and the import preview', async () => {
+	it("a shared plan with other settings links to the visitor's settings and the import preview", async () => {
 		const code = await encodeShare(stateWith({}), Settings.parse({ cycleDays: 3 }));
 		setPage({ url: `http://localhost/planner?s=${code}&inputsDaysAgo=2` });
 		const sharedSettings = { planCode: 'PLAN', importCode: 'IMPORT' };
@@ -438,7 +438,7 @@ describe('Planner', () => {
 		const { container } = await setup(stored(stateWith({})), null, 150, plannerData({ inventory: inv }));
 		expect(text(container.querySelector('[data-inventory-summary] p'))).toContain('from Alpha, Seed Corp');
 		expect(text(container.querySelector('[data-inventory-error]'))).toBe(
-			'Last sync of Seed Corp failed: the sync before is used.'
+			'Last sync of Seed Corp failed, so the sync before is used.'
 		);
 		expect(container.querySelector('[data-inventory-stale]')).not.toBeNull();
 	});
@@ -463,7 +463,7 @@ describe('Planner', () => {
 
 		const { container } = await setup(new MemoryStorage(), code);
 		expect(text(container.querySelector('[data-inventory-fallback]'))).toBe(
-			'This plan takes stock and formulas from an account inventory, and you have no synced inventory here: your pasted lists are used instead.'
+			'This plan takes stock and formulas from an account inventory, but you have no synced inventory here. Your pasted lists are used instead.'
 		);
 		expect(screen.queryByRole('button', { name: 'My inventory' })).toBeNull();
 		expect((screen.getByRole('textbox', { name: 'Stock' }) as HTMLTextAreaElement).value).toBe(
@@ -610,7 +610,7 @@ describe('Planner: Use what I have', () => {
 		expect(container.querySelector('[data-not-optimal]')).not.toBeNull();
 	});
 
-	it('turns pasted intermediates into the owned formula’s product, buying only fuel blocks', async () => {
+	it("turns pasted intermediates into the owned formula's product, buying only fuel blocks", async () => {
 		const { container } = await setup(
 			stored(
 				stateWith({
@@ -842,7 +842,7 @@ describe('Planner: several plans', () => {
 		expect(savedPlans(storage)).toEqual([]);
 	});
 
-	it('an unedited shared plan is dropped for another plan, which loads with the visitor’s settings', async () => {
+	it("an unedited shared plan is dropped for another plan, which loads with the visitor's settings", async () => {
 		const storage = stored(stateWith({ slots: 30 }));
 		const code = await encodeShare(stateWith({}));
 		setPage({ url: `http://localhost/planner?s=${code}&inputsDaysAgo=2` });
@@ -1152,6 +1152,6 @@ describe('Planner: several plans', () => {
 			throw new Error('QuotaExceededError');
 		};
 		await setSlots('60');
-		expect(status(container)).toContain('Not saved: this browser refuses to store it');
+		expect(status(container)).toContain('Not saved. This browser refuses to store it');
 	});
 });

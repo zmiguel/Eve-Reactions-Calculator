@@ -57,7 +57,7 @@ export async function signOauthState(secret: string, payload: OauthPayload): Pro
 
 /**
  * Verifies the `rc_oauth` cookie: signature, expiry and the `state` echoed by EVE SSO. Any mismatch
- * (missing cookie, tampering, expired, other state) → `null`.
+ * (missing cookie, tampering, expired, other state) gives `null`.
  */
 export async function readOauthState(
 	secret: string,

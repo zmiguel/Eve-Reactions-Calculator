@@ -8,7 +8,7 @@ import type { TrackingSyncParams } from './workflows/tracking-sync.ts';
 /** `tracking_last_error` of a sync that stayed `running` past `TRACKING_RUN_STALE_MINUTES`. */
 export const STALE_TRACKING_ERROR = 'sync did not finish';
 /** `tracking_last_error` of a claimed sync whose workflow instance id was already used. */
-export const TRACKING_ALREADY_RAN = 'This sync had already run; the next sync tries again.';
+export const TRACKING_ALREADY_RAN = 'This sync had already run. The next sync tries again.';
 
 /** Every wallet division of a corporation. */
 const ALL_DIVISIONS = [1, 2, 3, 4, 5, 6, 7];

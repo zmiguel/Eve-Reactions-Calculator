@@ -218,7 +218,7 @@ export type Warning =
 
 const producerCache = new WeakMap<Dataset, Map<number, Reaction>>();
 
-/** Product type id → published reaction producing it (lowest blueprint id wins). */
+/** Published reaction producing a product, by product type id (lowest blueprint id wins). */
 export function producerIndex(dataset: Dataset): Map<number, Reaction> {
 	let index = producerCache.get(dataset);
 	if (!index) {

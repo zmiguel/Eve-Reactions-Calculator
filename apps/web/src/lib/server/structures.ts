@@ -83,9 +83,9 @@ export type CleanupResult = 'missing' | 'deleted' | 'disabled' | 'unshared' | 's
 
 /**
  * Brings a structure hub in line with its remaining links:
- * - none left, private hub → hub row, its `latest_prices` and its history rows are deleted;
- * - none left, public hub → disabled with `last_error='NO_CONTRIBUTOR'` (admins decide what happens);
- * - links left but none shares → private and unshared (as switching sharing off).
+ * - none left, private hub: the hub row, its `latest_prices` and its history rows are deleted;
+ * - none left, public hub: disabled with `last_error='NO_CONTRIBUTOR'` (admins decide what happens);
+ * - links left but none shares: private and unshared (as switching sharing off).
  */
 export async function cleanupStructureHub(env: Env, structureId: number): Promise<CleanupResult> {
 	const db = getCoreDb(env.DB);

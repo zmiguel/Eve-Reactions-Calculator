@@ -356,7 +356,7 @@ interface RealizedEvent {
 	amount: number;
 }
 
-/** Sale `ref|typeId` → the sale. */
+/** The sale by its `ref|typeId`. */
 function salesByKey(facts: OverviewFacts): Map<string, OverviewTrade> {
 	return new Map(facts.sales.map((s) => [`${s.ref}|${s.typeId}`, s]));
 }
@@ -391,7 +391,7 @@ const endedJobs = (facts: OverviewFacts, b: PeriodBounds) =>
 /** Slot-days of a job: it holds one slot from start to end. */
 const slotDays = (job: JobRow) => Math.max(0, job.endDate - job.startDate) / DAY;
 
-/** Job ref → start date, for jobs started in the period. */
+/** Start date by job ref, for jobs started in the period. */
 function startedJobRefs(facts: OverviewFacts, b: PeriodBounds): Set<string> {
 	return new Set(facts.jobs.filter((j) => inPeriod(b, j.startDate)).map((j) => `job:${j.jobId}`));
 }

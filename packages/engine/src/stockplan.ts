@@ -282,7 +282,10 @@ export function planFromStock(input: StockPlanInput): StockPlan {
 		return objective.length - 1;
 	};
 
-	/** Fuel type id → profile buying it (the first candidate consuming it) and unit cost; null = unpriced. */
+	/**
+	 * Profile buying a fuel (the first candidate consuming it) and its unit cost, by fuel type id. Null =
+	 * unpriced.
+	 */
 	const fuelBuyers = new Map<number, { profile: ResolvedProfile; unitCost: number | null }>();
 	for (const c of candidates)
 		for (const m of c.reaction.materials) {
@@ -404,7 +407,7 @@ export function planFromStock(input: StockPlanInput): StockPlan {
 	// `held + produced − consumed`), both at least the true count, so the model never overvalues a plan.
 	// Starting from "held stock covers it" where there is any, the sides are switched to what the
 	// relaxation does until they agree (at most a few times).
-	/** Intermediate type id → value per produced unit left at the end below market. */
+	/** Value below market per produced unit left at the end, by intermediate type id. */
 	const leftoverMargin = new Map<number, number>();
 	const intermediates = new Set(
 		closure.flatMap((c) =>

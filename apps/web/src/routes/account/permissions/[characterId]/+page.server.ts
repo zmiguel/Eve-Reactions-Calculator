@@ -25,11 +25,10 @@ export const load: PageServerLoad = async (event) => {
 
 export const actions: Actions = {
 	/**
-	 * `POST ?/save` (`features` values, comma-separated or repeated; none = no scopes) → EVE SSO asking
-	 * for exactly the scopes of those features for this character of the session account
-	 * (`purpose=features`, back to `/account` with the permissions notice). A POST so the SvelteKit
-	 * origin check keeps other sites from starting it: the login can drop scopes and switch off what
-	 * they enabled.
+	 * `POST ?/save` (`features` values, comma-separated or repeated; none = no scopes) redirects to EVE SSO
+	 * asking for exactly the scopes of those features for this character of the session account
+	 * (`purpose=features`, back to `/account` with the permissions notice). A POST so the SvelteKit origin
+	 * check keeps other sites from starting it: the login can drop scopes and switch off what they enabled.
 	 */
 	save: async (event) => {
 		const { env, user } = requireAccount(event);

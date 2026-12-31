@@ -36,14 +36,14 @@
 {#if !data.available}
 	<Seo
 		title="Reaction data not available"
-		description="Reaction data is being prepared. Please check back in a few minutes."
+		description="Reaction data is being prepared. Check back in a few minutes."
 		path="/{data.reactor}/{data.slug}"
 		noindex
 	/>
 	<section class="mx-auto max-w-2xl py-16 text-center">
 		<h1 class="title-1">Data not available yet</h1>
 		<p class="mt-3 text-muted">
-			Reaction and market data have not been published yet. Please check back in a few minutes.
+			Reaction and market data have not been published yet. Check back in a few minutes.
 		</p>
 		<a href="/{data.reactor}" class="btn mt-6">
 			Back to {REACTOR_LABEL[data.reactor]} reactions
@@ -233,7 +233,7 @@
 							{#each data.warnings as code (code)}
 								<li data-warning={code}>
 									{code === 'INPUT_VOLUME_SHORT'
-										? `${data.inputMarket.name} lists fewer units of some inputs than needed; the rest is priced at ${data.inputMarket.fallbackName}.`
+										? `${data.inputMarket.name} lists fewer units of some inputs than needed. The rest is priced at ${data.inputMarket.fallbackName}.`
 										: (WARNING_TEXT[code] ?? code)}
 								</li>
 							{/each}
@@ -266,8 +266,8 @@
 				{#if replaced.length > 0}
 					<InfoNote name="unrefined-note">
 						Unrefined reactions replace the {replaced.join(', ')}
-						{replaced.length === 1 ? 'reaction' : 'reactions'} here, because that raises the chain's profit/slot/day:
-						their product is reprocessed, and the other reprocessed materials replace purchases of later jobs or
+						{replaced.length === 1 ? 'reaction' : 'reactions'} here, because that raises the chain's profit/slot/day.
+						Their product is reprocessed, and the other reprocessed materials replace purchases of later jobs or
 						are sold. Compare with Full chain, which uses the regular reactions.
 					</InfoNote>
 				{:else if state.view === 'unrefined'}
@@ -343,10 +343,10 @@
 						<h2 id="steps-title" class="title-2">Production steps</h2>
 						<p class="text-sm text-muted">
 							{steps.length === 1
-								? 'One reaction job; every input is bought.'
+								? 'One reaction job. Every input is bought.'
 								: result.allocation
-									? `Every cycle from cycle ${result.allocation.phases.at(-1)!.cycle}: ${steps.length} steps, every job in its own slots, side by side; a step's output feeds the next step in the following cycle.`
-									: `${steps.length} steps: each step's jobs run side by side and feed the next step.`}
+									? `Every cycle from cycle ${result.allocation.phases.at(-1)!.cycle}: ${steps.length} steps, every job in its own slots, side by side. A step's output feeds the next step in the following cycle.`
+									: `${steps.length} steps. Each step's jobs run side by side and feed the next step.`}
 						</p>
 					</div>
 					<MultibuyButton text={lineItemsMultibuy(result.inputs)} />

@@ -38,7 +38,7 @@ describe('requestLedgerRebuild', () => {
 	it.each([
 		['the updater does not answer', { rebuildLedger: vi.fn(async () => Promise.reject(new Error('down'))) }],
 		['the binding is missing', undefined]
-	])('marks only that user’s ledger dirty when %s', async (_case, updater) => {
+	])("marks only that user's ledger dirty when %s", async (_case, updater) => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const env = setup(updater);
 		env.DB.sqlite.exec(`INSERT INTO ledger_state (user_id, rebuilt_at, dirty) VALUES ('u1', 5, 0)`);

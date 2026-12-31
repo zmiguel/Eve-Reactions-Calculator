@@ -14,7 +14,7 @@ async function seedCharacter() {
 		env.DB.prepare(
 			`INSERT INTO characters (character_id, user_id, name, owner_hash, scopes, refresh_token_enc, token_status,
 				last_refreshed_at, last_error, created_at)
-			VALUES (?, 'u1', 'Pilot', 'hash', '', ?, 'ok', 100, 'EVE Online did not answer; it will be retried.', 1)`
+			VALUES (?, 'u1', 'Pilot', 'hash', '', ?, 'ok', 100, 'EVE Online did not answer. It will be retried.', 1)`
 		).bind(CHARACTER, refreshTokenEnc)
 	]);
 	return { characterId: CHARACTER, refreshTokenEnc, ssoClientId: null };
@@ -90,7 +90,7 @@ describe('refreshCharacterToken', () => {
 		expect(await stored()).toMatchObject({
 			token_status: 'ok',
 			last_refreshed_at: 100,
-			last_error: 'EVE Online did not answer; it will be retried.'
+			last_error: 'EVE Online did not answer. It will be retried.'
 		});
 		expect(logged.mock.calls.flat().join(' ')).toContain(`character ${CHARACTER}`);
 	});

@@ -153,7 +153,7 @@
 
 {#if points.length === 0}
 	<p class="text-sm text-muted" data-empty>
-		No batches yet: what you paid shows here once you buy or make this item.
+		No batches yet. What you paid shows here once you buy or make this item.
 	</p>
 {:else}
 	<figure data-chart="batches" {@attach containTooltips}>

@@ -7,12 +7,12 @@ import { SSO_NOT_CONFIGURED, SSO_REDIRECT, ssoConfig, startSso } from '#lib/serv
 import type { PageServerLoad } from './$types';
 
 /**
- * `GET /auth/login?purpose=login|add_character|feature&feature=&characterId=&returnTo=` → EVE SSO.
- * `login` and `add_character` ask for no scopes; `feature` asks for the feature's scopes plus the
- * character's current ones (never fewer). Everything but `login` needs a session (else: log in first,
- * then resume). `purpose=structures` (the plan's name) is an alias of
- * `purpose=feature&feature=structures`. `purpose=features` can drop scopes, so it only starts from the
- * permissions form (a POST action, `/account/permissions/<id>?/save`); a link here goes to that form.
+ * `GET /auth/login?purpose=login|add_character|feature&feature=&characterId=&returnTo=` redirects to EVE
+ * SSO. `login` and `add_character` ask for no scopes; `feature` asks for the feature's scopes plus the
+ * character's current ones (never fewer). Everything but `login` needs a session (else: log in first, then
+ * resume). `purpose=structures` (the plan's name) is an alias of `purpose=feature&feature=structures`.
+ * `purpose=features` can drop scopes, so it only starts from the permissions form (a POST action,
+ * `/account/permissions/<id>?/save`); a link here goes to that form.
  */
 export const load: PageServerLoad = async ({ url, locals, cookies }) => {
 	const params = url.searchParams;

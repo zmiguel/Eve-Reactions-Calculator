@@ -75,7 +75,7 @@ async function hubAction(
 	return {
 		notice: {
 			ok: false,
-			text: `${result} The updater did not answer: public prices show the change after the next price refresh.`
+			text: `${result} The updater did not answer. Public prices show the change after the next price refresh.`
 		}
 	};
 }
@@ -147,7 +147,7 @@ export const actions: Actions = {
 					.update(marketHubs)
 					.set({ shareStatus: 'rejected', shareReviewedBy: adminCharacterId, shareReviewedAt: Date.now() })
 					.where(eq(marketHubs.hubId, hub.hubId));
-				return `${hub.name} rejected; it stays private for its users.`;
+				return `${hub.name} rejected. It stays private for its users.`;
 			},
 			() => false
 		),

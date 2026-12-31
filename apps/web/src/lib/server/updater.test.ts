@@ -65,7 +65,7 @@ describe('triggerUpdater', () => {
 		const UPDATER = {
 			...stub(),
 			triggerPriceRefresh: vi.fn(async () => {
-				throw new Error('Couldn’t find a local dev session for the "UpdaterRpc" entrypoint');
+				throw new Error(`Couldn't find a local dev session for the "UpdaterRpc" entrypoint`);
 			})
 		};
 		const down = await triggerUpdater(asEnv(fakeEnv({ UPDATER })), 'prices', '2026-10-07');

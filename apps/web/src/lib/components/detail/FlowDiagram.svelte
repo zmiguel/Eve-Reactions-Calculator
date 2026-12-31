@@ -79,7 +79,7 @@
 		const where = scope === 'plan' ? 'made in the plan' : 'produced in the chain';
 		if (n.kind === 'final') return scope === 'plan' ? ' (target product)' : ' (final product)';
 		if (n.reused !== null && n.reused > 0)
-			return " (partly or fully the previous cycle's reprocessing byproducts, used instead of buying them)";
+			return ' (partly or fully reprocessing byproducts of the previous cycle, so you do not buy them)';
 		if (n.reprocessedInto) return ` into ${n.reprocessedInto} (${where})`;
 		if (n.kind === 'intermediate') return ` (${where})`;
 		return n.unpriced ? ' (no market price)' : '';

@@ -55,7 +55,7 @@ export interface MarketStat {
 	price30d: number;
 }
 
-/** `market_stats` of every type in the given regions: region → type → statistics. */
+/** `market_stats` of every type in the given regions, by region, then by type. */
 export async function getMarketStats(
 	env: Pick<Env, 'DB'>,
 	regionIds: number[]
@@ -79,7 +79,7 @@ export async function getMarketStats(
 	return result;
 }
 
-/** `market_stats` 30-day average daily volumes of `typeIds` in the given regions: region → type → volume. */
+/** `market_stats` 30-day average daily volumes of `typeIds` in the given regions, by region, then by type. */
 export async function getRegionVolumes(
 	env: Pick<Env, 'DB'>,
 	regionIds: number[],

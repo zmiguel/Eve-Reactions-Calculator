@@ -257,10 +257,10 @@ export async function refreshStructureHub(
 
 /**
  * Step `publish`: KV `market:v1`, the prices of this refresh gzipped to R2
- * `prices/raw/YYYY/MM/DD/<snapshotAt>.json.gz`, `job_runs` → `ok` (or `partial` when any price came
- * from Fuzzwork or is missing). The archive is a full snapshot read from `latest_prices`: every
- * tracked type of `hubIds` (the hubs refreshed in the run), each row stamped `snapshotAt`
- * (`price_snapshots` stores only changed pairs).
+ * `prices/raw/YYYY/MM/DD/<snapshotAt>.json.gz`, `job_runs` set to `ok` (or `partial` when any price came
+ * from Fuzzwork or is missing). The archive is a full snapshot read from `latest_prices`: every tracked type
+ * of `hubIds` (the hubs refreshed in the run), each row stamped `snapshotAt` (`price_snapshots` stores only
+ * changed pairs).
  */
 export async function publishPrices(
 	env: Env,

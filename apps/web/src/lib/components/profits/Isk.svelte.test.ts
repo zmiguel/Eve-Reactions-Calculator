@@ -28,9 +28,9 @@ describe('Isk', () => {
 		expect(dash.textContent).toBe('–');
 		expect(dash.getAttribute('title')).toBe('Still running.');
 
-		const estimated = render(Isk, { value: 10, estimated: 'Valued at today’s price.' }).container;
+		const estimated = render(Isk, { value: 10, estimated: "Valued at today's price." }).container;
 		expect(estimated.querySelector('[data-estimated]')?.getAttribute('title')).toBe(
-			'Valued at today’s price.'
+			"Valued at today's price."
 		);
 		expect(
 			render(Isk, { value: null, estimated: 'x' }).container.querySelector('[data-estimated]')

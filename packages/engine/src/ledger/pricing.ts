@@ -42,7 +42,7 @@ function roundCents(value: number): number {
 /**
  * Splits `total` over lines in proportion to `quantity × weight` and returns each line's unit price.
  * Line totals are whole cents (largest remainder, ties to the earlier line) and sum exactly to
- * `total` rounded to 0.01. All weights 0 → split by quantity. A line with quantity 0 gets 0.
+ * `total` rounded to 0.01. When all weights are 0 the split is by quantity. A line with quantity 0 gets 0.
  */
 export function allocateTotal(
 	total: number,

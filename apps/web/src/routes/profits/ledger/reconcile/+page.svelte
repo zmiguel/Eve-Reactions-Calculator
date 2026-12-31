@@ -32,7 +32,7 @@
 		{#snippet intro()}
 			The ledger had to estimate these prices or could not set them. Enter what you paid, or keep the estimate
 			with "Use buy value". If you know where the items came from,
-			<a href="/profits/ledger/add" class="link">add the purchase</a> instead: jobs started after it use it.
+			<a href="/profits/ledger/add" class="link">add the purchase</a> instead. Jobs started after it use it.
 		{/snippet}
 		{#snippet aside()}
 			{#if data.dirty}<p class="text-sm text-muted" data-dirty>Waiting to be recalculated</p>{/if}

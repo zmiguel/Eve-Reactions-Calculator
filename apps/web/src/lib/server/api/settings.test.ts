@@ -118,7 +118,7 @@ describe('settingsFromQuery', () => {
 		expect((await settingsFromQuery(env, query('system=j105443'))).shared.systemId).toBe(31000007);
 		expect((await settingsFromQuery(env, query('system=30004604'))).shared.systemId).toBe(30004604);
 		for (const [system, message] of [
-			['Jita', 'Jita is a highsec system; reactions need low, null or J-space'],
+			['Jita', 'Jita is a highsec system. Reactions need low, null or J-space'],
 			['Ignoit', 'Unknown system "Ignoit"'],
 			['123', 'Unknown system "123"']
 		]) {
@@ -184,7 +184,7 @@ describe('checkSettingsReferences', () => {
 		expect(invalid.details).toEqual([
 			{
 				param: 'settings.reactors.composite.systemId',
-				message: 'Jita is a highsec system; reactions need low, null or J-space'
+				message: 'Jita is a highsec system. Reactions need low, null or J-space'
 			}
 		]);
 	});

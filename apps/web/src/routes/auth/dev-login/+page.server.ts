@@ -4,7 +4,7 @@ import { safeReturnTo } from '#lib/server/auth/oauth.js';
 import type { PageServerLoad } from './$types';
 
 /**
- * `GET /auth/dev-login?characterId=&name=&purpose=login|add_character&returnTo=` — local/e2e only
+ * `GET /auth/dev-login?characterId=&name=&purpose=login|add_character&returnTo=`, for local and e2e use only
  * (`DEV_LOGIN=1`, else 404): the SSO login steps without EVE SSO. Scope-less like a real login.
  */
 export const load: PageServerLoad = async ({ url, locals, cookies }) => {

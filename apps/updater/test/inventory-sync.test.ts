@@ -922,7 +922,7 @@ describe('InventorySyncWorkflow', () => {
 		expect(error.message).toContain('ESI answered HTTP 503 for assets page 2');
 		const row = await source(9);
 		expect(row).toMatchObject({ status: 'error', item_count: 1 });
-		expect(row!.last_error).toBe('ESI answered HTTP 503 for assets page 2; the next sync tries again.');
+		expect(row!.last_error).toBe('ESI answered HTTP 503 for assets page 2. The next sync tries again.');
 		expect(await items(9)).toEqual([{ location_id: JITA, bucket: 'hangar', type_id: 4312, quantity: 7 }]);
 		expect(await staged()).toEqual([]);
 	});
@@ -948,7 +948,7 @@ describe('InventorySyncWorkflow', () => {
 		expect(error.message).toContain('NonRetryableError');
 		const row = await source(10);
 		expect(row).toMatchObject({ status: 'error', item_count: 1 });
-		expect(row!.last_error).toBe('ESI updated the assets during the sync; the next sync tries again.');
+		expect(row!.last_error).toBe('ESI updated the assets during the sync. The next sync tries again.');
 		expect(await items(10)).toEqual([{ location_id: JITA, bucket: 'hangar', type_id: 4312, quantity: 7 }]);
 		expect(await staged()).toEqual([]);
 		expect(pathsOf(calls, /\/assets$/)).toEqual([

@@ -17,8 +17,8 @@ export interface HubInfo {
 export const FALLBACK_HUB = 'jita';
 
 /**
- * Enabled public hubs (by sort order), then — for a logged-in user — enabled private structure hubs the
- * user has linked. Other users' private hubs are never returned.
+ * Enabled public hubs (by sort order), then, for a logged-in user, enabled private structure hubs the user
+ * has linked. Other users' private hubs are never returned.
  */
 export async function getAccessibleHubs(env: Pick<Env, 'DB'>, user: SessionUser | null): Promise<HubInfo[]> {
 	const db = getCoreDb(env.DB);

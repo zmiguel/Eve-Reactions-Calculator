@@ -160,7 +160,7 @@
 	{#if listing.approximate}
 		{#key data.date}
 			<p role="note" class="note tone-warn mb-6">
-				Approximate prices: no hub prices were recorded for some items on {data.date}, so the region's daily
+				Approximate prices. No hub prices were recorded for some items on {data.date}, so the region's daily
 				average from EVE market history is used as both buy and sell price.
 			</p>
 		{/key}
@@ -229,7 +229,7 @@
 		</div>
 		{#if shown.length === 0}
 			<div class="card p-8 text-center text-sm text-muted" role="status">
-				No {label.toLowerCase()} reaction is called “{filter}”.
+				No {label.toLowerCase()} reaction is called "{filter}".
 				<button
 					type="button"
 					class="link cursor-pointer"
@@ -245,6 +245,6 @@
 	</div>
 {:else}
 	<div class="note tone-warn" role="status">
-		Market data is not available yet. Prices are refreshed every few minutes, please check back shortly.
+		Market data is not available yet. Prices are refreshed every few minutes. Check back shortly.
 	</div>
 {/if}

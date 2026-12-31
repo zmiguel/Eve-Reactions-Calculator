@@ -1,21 +1,32 @@
 # EVE Reactions Calculator v3
 
-Live profitability of every EVE Online reaction at [reactions.coalition.space](https://reactions.coalition.space). Prices come from ESI market orders (Fuzzwork as fallback) and refresh every 30 minutes; reaction data comes from the official SDE, industry bonuses of structures and rigs from Hoboleaks, and optional contract appraisals from Janice. It runs on Cloudflare Workers with D1, KV, R2 and Workflows, and is a rewrite of the v2 site.
+The site [reactions.coalition.space](https://reactions.coalition.space) shows the live profit of every EVE Online reaction. Prices come from ESI market orders, with Fuzzwork as fallback, and refresh every 30 minutes. Reaction data comes from the official SDE. The industry bonuses of structures and rigs come from Hoboleaks, and optional contract appraisals from Janice. The site runs on Cloudflare Workers with D1, KV, R2 and Workflows. It is a rewrite of the v2 site.
 
 ## Features
 
 - Composite, biochemical (including Molecular-Forged) and hybrid listings by tier, sortable, with profit per slot-day, margin, input cost, output value and job cost.
-- Reaction detail: buy-inputs or full-chain production (an intermediate is made with its Unrefined reaction and reprocessing when that pays better), reprocessed output, material flow, production steps, optimal slot allocation across parallel lines, price timing (inputs bought N days ago) and history charts.
+- Reaction detail: buy-inputs or full-chain production, reprocessed output, material flow, production steps, optimal slot allocation across parallel lines, price timing (inputs bought N days ago) and history charts. A full chain makes an intermediate with its Unrefined reaction and reprocessing when that pays better.
 - Home page with the best final products per reactor over the last 7 days (profitable days, market size in slots) and input price moves.
-- Settings for structure, rigs, system, taxes, skill, market hubs, buy/sell methods and shipping, shared or per reactor; stored as a small cookie, synced to the account when logged in, shareable as a link.
-- Planner: slot targets as lines or units per cycle, auto-fill (lines in empty slots, and extra runs that use the idle time of partly used slots when that adds profit, kept apart from your own targets with their extra output listed), stock and owned formulas (pasted, or read from your EVE inventory; held intermediates start the plan sooner), a material flow of one steady cycle (with reprocessing byproducts drawn back to the material they replace), shopping lists with market availability, multibuy copy and share links.
-- Several named plans side by side, kept in the browser or saved to the account (then on every device you log in on).
-- "Use what I have": plans up to 12 cycles of reactions that turn the stock you hold into the most value, buying only fuel blocks (and, if allowed, formulas); runs in the browser with a Web Worker.
-- EVE SSO accounts with several characters; structure markets as private hubs, optionally shared after admin review; inventory from personal and corporation assets and industry jobs (`/account/connections`, places on `/account/inventory`), synced daily, with several characters per corporation as fallback readers.
-- Profit tracking: Profits section with Overview, Jobs and Ledger tabs, a page per item, add purchases (one by one or as a list) and missing prices; reaction jobs and the manufacturing jobs that use reaction products, with material use from the facility, rigs and blueprint ME; a Profit tracking switch per connection; settings on `/account/tracking` (contract prices, facilities, manufacturing, default period).
+- Settings for structure, rigs, system, taxes, skill, market hubs, buy/sell methods and shipping, shared or per reactor. The site stores them in a small cookie and syncs them to the account when you are logged in. You can share them as a link.
+- Planner:
+  - Slot targets as lines or units per cycle.
+  - Auto-fill, which adds lines in empty slots, and extra runs in the idle time of partly used slots when that adds profit. The planner lists these apart from your own targets, with their extra output.
+  - Stock and owned formulas, pasted or read from your EVE inventory. Intermediates you hold start the plan sooner.
+  - A material flow of one steady cycle, with reprocessing byproducts drawn back to the material they replace.
+  - Shopping lists with market availability, multibuy copy and share links.
+- Several named plans side by side, kept in the browser or saved to the account. Plans saved to the account open on every device you log in on.
+- "Use what I have": plans up to 12 cycles of reactions that turn the stock you hold into the most value. It buys only fuel blocks and, if you allow it, formulas. It runs in the browser in a Web Worker.
+- EVE SSO accounts with several characters.
+- Structure markets as private hubs, optionally shared after admin review.
+- Inventory from personal and corporation assets and industry jobs, synced daily, with several characters per corporation as fallback readers. You manage the connections on `/account/connections` and pick the places on `/account/inventory`.
+- Profit tracking, switched on per connection:
+  - A Profits section with Overview, Jobs and Ledger tabs and a page per item. You can add purchases, one by one or as a list, and enter missing prices.
+  - Reaction jobs and the manufacturing jobs that use reaction products, with material use from the facility, rigs and blueprint ME.
+  - Settings on `/account/tracking` for contract prices, facilities, manufacturing and the default period.
 - Public API v2 with JSON and CSV (Google Sheets `IMPORTDATA`), OpenAPI document and interactive reference at `/api`.
-- Price history kept indefinitely: refresh snapshots for 90 days, daily aggregates and ESI regional history forever, raw archives in R2.
-- Dark mode by default; v2 reaction URLs answer 301 to their new pages, API v1 answers 410.
+- Price history. Refresh snapshots are kept for 90 days. Daily aggregates, ESI regional history and the raw archives in R2 are kept forever.
+- Dark mode by default.
+- v2 reaction URLs answer 301 to their new pages. API v1 answers 410.
 
 ## Repository layout
 
@@ -44,7 +55,7 @@ npm run dev -w apps/web   # http://localhost:5173, your own data in .wrangler/st
 npm run seed:local && npm run dev:seeded
 ```
 
-Optional, in two more terminals: `npm run dev -w apps/updater` and `npm run dev:cron -w apps/updater` (live data, cron every 10 minutes). Log in without EVE SSO at `http://localhost:5173/auth/dev-login?characterId=90000001` (admin with the example `.dev.vars`). Details in [docs/development.md](docs/development.md).
+For live data, run `npm run dev -w apps/updater` and `npm run dev:cron -w apps/updater` in two more terminals. The second one fires the cron every 10 minutes. To log in without EVE SSO, open `http://localhost:5173/auth/dev-login?characterId=90000001`. That character is an admin with the example `.dev.vars`. [docs/development.md](docs/development.md) has the details.
 
 ## Common commands
 

@@ -282,7 +282,7 @@ describe('stock of built types feeds the earliest cycles', () => {
 		expectSameSteady(plan);
 	});
 
-	it('half a cycle of stock: the final jobs start in cycle 2, the intermediates’ first runs halve', () => {
+	it("half a cycle of stock: the final jobs start in cycle 2, the intermediates' first runs halve", () => {
 		// 12,268 of each cannot feed cycle 1 (24,536), so the final jobs start in cycle 2. The stock covers
 		// half of cycle 2: cycle 1 makes the other 12,268 in ⌈12,268 ÷ 200⌉ = 62 runs instead of 123.
 		const plan = carbide({ 16654: perCycle / 2, 16658: perCycle / 2 });
@@ -426,7 +426,7 @@ describe('horizon: purchases over N cycles', () => {
 		expect(carbide({ 16635: 30_000 }, 2).horizon.unusedStock).toEqual(plan.unusedStock);
 	});
 
-	it('stock of a built intermediate cuts its reactions’ runs and their inputs in later cycles too', () => {
+	it("stock of a built intermediate cuts its reactions' runs and their inputs in later cycles too", () => {
 		// Three cycles of both intermediates feed the final jobs in cycles 1 to 3: the intermediates first
 		// run in cycle 3, for cycle 4. Cycle 2 is the first steady cycle of the start-up, which keeps them
 		// running there and leaves a cycle of stock over.
@@ -641,7 +641,7 @@ describe('suggestFillPlan options', () => {
 		expect(toppedTiers(suggestFillPlan(partial).targets)).toEqual(new Set(['composite', 'intermediate']));
 	});
 
-	it('buyIntermediates ranks by buy-inputs profit and buys the added reactions’ intermediates', () => {
+	it("buyIntermediates ranks by buy-inputs profit and buys the added reactions' intermediates", () => {
 		const base = input({ totalSlots: 20 });
 		const fill = suggestFillPlan(base, { allowed: (r) => r.tier === 'composite', buyIntermediates: true });
 		expect(fill.targets).toEqual([{ blueprintTypeId: 46204, lines: 20, auto: true }]);

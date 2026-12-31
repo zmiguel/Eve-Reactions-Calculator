@@ -55,8 +55,8 @@ export function startupSummary(startup: PlanStartup, names: ReadonlyMap<number, 
 			]
 		};
 	const why = known
-		? `Not used: it would raise the initial investment from ${buy} to ${step0} and add a cycle.`
-		: 'The initial investments are not known: something the start-up buys has no price.';
+		? `Not used, because it would raise the initial investment from ${buy} to ${step0} and add a cycle.`
+		: 'The initial investments are not known, because something the start-up buys has no price.';
 	return {
 		title: 'No step 0',
 		points: [

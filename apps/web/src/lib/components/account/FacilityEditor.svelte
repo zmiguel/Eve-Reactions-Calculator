@@ -34,7 +34,7 @@
 	const structureValue = $derived(
 		picked ?? (facility.setting.structureTypeId === null ? '' : String(facility.setting.structureTypeId))
 	);
-	/** Rig slot values picked in this visit (slot index → value); reset when the structure changes. */
+	/** Rig slot values picked in this visit, by slot index. Reset when the structure changes. */
 	let slotPicks = $state<Record<number, string>>({});
 	/** The structure the rigs are for: EVE's, else the selected one (null = not set). */
 	const structureTypeId = $derived(
@@ -193,7 +193,7 @@
 						</p>
 					{/if}
 					<p class="mt-1.5 text-xs text-muted">
-						EVE did not tell the rigs of this structure: pick the installed ones (one of each kind).
+						EVE does not report the rigs of this structure. Pick the installed ones, one of each kind.
 						{#if facility.reactorDefault}Until you do, reactions here use your reactor settings ({defaultRig}),
 							as this structure is in their system.{/if}
 						{#if !interactive}After changing the structure, save to pick its rigs.{/if}

@@ -442,7 +442,7 @@ export function facilitySettingsFromForm(
 				return {
 					ok: false,
 					error:
-						'A structure holds one rig of each kind: a T1 and a T2 of the same rig cannot both be fitted.'
+						'A structure holds one rig of each kind, so a T1 and a T2 of the same rig cannot both be fitted.'
 				};
 			// Every slot left "Not set": nothing stored (EVE's or the reactor settings' rigs apply).
 			rigs = values.every((v) => v === RIG_NOT_SET) ? undefined : picked;

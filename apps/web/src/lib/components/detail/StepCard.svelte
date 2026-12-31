@@ -20,7 +20,7 @@
 		count: number;
 		/** Show the units listed at the input hub in the purchase table. */
 		available?: boolean;
-		/** Hub id → name for split purchases. */
+		/** Hub name by hub id, for split purchases. */
 		markets?: Record<string, string>;
 	}
 

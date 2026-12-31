@@ -55,7 +55,7 @@ describe('plannerContext', () => {
 });
 
 describe('productVolumes / dailyVolumes', () => {
-	it('takes each product’s market from the region of its reactor’s output hub', () => {
+	it("takes each product's market from the region of its reactor's output hub", () => {
 		const volumes = { 10000002: { 16670: 900_000, 30306: 50 }, 10000043: { 16670: 1_234 } };
 		const forge = productVolumes(plannerData({ volumes }));
 		expect(forge[16670]).toEqual({ regionName: 'The Forge', volume: 900_000 });
@@ -117,7 +117,7 @@ describe('input volumes', () => {
 		expect(types.has(46205)).toBe(false);
 	});
 
-	it('takes each input’s market from the region of the consuming reaction’s input hub', () => {
+	it("takes each input's market from the region of the consuming reaction's input hub", () => {
 		const volumes = { 10000002: { 16640: 700 }, 10000043: { 16640: 70 } };
 		expect(inputVolumes(plannerData({ volumes }))[16640]).toEqual({ regionName: 'The Forge', volume: 700 });
 		const atStructure = plannerData({

@@ -313,7 +313,7 @@ export async function writeReactions(env: Env, build: number): Promise<void> {
 	]);
 }
 
-/** Step `publish`: KV `dataset:v1`, `sde_state`, `job_runs` → ok. */
+/** Step `publish`: KV `dataset:v1`, `sde_state`, `job_runs` set to `ok`. */
 export async function publishSde(env: Env, build: number, runId: string, counts: SdeCounts): Promise<void> {
 	const sde = await readArchivedSde(env, build);
 	const db = getCoreDb(env.DB);

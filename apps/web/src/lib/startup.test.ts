@@ -38,7 +38,7 @@ describe('startupSummary', () => {
 			points: [
 				EVERY_CYCLE,
 				REUSE,
-				'A step 0 would run Unrefined Hyperflurite once before cycle 1, so cycle 1 already has 174,505 Vanadium. Not used: it would raise the initial investment from 18.11B to 19.35B and add a cycle.'
+				'A step 0 would run Unrefined Hyperflurite once before cycle 1, so cycle 1 already has 174,505 Vanadium. Not used, because it would raise the initial investment from 18.11B to 19.35B and add a cycle.'
 			]
 		});
 	});
@@ -46,7 +46,7 @@ describe('startupSummary', () => {
 	it('shows no investments when something the start-up buys has no price', () => {
 		const unpriced = { ...buyFirst, buy: { initialInvestment: null, cycles: 2 } };
 		expect(startupSummary(unpriced, names)!.points.at(-1)).toMatch(
-			/The initial investments are not known: something the start-up buys has no price\.$/
+			/The initial investments are not known, because something the start-up buys has no price\.$/
 		);
 		// A chosen step 0 (its start-up purchases cost less) with an unpriced formula to buy.
 		const chosen: PlanStartup = {

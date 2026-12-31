@@ -201,11 +201,11 @@ function parseFlags(json: string | null): JobFlag[] {
 }
 
 export const NOTE = {
-	running: 'Still running: profit is known once the job has ended.',
-	runningRealized: 'Still running: the realized profit is known once its output is sold.',
+	running: 'Still running. Profit is known once the job has ended.',
+	runningRealized: 'Still running. The realized profit is known once its output is sold.',
 	pending: 'Waiting for the results to be recalculated.',
 	noMarket: 'Market prices are not available right now.',
-	unvalued: 'Some output could not be valued: it has no market value today with your settings.'
+	unvalued: 'Some output could not be valued because it has no market value today with your settings.'
 } as const;
 
 /** Formula of a job (or fuel block blueprint of a fuel block job), named from the dataset. */

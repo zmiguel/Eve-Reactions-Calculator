@@ -1,7 +1,7 @@
 import { STRUCTURE_SCOPES } from './market.ts';
 
 /**
- * Feature → ESI scopes. Logging in is scope-less; every other feature is granted per character by
+ * ESI scopes by feature. Logging in asks for no scopes. Every other feature is granted per character by
  * re-authenticating that character with the feature's scopes added to the ones it already has.
  *
  * `assets` and `corp_assets` feed the inventory features (personal and corporation assets, plus the
@@ -63,13 +63,13 @@ export function isGrantableFeature(value: unknown): value is GrantableFeature {
 	return isEsiFeature(value) && value !== 'login';
 }
 
-/** `characters.scopes` (space-separated) or a scope list → distinct scopes. */
+/** Distinct scopes of `characters.scopes` (space-separated) or a scope list. */
 export function parseScopes(scopes: string | readonly string[] | null | undefined): string[] {
 	const list = typeof scopes === 'string' ? scopes.split(/\s+/) : (scopes ?? []);
 	return [...new Set(list.filter(Boolean))];
 }
 
-/** Scope list → the space-separated `characters.scopes` value (sorted, distinct). */
+/** The space-separated `characters.scopes` value of a scope list (sorted, distinct). */
 export function formatScopes(scopes: readonly string[]): string {
 	return parseScopes(scopes).sort().join(' ');
 }

@@ -51,7 +51,7 @@ export interface SeriesOptions extends AllocationOptions {
 	now?: number;
 	/** The options without today's `runs`, `lines` and `viaUnrefined`, as the home page calculates each day. */
 	free?: AllocationOptions & { view: View; outputMode: OutputMode };
-	/** Hub id → region id: types without collected hub prices that day use the region's average price. */
+	/** Region id by hub id. Types without collected hub prices that day use the region's average price. */
 	hubRegions?: Record<string, number>;
 }
 

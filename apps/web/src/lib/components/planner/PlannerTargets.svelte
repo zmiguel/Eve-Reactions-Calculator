@@ -252,7 +252,7 @@
 	{/if}
 	{#if targets.length === 0 && !loading}
 		<p class="text-sm text-muted">
-			No targets yet: add the products you want to sell, or let auto-fill pick the most profitable ones.
+			No targets yet. Add the products you want to sell, or let auto-fill pick the most profitable ones.
 		</p>
 	{/if}
 	{#if autoRows.length > 0}
@@ -313,7 +313,7 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="text-xs text-muted">The next run replaces these; change one to keep it.</p>
+			<p class="text-xs text-muted">The next run replaces these. Change one to keep it.</p>
 		</section>
 	{/if}
 </div>

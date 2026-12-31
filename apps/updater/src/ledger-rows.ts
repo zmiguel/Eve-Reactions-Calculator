@@ -1,9 +1,8 @@
 /**
  * Pure mapping between the profit tracking tables and the engine ledger: `tracked_*` and
- * `manual_entries` rows → `runLedger` input, reference prices from prefetched history, and
- * `LedgerResult` → the rows of `ledger_lots`, `ledger_uses`, `job_results`, `ledger_prices` and
- * `ledger_unallocated_fees`. No Cloudflare imports: `scripts/seed-local.ts` computes the seeded ledger
- * in Node with the same code.
+ * `manual_entries` rows to `runLedger` input, reference prices from prefetched history, and `LedgerResult`
+ * to the rows of `ledger_lots`, `ledger_uses`, `job_results`, `ledger_prices` and `ledger_unallocated_fees`.
+ * No Cloudflare imports: `scripts/seed-local.ts` computes the seeded ledger in Node with the same code.
  */
 import {
 	DEFAULT_BLUEPRINT_ME,
@@ -163,7 +162,7 @@ export interface TrackedRows {
 
 // ---- Settings ----
 
-/** `users.tracking_json` → settings; missing or invalid → defaults. */
+/** Settings from `users.tracking_json`. The defaults when it is missing or invalid. */
 export function parseTrackingSettings(json: string | null): TrackingSettings {
 	if (json) {
 		try {
@@ -177,8 +176,8 @@ export function parseTrackingSettings(json: string | null): TrackingSettings {
 }
 
 /**
- * `users.settings_json` (sparse diff from the defaults, as the web stores it) → settings; missing or
- * invalid → the anonymous defaults.
+ * Settings from `users.settings_json` (sparse diff from the defaults, as the web stores it). The anonymous
+ * defaults when it is missing or invalid.
  */
 export function parseAccountSettings(json: string | null): Settings {
 	if (json) {

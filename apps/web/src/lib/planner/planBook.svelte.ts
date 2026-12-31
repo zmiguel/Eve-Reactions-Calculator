@@ -33,7 +33,7 @@ export interface OpenPlan extends SavedPlan {
 
 /** Edits of an account plan are sent this long after the last one. */
 const SAVE_DELAY_MS = 1000;
-const NOT_STORED = 'Not saved: this browser refuses to store it (storage full or disabled).';
+const NOT_STORED = 'Not saved. This browser refuses to store it because its storage is full or disabled.';
 
 const contentOf = (plan: SavedPlan) => JSON.stringify([plan.name, plan.state]);
 

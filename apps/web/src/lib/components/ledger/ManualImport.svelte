@@ -75,7 +75,7 @@
 		{/if}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
 			<button type="submit" class="btn" disabled={busy}>Check</button>
-			Shows what would be added; nothing is saved yet.
+			Shows what would be added. Nothing is saved yet.
 		</div>
 	</form>
 

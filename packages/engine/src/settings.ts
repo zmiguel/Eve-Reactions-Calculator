@@ -135,7 +135,7 @@ async function pipeBytes(
 	return new Uint8Array(out);
 }
 
-/** JSON → deflate-raw → base64url. Used for compact cookies and share links. */
+/** JSON, compressed with deflate-raw, encoded as base64url. Used for compact cookies and share links. */
 export async function encodeJson(value: unknown): Promise<string> {
 	// Copy: workers types declare `encode()` as `Uint8Array<ArrayBufferLike>`.
 	const json = new Uint8Array(new TextEncoder().encode(JSON.stringify(value)));
@@ -233,7 +233,7 @@ export function storedSettings(settings: Settings): SettingsDiff {
 	return { ...settingsDiff(settings), v: settings.v };
 }
 
-/** Encodes {@link storedSettings} (JSON → deflate-raw → base64url). */
+/** Encodes {@link storedSettings} (JSON, deflate-raw, base64url). */
 export function encodeSettings(settings: Settings): Promise<string> {
 	return encodeJson(storedSettings(settings));
 }

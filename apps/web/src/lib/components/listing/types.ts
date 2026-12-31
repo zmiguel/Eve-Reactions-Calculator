@@ -56,7 +56,7 @@ export interface SectionTab {
 export interface TierSectionData {
 	tier: Tier;
 	title: string;
-	/** One entry → no tab bar. */
+	/** With one entry there is no tab bar. */
 	tabs: SectionTab[];
 	rows: RowSummary[];
 }

@@ -193,7 +193,7 @@ describe('correctionNotice', () => {
 });
 
 describe('undoCorrection', () => {
-	it('answers 404 when there is no correction, also for another user’s one', async () => {
+	it("answers 404 when there is no correction, also for another user's one", async () => {
 		const { env, rebuildLedger } = await setup();
 		insertCorrection(env.DB, 'u2', 'transaction', 'transaction:11', 5);
 		expect(await undoCorrection(asEnv(env), 'u1', TRANSACTION)).toMatchObject({ ok: false, status: 404 });

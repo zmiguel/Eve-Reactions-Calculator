@@ -25,7 +25,7 @@ export const GET: RequestHandler = apiHandler(async (event) => {
 	let approximate = false;
 	let quote: (typeId: number) => HubPrice | undefined;
 	if (q.date) {
-		// Daily averages carry no order-book volumes (left undefined → null).
+		// Daily averages carry no order-book volumes (left undefined, so null in the response).
 		const day = (await getDailyHubPrices(env, q.date, q.date, [hub], dataset)).get(q.date);
 		const prices = day?.hubs[hub.hubId] ?? {};
 		const regional = day?.regional.get(hub.hubId);

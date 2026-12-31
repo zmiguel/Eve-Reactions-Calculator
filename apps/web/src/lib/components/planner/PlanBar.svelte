@@ -40,7 +40,7 @@
 	async function remove() {
 		const target = plan;
 		const where = target.place === 'account' ? 'your account' : 'this browser';
-		if (!confirm(`Delete “${target.name}” from ${where}? This cannot be undone.`)) return;
+		if (!confirm(`Delete "${target.name}" from ${where}? This cannot be undone.`)) return;
 		await book.remove(target);
 	}
 

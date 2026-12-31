@@ -44,7 +44,7 @@
 	const marketTitle = (item: BuildItem) =>
 		item.volume === null
 			? 'No trade statistics for this region yet'
-			: `One slot makes ${formatNumber(item.perSlotDay)} units per day; the region trades ${formatNumber(item.volume)} per day`;
+			: `One slot makes ${formatNumber(item.perSlotDay)} units per day. The region trades ${formatNumber(item.volume)} per day`;
 </script>
 
 <div class="card @container overflow-hidden" data-board={board.reactor}>
